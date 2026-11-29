@@ -3126,6 +3126,9 @@
             cooldownMinutes: Number((config.dream && config.dream.cooldownMinutes) ?? 60),
             compensateAfterHours: Number((config.dream && config.dream.compensateAfterHours) ?? 24),
             onlyLowValley: (config.dream && config.dream.onlyLowValley) !== false,
+            // v1.9.1: transport policy (the endpoint/credential below it is never
+            // editable here on purpose).
+            llmUseHost: !(config.dream && config.dream.llm && config.dream.llm.useHost === false),
           },
           // v1.5.6 L2 multi-merge tunables (offline maintain phase).
           l2Merge: {
@@ -3877,6 +3880,15 @@
               checked: draft.dream.useLlm,
               onChange: (value) => edit('dream.useLlm', value),
               disabled,
+            }),
+            h(Toggle, {
+              // v1.9.1: the transport, not a credential. On by default, so Dream
+              // distils with the model this Host is already signed in to.
+              label: '用当前宿主模型做提炼（dream.llm.useHost）',
+              hint: '默认开启：直接调用 DSH 当前选中的模型，不需要填 endpoint 或 API key。关闭后才需要配置 dream.llm.baseUrl/model（在 profile 或 DSH_DREAM_LLM_* 环境变量里），否则退回本地启发式。',
+              checked: draft.dream.llmUseHost,
+              onChange: (value) => edit('dream.llm.useHost', value),
+              disabled: disabled || !draft.dream.useLlm,
             }),
             h(Field, {
               label: '成组最少条数（dream.minGroupSize）',
@@ -4703,6 +4715,9 @@
             'features.crossSpaceTransfer': Boolean(draft.features.crossSpaceTransfer),
             'features.crossSpaceRecall': Boolean(draft.features.crossSpaceRecall),
             'dream.useLlm': Boolean(draft.dream.useLlm),
+            // v1.9.1: only the transport policy is writable over HTTP; the endpoint
+            // and credential keys are deliberately absent from this form.
+            'dream.llm.useHost': Boolean(draft.dream.llmUseHost),
             'dream.minGroupSize': Number(draft.dream.minGroupSize),
             'dream.maxGroupsPerRun': Number(draft.dream.maxGroupsPerRun),
             'dream.maxSummaryChars': Number(draft.dream.maxSummaryChars),

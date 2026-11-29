@@ -44,7 +44,12 @@ export const DEFAULT_DREAM_CONFIG = Object.freeze({
   llmTimeoutMs: 15_000,
   failureThreshold: 3,
   cooldownMinutes: 60,
-  llm: Object.freeze({ baseUrl: null, model: null, apiKey: null }),
+  // v1.9.1: `useHost` selects the LLM TRANSPORT, not the feature. The Host already
+  // runs a model (`ctx.get('llm')` + the default model selection), so Dream works
+  // out of the box with no endpoint and no credential to copy; `baseUrl`/`model`/
+  // `apiKey` stay as an explicit override for a deployment that wants a separate
+  // endpoint for offline work.
+  llm: Object.freeze({ useHost: true, baseUrl: null, model: null, apiKey: null }),
 });
 
 function isPlainObject(value) {
@@ -83,6 +88,7 @@ export function resolveDreamConfig(input = {}, env = process.env) {
     failureThreshold: finiteInt(raw.failureThreshold, DEFAULT_DREAM_CONFIG.failureThreshold, 1, 20),
     cooldownMinutes: finiteInt(raw.cooldownMinutes, DEFAULT_DREAM_CONFIG.cooldownMinutes, 1, 1440),
     llm: {
+      useHost: resolveUseHost(llmIn.useHost, env),
       baseUrl: pickString(llmIn.baseUrl) ?? pickString(env?.DSH_DREAM_LLM_BASE_URL),
       model: pickString(llmIn.model) ?? pickString(env?.DSH_DREAM_LLM_MODEL),
       apiKey: pickString(llmIn.apiKey) ?? pickString(env?.DSH_DREAM_LLM_API_KEY),
@@ -92,6 +98,38 @@ export function resolveDreamConfig(input = {}, env = process.env) {
 
 export function isLlmConfigured(llm = {}) {
   return Boolean(pickString(llm.baseUrl) && pickString(llm.model));
+}
+
+/**
+ * v1.9.1: is the HOST transport allowed? `llm.useHost` defaults to true and
+ * `DSH_DREAM_LLM_HOST=0` is the deployment switch for "never call the host's
+ * model from offline maintenance" (a user who does not want a background job to
+ * spend their quota can turn it off without touching the endpoint keys).
+ */
+export function resolveUseHost(configured, env = process.env) {
+  if (configured !== undefined) return configured !== false;
+  const fromEnv = pickString(env?.DSH_DREAM_LLM_HOST);
+  if (fromEnv === null) return DEFAULT_DREAM_CONFIG.llm.useHost;
+  return !['0', 'false', 'no', 'off'].includes(fromEnv.toLowerCase());
+}
+
+/**
+ * v1.9.1: WHICH transport Dream will actually use, in priority order.
+ *
+ *   'host'  the Host's own model (`ctx.get('llm')`), no endpoint and no credential
+ *   'http'  an explicitly configured OpenAI-compatible endpoint
+ *   null    neither is available — the deterministic local distillation runs and
+ *           the run is reported as `llm-not-configured` rather than as an error
+ *
+ * The Host wins when both are available: it is the model the user is already
+ * paying for and already signed in to, and an endpoint override exists precisely
+ * for deployments that want to move offline work OFF that model.
+ */
+export function llmPath(config = {}, hostAvailable = false) {
+  if (config?.useLlm === false) return null;
+  if (config?.llm?.useHost !== false && hostAvailable === true) return 'host';
+  if (isLlmConfigured(config?.llm)) return 'http';
+  return null;
 }
 
 /** OpenAI-compatible endpoint; a base URL that already names it is left alone. */
@@ -252,13 +290,17 @@ function userPrompt(tag, sources, config) {
  * `run()` is single-flight: a second concurrent Dream is refused, never queued.
  */
 export class DreamEngine {
-  constructor({ memory, clock, getConfig, logger = null, fetchImpl = null } = {}) {
+  constructor({ memory, clock, getConfig, logger = null, fetchImpl = null, hostLlm = null } = {}) {
     if (!memory) throw new MemoryError(ErrorCodes.INVALID_CONFIG, 'DreamEngine requires a Memory instance');
     this.memory = memory;
     this.clock = clock ?? memory.clock;
     this.getConfig = getConfig ?? (() => ({}));
     this.logger = logger;
     this.fetchImpl = fetchImpl;
+    // v1.9.1: the Host's own model, injected by the runtime. `null` means this
+    // build has no host seam at all (a direct embedder / a test), which is a
+    // normal state: Dream then falls back to an explicit endpoint or to local.
+    this.hostLlm = hostLlm ?? null;
     this.file = path.join(memory.paths.state, 'dream.json');
     this.state = null;
     this._running = false;
@@ -353,7 +395,11 @@ export class DreamEngine {
     const state = this._load();
     return {
       schema: DREAM_STATE_SCHEMA,
-      llmConfigured: isLlmConfigured(config.llm),
+      llmConfigured: this.llmPath(config) !== null,
+      // v1.9.1: WHICH transport, and whether the host seam exists at all. Without
+      // this a user cannot tell "no key configured" from "you turned host off".
+      llmPath: this.llmPath(config),
+      hostLlm: this.hostLlmAvailable(),
       circuit: this._circuitView(),
       stats: { ...state.stats },
       groups: Object.keys(state.groups).length,
@@ -409,16 +455,93 @@ export class DreamEngine {
    * v1.6.9: one JSON chat completion. Extracted from `_callLlm` so the entity-alias
    * pass reuses the SAME timeout, abort, auth and fallback code instead of growing
    * a second network path that would drift.
+   *
+   * v1.9.1: the transport is chosen ONCE here (`llmPath`) and the two
+   * implementations share the timeout/abort discipline below, so "host" cannot
+   * quietly grow a different idea of what a failed call is.
    */
   async _chat({ system, user, config, maxTokens }) {
+    const path = this.llmPath(config);
+    if (path === 'host') return this._chatViaHost({ system, user, config, maxTokens });
+    if (path === 'http') return this._chatViaHttp({ system, user, config, maxTokens });
+    throw new MemoryError(DREAM_FALLBACK_CODE, 'dream LLM is not configured (no host model and no baseUrl/model)', {
+      phase: 'config',
+      useHost: config?.llm?.useHost !== false,
+      hostLlm: this.hostLlmAvailable(),
+    });
+  }
+
+  /** Which transport this engine would use right now (see `llmPath`). */
+  llmPath(config = this.config()) {
+    return llmPath(config, this.hostLlmAvailable());
+  }
+
+  /** Is a Host model actually reachable? Never throws: a missing seam is `false`. */
+  hostLlmAvailable() {
+    try {
+      return typeof this.hostLlm?.chat === 'function' && this.hostLlm.available?.() !== false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * v1.9.1: the Host's own model.
+   *
+   * This is the path that makes Dream work on a fresh install: DSH already has a
+   * signed-in model, so there is no endpoint to configure and no API key to copy
+   * into a profile. The seam (`hostLlm.chat`) is injected — this module still owns
+   * no LLM client and still opens no network connection of its own.
+   */
+  async _chatViaHost({ system, user, config, maxTokens }) {
+    const controller = new AbortController();
+    let timer = null;
+    const timeout = new Promise((_resolve, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(
+          new MemoryError(DREAM_FALLBACK_CODE, `dream LLM timed out after ${config.llmTimeoutMs}ms`, {
+            phase: 'timeout',
+            timeoutMs: config.llmTimeoutMs,
+            transport: 'host',
+          }),
+        );
+      }, config.llmTimeoutMs);
+      timer.unref?.();
+    });
+    const request = (async () => {
+      const content = await this.hostLlm.chat({
+        system,
+        user,
+        maxTokens,
+        signal: controller.signal,
+      });
+      if (typeof content !== 'string' || content.trim().length === 0) {
+        throw new MemoryError(DREAM_FALLBACK_CODE, 'host model returned no text', { phase: 'format', transport: 'host' });
+      }
+      return content;
+    })();
+    try {
+      return await Promise.race([request, timeout]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /** The explicit OpenAI-compatible endpoint (the pre-1.9.1 path, unchanged). */
+  async _chatViaHttp({ system, user, config, maxTokens }) {
     const llm = config.llm;
     if (!isLlmConfigured(llm)) {
-      throw new MemoryError(DREAM_FALLBACK_CODE, 'dream LLM is not configured (baseUrl/model missing)', { phase: 'config' });
+      throw new MemoryError(DREAM_FALLBACK_CODE, 'dream LLM is not configured (baseUrl/model missing)', {
+        phase: 'config',
+        transport: 'http',
+      });
     }
     const doFetch = this.fetchImpl ?? globalThis.fetch;
     if (typeof doFetch !== 'function') {
       throw new MemoryError(DREAM_FALLBACK_CODE, 'no fetch implementation is available (Node >= 18 required)', {
         phase: 'fetch',
+        transport: 'http',
       });
     }
     const controller = new AbortController();
@@ -506,7 +629,7 @@ export class DreamEngine {
     let facts = [];
     let dimension = null;
 
-    if (config.useLlm && isLlmConfigured(config.llm) && this._circuitAllows(now)) {
+    if (config.useLlm && this.llmPath(config) !== null && this._circuitAllows(now)) {
       try {
         const result = await this._callLlm({ tag, sources, config, now });
         summary = result.summary;
@@ -521,7 +644,7 @@ export class DreamEngine {
         this._recordLlmFailure(now, config);
         this._warn(logger, { tag, reason: fallbackReason, at: now, error });
       }
-    } else if (config.useLlm && !isLlmConfigured(config.llm)) {
+    } else if (config.useLlm && this.llmPath(config) === null) {
       fallbackReason = 'llm-not-configured';
       this._warn(logger, { tag, reason: fallbackReason, at: now });
     } else if (config.useLlm && !this._circuitAllows(now)) {
@@ -595,7 +718,7 @@ export class DreamEngine {
     const config = this.config();
     const store = this.memory?.entityAliases;
     if (!store) return { skipped: 'no-store', checked: 0, added: {}, total: 0 };
-    if (config.useLlm !== true || !isLlmConfigured(config.llm) || !this._circuitAllows(now)) {
+    if (config.useLlm !== true || this.llmPath(config) === null || !this._circuitAllows(now)) {
       return { skipped: 'llm-unavailable', checked: 0, added: {}, total: store.map().size };
     }
     const cutoff = now - Math.max(1, Number(windowMs) || 0);

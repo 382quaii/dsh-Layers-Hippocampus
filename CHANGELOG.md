@@ -4,6 +4,37 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.1] — 2026-11-29
+
+**Dream 真正接上 LLM：默认走宿主自己的模型，不再需要 endpoint 与 API key。**
+此前 `dream.useLlm` 是 `true`，但 `dream.llm` 只能写在 profile（且 UI/HTTP 故意拒绝凭据字段），
+于是全新安装的每一次 Dream 都在走确定性兜底——`llmConfigured:false`、每次 `llmFallback`。
+
+- **Added — 宿主模型通道（`src/dream.js` + `index.js`）**。新增传输层 `llmPath()`：
+  `host`（宿主模型）→ `http`（显式 endpoint）→ `null`（本地兜底），优先级固定。
+  宿主侧把 `ctx.get('llm').stream()` 与 `ctx.get('agentDefaultModel').currentSelection()`
+  适配成一个 `hostLlm` 接缝（`available` / `describe` / `chat`），逐块累积 `text-delta`，
+  `finish.reason.kind === 'error'` 时抛出带原因的 `MEM_E_DREAM_LLM_FALLBACK`。
+  **记忆引擎本身仍然不持有任何 LLM 客户端、也不自己开网络连接**——它只是多了一个可注入的接缝。
+- **Added — `dream.llm.useHost`（默认 `true`）**。这是**传输开关**，不是凭据：
+  关掉它，离线提炼就完全不碰宿主模型（不想让后台任务花配额的人需要这一条），
+  此时才需要 `dream.llm.{baseUrl,model}`；环境变量 `DSH_DREAM_LLM_HOST=0/false/no/off` 同样可关。
+  配置键优先于环境变量。
+- **Changed — 失败纪律统一**。宿主的超时、抛错、空回答与 HTTP 走同一套：
+  超时→`timeout`、抛错/空回答→`llm-error`、计入熔断计数器（`failureThreshold`）、
+  写 `lastFallback`、并 warn `MEM_E_DREAM_LLM_FALLBACK`。熔断打开后不再调用模型。
+- **Changed — `dreamStatus()` 说清是哪条通道**。新增 `llmPath`（`'host'` / `'http'` / `null`）
+  与 `hostLlm`（接缝是否存在）；`llmConfigured` 改成「实际可用」而非「显式配置了 endpoint」，
+  所以「没配 key」和「你关掉了宿主通道」不再长得一样。
+- **Changed — 面板与配置面**。`/stats` 的 `config.dream.llm` **只**包含 `{ useHost }`
+  （端点与凭据仍然绝不进浏览器）；`dream.llm.useHost` 可经 HTTP 编辑，设置页新增
+  「用当前宿主模型做提炼」开关。
+- **Tests — 10 个新用例（`test/v191.dream.host.test.js`）**：通道优先级与 `useHost:false`、
+  宿主通道在**不调用 fetch** 的情况下完成一次真实提炼、`useHost:false` 时宿主模型零调用、
+  无接缝无端点时报 not-configured 而非报错、宿主抛错→本地兜底并打开熔断、
+  空回答算 format 失败、运行时真的接线（`dreamStatus().llmPath === 'host'`）、
+  无 `llm` 服务时不抛错、模型选择坏掉时当作「没有宿主模型」。
+
 ## [1.9.0] — 2026-11-29
 
 **「空间」改名为「分层」：配置主键换成 `features.layers`（`features.multiSpace` 降为弃用别名，

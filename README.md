@@ -7,7 +7,7 @@
 
 | | |
 | --- | --- |
-| 版本 | **1.9.0** |
+| 版本 | **1.9.1** |
 | 包名 | `dsh-layers-hippocampus` |
 | 仓库 | <https://github.com/382quaii/dsh-Layers-Hippocampus> |
 | 许可证 | MIT |
@@ -109,6 +109,12 @@
   `context.injectMode = 'full'` 是旧行为的一键回退（正文直接进 Prompt，按整段计费）。
   `[Memory Blocks]` 标记名与缓存前缀语义保持不变；`briefing` 块（运营方钉死的策略）
   永不降级为指针。
+- **Dream 默认就用你现在这个模型（1.9.1）**：`dream.useLlm` 一直是 `true`，但 LLM 原本只有
+  「显式 OpenAI 兼容端点」一条通道，而端点和 API key 只能写在 profile（UI/HTTP 故意不接受凭据），
+  于是全新安装的每次 Dream 都在走确定性兜底。现在默认走**宿主自己的模型**
+  （`ctx.get('llm')` + `agentDefaultModel.currentSelection()`），无需配置任何 endpoint 或 key；
+  传输优先级是 `host → http → 本地兜底`，`dream.llm.useHost: false`（或 `DSH_DREAM_LLM_HOST=0`）
+  可让后台维护完全不碰你的额度。`dreamStatus()` 会写明 `llmPath`（`host` / `http` / `null`）。
 - **「空间」与「分层」是两回事，别混着叫（1.9.0）**：`space` 是**物理目录**（可建、可删、可迁移），
   `layer` 是**业务语义**（`session` / `project` / `public`）。海马体不该知道「当前会话属于哪个项目」，
   所以配置主键换成 `features.layers`（`features.multiSpace` 保留为别名，解析后两者始终镜像；
@@ -286,7 +292,7 @@ clear_dropbox('D:/mem/sessions/abc');
 pnpm add dsh-layers-hippocampus
 
 # 或从 GitHub 指定 tag
-pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.9.0"
+pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.9.1"
 ```
 
 ### 2. 挂到 profile

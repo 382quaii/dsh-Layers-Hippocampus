@@ -144,6 +144,10 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'dream.maxSourceChars',
   'dream.maxEventsPerGroup',
   'dream.llmTimeoutMs',
+  // v1.9.1: the TRANSPORT switch, not a credential — "let offline Dream use the
+  // Host's own model" is a policy a person may legitimately flip from the panel.
+  // The endpoint keys below it stay un-editable on purpose.
+  'dream.llm.useHost',
   'dream.failureThreshold',
   'dream.cooldownMinutes',
   'dream.compensateAfterHours',

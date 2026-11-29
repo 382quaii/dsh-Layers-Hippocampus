@@ -79,7 +79,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.0',
+  version: '1.9.1',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -247,10 +247,87 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
   // v1.5.6 physical split: multi-space lives in dsh-orchestrator. `orchestrator` is a
   // test/embedding override; the Host supplies the real service through `ctx.get`.
   const orchestratorService = () => orchestrator ?? ctx?.get?.('orchestrator') ?? null;
-  const multiSpaceExtras = () => {
-    const orchestrator = orchestratorService();
-    if (typeof orchestrator?.createSpaceAdapter !== 'function') return {};
+
+  /**
+   * v1.9.1: the Host's own model, adapted to the offline Dream seam.
+   *
+   * Dream needs exactly one thing — "given a system+user prompt, return text" — and
+   * DSH already owns that capability: `llm.stream()` plus the default model
+   * selection. Adapting it here (rather than giving the memory engine an LLM
+   * client) means:
+   *   - no endpoint and no API key to configure before distillation works;
+   *   - the memory engine still opens no network connection of its own;
+   *   - a profile without an `llm` service degrades to `null`, so Dream falls back
+   *     to an explicit endpoint or to the deterministic local merge.
+   *
+   * `available()` is evaluated per call, never cached: the user can switch models
+   * (or sign out) while the Host is running, and Dream must follow that.
+   */
+  const hostLlmSeam = () => {
+    const llm = ctx?.get?.('llm') ?? ctx?.llm ?? null;
+    if (!llm || typeof llm.stream !== 'function') return null;
+    const modelService = ctx?.get?.('agentDefaultModel') ?? null;
+    const selection = () => {
+      try {
+        const selected = modelService?.currentSelection?.() ?? null;
+        if (!selected || typeof selected.provider !== 'string' || typeof selected.model !== 'string') return null;
+        if (!selected.provider || !selected.model) return null;
+        return selected;
+      } catch {
+        return null; // a broken selection is "no host model", never a crash
+      }
+    };
     return {
+      available: () => selection() !== null,
+      describe: () => {
+        const selected = selection();
+        return selected ? { provider: selected.provider, model: selected.model } : null;
+      },
+      /** One non-streaming-text call over the Host's streaming API. */
+      chat: async ({ system, user, maxTokens, signal }) => {
+        const selected = selection();
+        if (!selected) {
+          throw new MemoryError(ErrorCodes.DREAM_LLM_FALLBACK, 'no default model is selected in the Host', {
+            phase: 'config',
+            transport: 'host',
+          });
+        }
+        const options = {
+          provider: selected.provider,
+          model: selected.model,
+          system,
+          messages: [{ role: 'user', content: [{ type: 'text', text: user }] }],
+          ...(Number.isFinite(maxTokens) && maxTokens > 0 ? { maxTokens } : {}),
+          ...(signal ? { signal } : {}),
+        };
+        let text = '';
+        for await (const chunk of llm.stream(options)) {
+          if (!chunk || typeof chunk !== 'object') continue;
+          if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text;
+          else if (chunk.type === 'block-end' && chunk.block?.type === 'text' && typeof chunk.block.text === 'string') {
+            // Prefer deltas when the adapter emits them; otherwise take the block.
+            if (text.length === 0) text += chunk.block.text;
+          } else if (chunk.type === 'finish' && chunk.reason?.kind === 'error') {
+            const failure = chunk.reason.failure ?? {};
+            throw new MemoryError(
+              ErrorCodes.DREAM_LLM_FALLBACK,
+              `host model call failed: ${failure.message ?? 'unknown error'}`,
+              { phase: 'host', transport: 'host', code: failure.code ?? null },
+            );
+          }
+        }
+        return text;
+      },
+    };
+  };
+  const multiSpaceExtras = () => {
+    // v1.9.1: every Memory instance (root, child space, migrated, reloaded) gets the
+    // same host-model seam, so Dream behaves identically wherever it runs.
+    const base = { hostLlm: hostLlmSeam() };
+    const orchestrator = orchestratorService();
+    if (typeof orchestrator?.createSpaceAdapter !== 'function') return base;
+    return {
+      ...base,
       spacesFactory: (owner) =>
         orchestrator.createSpaceAdapter({
           owner,
@@ -2563,6 +2640,9 @@ function uiConfig(config) {
       cooldownMinutes: config.dream.cooldownMinutes,
       compensateAfterHours: config.dream.compensateAfterHours,
       onlyLowValley: config.dream.onlyLowValley,
+      // v1.9.1: the transport policy only. The endpoint/credential below it stays
+      // out of this view — it must never round-trip through the browser.
+      llm: { useHost: config.dream.llm.useHost !== false },
     },
     // Convenience mirrors kept for older clients; the form uses the nested form.
     eventTimePolicy: config.identity.eventTimePolicy,

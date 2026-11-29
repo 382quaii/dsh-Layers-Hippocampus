@@ -89,9 +89,14 @@ test('the safe dream subset is exposed, the credentials are not', async () => {
     assert.equal(dream.maxSummaryChars, 180);
     assert.equal(dream.compensateAfterHours, 12);
     assert.equal(dream.llmTimeoutMs, 15_000);
-    assert.equal(Object.hasOwn(dream, 'llm'), false, 'the credential block never reaches the browser');
+    // v1.9.1: the transport POLICY is safe to show (it is not a secret), so `llm`
+    // may now exist — but it may carry ONLY `useHost`. The endpoint and the
+    // credential must never reach the browser.
+    assert.deepEqual(Object.keys(dream.llm ?? {}), ['useHost'], 'the credential block never reaches the browser');
+    assert.equal(dream.llm.useHost, true, 'the default transport is the Host model');
     assert.ok(!JSON.stringify(payload).includes('SECRET-KEY'), 'no API key in the payload');
     assert.ok(!JSON.stringify(payload).includes('llm.example'), 'no endpoint in the payload');
+    assert.ok(!JSON.stringify(payload.config).includes('baseUrl'), 'no endpoint key in the payload');
   } finally {
     await ctx.dispose();
     fs.rmSync(dir, { recursive: true, force: true });

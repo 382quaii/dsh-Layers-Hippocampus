@@ -359,7 +359,7 @@ export class Memory {
    * @param {object} [options.config] { maxSegmentRecords, context }
    * @param {object|null} [options.activity] v1.7.4 activity ring (read-time hints only)
    */
-  constructor({ dataDir, clock = new SystemClock(), policy = {}, config = {}, spaces = null, spacesFactory = null, transfer = null, federation = null, dedupe = null, spaceId = DEFAULT_SPACE_ID, activity = null }) {
+  constructor({ dataDir, clock = new SystemClock(), policy = {}, config = {}, spaces = null, spacesFactory = null, transfer = null, federation = null, dedupe = null, spaceId = DEFAULT_SPACE_ID, activity = null, hostLlm = null }) {
     if (!dataDir) throw new MemoryError(ErrorCodes.INVALID_CONFIG, 'dataDir is required');
     assertClock(clock);
     this.dataDir = path.resolve(dataDir);
@@ -440,6 +440,10 @@ export class Memory {
       memory: this,
       clock: this.clock,
       getConfig: () => this.config?.dream ?? {},
+      // v1.9.1: the Host's own model, handed down from the runtime. `null` on a
+      // direct embedder, which is fine — Dream then uses an explicit endpoint or
+      // the deterministic local merge.
+      hostLlm,
     });
     // v1.5.6: offline L2 multi-merge (duplicate same-tag episodes -> one record).
     this.l2Merge = new L2MergeEngine({

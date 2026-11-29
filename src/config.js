@@ -163,9 +163,12 @@ export const DEFAULT_CONFIG = Object.freeze({
   autoMaintainOnBoot: true,
   enableDream: true,
   dreamIdleMinutes: 180,
-  // v1.5.5: offline semantic distillation. The LLM leg is optional — when
-  // `dream.llm` is not configured the engine silently uses the deterministic local
-  // merge (and logs MEM_E_DREAM_LLM_FALLBACK), so Dream always completes.
+  // v1.5.5: offline semantic distillation. The LLM leg is optional.
+  // v1.9.1: the DEFAULT leg is now the Host's own model (`dream.llm.useHost`), so a
+  // fresh install distils with the model the user already signed in to and never
+  // needs an endpoint or a copied API key. An explicit `dream.llm.{baseUrl,model,
+  // apiKey}` remains the override; with neither available the deterministic local
+  // merge runs and MEM_E_DREAM_LLM_FALLBACK is logged, so Dream always completes.
   dream: Object.freeze({
     useLlm: true,
     minGroupSize: 3,
@@ -182,7 +185,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     // v1.5.6 local scheduler: LLM Dream waits for the DeepSeek low-valley window
     // (Beijing 09–12 / 14–18 are peak) instead of requiring an external price plugin.
     onlyLowValley: true,
-    llm: Object.freeze({ baseUrl: null, model: null, apiKey: null }),
+    llm: Object.freeze({ useHost: true, baseUrl: null, model: null, apiKey: null }),
   }),
   enableReflection: true,
   // Edges returned by /api/memory/graph. The offline cache may hold up to
@@ -1572,6 +1575,13 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       'dream.onlyLowValley',
     ),
     llm: {
+      // v1.9.1: which TRANSPORT offline Dream uses. `useHost` (default on) calls
+      // the Host's own model, so Dream works with no endpoint and no credential;
+      // the three keys below are the explicit override for a separate endpoint.
+      useHost: requireBoolean(
+        dreamLlmIn.useHost === undefined ? defaults.dream.llm.useHost : dreamLlmIn.useHost,
+        'dream.llm.useHost',
+      ),
       baseUrl: optionalString(dreamLlmIn.baseUrl, 'dream.llm.baseUrl'),
       model: optionalString(dreamLlmIn.model, 'dream.llm.model'),
       apiKey: optionalString(dreamLlmIn.apiKey, 'dream.llm.apiKey'),
