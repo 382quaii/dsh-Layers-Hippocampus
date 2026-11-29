@@ -95,14 +95,36 @@ async function withPlugin(config, run) {
 
 test('features config is fail-fast and implies transfer off when multi-space is off', () => {
   const defaults = resolveConfig({});
-  assert.deepEqual(defaults.features, { multiSpace: true, crossSpaceTransfer: true, crossSpaceRecall: false });
+  assert.deepEqual(defaults.features, {
+    layers: true,
+    multiSpace: true,
+    crossSpaceTransfer: true,
+    crossSpaceRecall: false,
+  });
 
   const single = resolveConfig({ features: { multiSpace: false } });
-  assert.deepEqual(single.features, { multiSpace: false, crossSpaceTransfer: false, crossSpaceRecall: false }, 'implied off');
+  assert.deepEqual(
+    single.features,
+    { layers: false, multiSpace: false, crossSpaceTransfer: false, crossSpaceRecall: false },
+    'implied off',
+  );
+  // v1.9.0: the deprecated key is an ALIAS of the canonical one, never a second
+  // switch — the resolver mirrors whichever name the caller used.
+  assert.deepEqual(resolveConfig({ features: { layers: false } }).features, single.features, 'layers is canonical');
+  assert.equal(resolveConfig({ features: { layers: false } }).features.multiSpace, false, 'alias stays mirrored');
+  assert.throws(
+    () => resolveConfig({ features: { layers: false, multiSpace: true } }),
+    (error) => error.code === 'MEM_E_CONFIG_OUT_OF_RANGE',
+    'two names disagreeing is a config error, not a silent winner',
+  );
 
   assert.throws(
     () => resolveConfig({ features: { multiSpace: false, crossSpaceTransfer: true } }),
     (error) => error.code === 'MEM_E_CONFIG_OUT_OF_RANGE',
+  );
+  assert.throws(
+    () => resolveConfig({ features: { layers: 'yes' } }),
+    (error) => error.code === 'MEM_E_CONFIG_INVALID_TYPE',
   );
   assert.throws(
     () => resolveConfig({ features: { multiSpace: 'yes' } }),

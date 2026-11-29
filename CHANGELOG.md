@@ -4,6 +4,45 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] — 2026-11-29
+
+**「空间」改名为「分层」：配置主键换成 `features.layers`（`features.multiSpace` 降为弃用别名，
+两者始终镜像），能力握手新增 `capabilities.layers` / `layerReason`，并新增只读路由
+`GET /api/hippocampus/layers`。面板在宿主报告 `layers:true` 时显示「会话 / 项目 / 全局」三层目录，
+否则保持原来的单一目录界面。**
+
+- **Changed — 配置主键（`src/config.js`）**。`features.layers` 是规范名，`features.multiSpace`
+  继续可用但只是别名：解析结果**同时**写两个键，值永远一致，所以已部署的 profile 不需要改配置就能升级。
+  两个键同时出现且互相矛盾时报 `MEM_E_CONFIG_OUT_OF_RANGE` —— 不让「一个说开、一个说关」静默胜出。
+  `crossSpaceTransfer` / `crossSpaceRecall` 的依赖错误信息同步改说 `features.layers`。
+- **Added — `layersActive()` / `layersReason()`（`src/config.js`）**。原
+  `multiSpaceActive()` / `multiSpaceReason()` 保留为 `@deprecated` 包装，转发到新函数，
+  三态（`active` / `disabled-by-config` / `orchestrator-missing`）语义不变。
+- **Added — 能力握手（`index.js`）**。`capabilities` 新增 `layers` 与 `layerReason`，
+  同时**继续**输出 `spaces` / `multiSpace` / `multiSpaceReason`：新客户端读前者，
+  旧客户端读后者，两者永远是同一个答案。
+- **Added — `GET /api/hippocampus/layers`（`src/webRoutes.js`）**。只读（`POST` → 405），
+  可选 `?sessionId=` / `?projectId=` 透传作用域；返回
+  `{ ok, available, reason, scope, layers:[{layer,dir,exists}], capabilities }`。
+  目录一律由 **orchestrator** 算（`orchestrator.layers.dirsFor()` + `bindingOf()`），
+  海马体只转发、只 `fs.existsSync` 探存在性，**绝不自己推导 projectId、也不自己枚举层目录**。
+  没有 orchestrator 或 `features.layers:false` 时返回 `available:false` + 空列表（**200 而非报错**），
+  面板据此退回单一目录界面。
+- **Added — 面板分层条（`ui/client.js`）**。`Payload.capabilities.layers === true` 时在状态栏下方
+  渲染三张层卡片（层名 / 是否有数据 / 目录缩短显示），10s 轮询；
+  `layerReason` 为 `orchestrator-missing` 或 `disabled-by-config` 时各说各的原因，不显示空框。
+  **分层条是只读的**：会话属于哪一层由 orchestrator 的 `bindSession()` 决定，不在这个面板里切换。
+  设置页开关改名为「启用分层（features.layers）」，保存时只写规范键。
+- **Tests — 11 个新用例（`test/v181.layers.test.js`）**：别名镜像与冲突报错、两个函数名答案一致、
+  路由 GET-only 与 405、作用域原样透传、三层顺序（会话 → 项目 → 全局）、
+  无 sessionId 时没有会话层、projectId 回退到 orchestrator 绑定、
+  无 orchestrator / 配置关闭 / orchestrator 抛错三种降级，以及两条边界断言
+  （`index.js` 不出现 `projectIdFromWorkspace`、不自己 `readdir` 层目录）。
+  路由表因此从 10 条增到 11 条，相关计数断言同步更新。
+- **Unchanged — 存储语义**。写读仍按一个物理 `dataDir`；`?space=` 路由与
+  `space_transfer` / `transfer_to_global` 工具名**本轮未改**，线格式 `target_space_id` 保持原样，
+  以免破坏已部署 profile 与模型侧的工具调用。
+
 ## [1.8.0] — 2026-11-29
 
 **新增「按物理路径寻址」的纯存储面与纯信箱面：`src/db/pureApi.js` 与 `src/db/dropbox.js`。

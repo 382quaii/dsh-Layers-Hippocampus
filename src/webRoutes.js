@@ -38,6 +38,9 @@ export const MEMORY_API = Object.freeze({
   memories: '/api/hippocampus/memories',
   // Global SpaceSelector: list/create the physical spaces the UI may switch to.
   spaces: '/api/hippocampus/spaces',
+  // v1.9.0: the layered view of the same surface. Read-only: the layer a
+  // conversation belongs to is the orchestrator's decision, never a POST here.
+  layers: '/api/hippocampus/layers',
   // Escape hatch (v1.5.4): clear a wedged rollover/handoff state from the UI.
   sessionReset: '/api/hippocampus/session/reset',
   // Settings-page button: install the GitHub Orchestrator through the Host manager.
@@ -93,8 +96,11 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   // Pre-ingest tagging (v1.5.6): engine-side anchors for untagged writes.
   'tagging.autoTag',
   'tagging.maxTags',
-  // v1.5.6 capability flags: switching these off removes the space tools and makes
-  // the space/transfer routes answer MEM_E_FEATURE_DISABLED.
+  // v1.5.6 capability flags: switching these off removes the space/layer tools and
+  // makes the transfer routes answer MEM_E_FEATURE_DISABLED.
+  // v1.9.0: `features.layers` is the canonical switch; `features.multiSpace` stays
+  // editable as the deprecated alias (the resolver keeps the two mirrored).
+  'features.layers',
   'features.multiSpace',
   'features.crossSpaceTransfer',
   'features.crossSpaceRecall',
@@ -584,6 +590,40 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
     }
   };
 
+  /**
+   * v1.9.0: the layered read surface.
+   *
+   * GET only, by design. The hippocampus can SAY which directories the layers mean
+   * (the orchestrator computed that) but it cannot move a conversation between
+   * layers — that is the orchestrator's call (`bindSession`) and its own route.
+   * A profile without the orchestrator, or with `features.layers: false`, answers
+   * 200 with `available:false` and an empty list: the panel then keeps the plain
+   * directory selector instead of showing three layers that mean nothing.
+   *
+   * `sessionId` / `projectId` narrow the scope; both are optional and both are
+   * opaque ids here (the store never learns what "project" means).
+   */
+  const layersHandler = async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendState(res, 405, runtime, {
+        ok: false,
+        error: { code: 'MEM_E_INVALID_INPUT', message: 'layers is read-only: use GET' },
+      });
+      return;
+    }
+    try {
+      const url = new URL(String(req.url ?? '/'), 'http://localhost');
+      const pick = (key) => {
+        const value = url.searchParams.get(key);
+        return value && value.trim() ? value.trim() : null;
+      };
+      sendState(res, 200, runtime, runtime.layersPayload({ sessionId: pick('sessionId'), projectId: pick('projectId') }));
+    } catch (error) {
+      log(`layers failed: ${error?.message ?? error}`);
+      fail(res, 500, error, runtime);
+    }
+  };
+
   // Transfer: copy/move events between spaces. The runtime owns the engine
   // (privacy screen, fresh target ids, two-phase pending-delete queue for move);
   // this handler only normalises the wire shape and maps every failure to 400.
@@ -683,6 +723,7 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
     { kind: 'exact', path: MEMORY_API.transfer, handler: transferHandler },
     { kind: 'exact', path: MEMORY_API.memories, handler: memoriesHandler },
     { kind: 'exact', path: MEMORY_API.spaces, handler: spacesHandler },
+    { kind: 'exact', path: MEMORY_API.layers, handler: layersHandler },
     { kind: 'exact', path: MEMORY_API.sessionReset, handler: sessionResetHandler },
     { kind: 'exact', path: MEMORY_API.orchestratorInstall, handler: orchestratorInstallHandler },
   ];

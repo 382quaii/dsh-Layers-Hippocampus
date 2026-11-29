@@ -371,10 +371,19 @@ export const DEFAULT_CONFIG = Object.freeze({
   // code fence, HTTP status, file path, task statement). `autoTag:false` disables
   // the heuristic entirely (manual behaviour stays unchanged either way).
   tagging: Object.freeze({ autoTag: true, maxTags: 2 }),
-  // v1.5.6 microkernel boundary. Default ON so behaviour is unchanged; turning
-  // multiSpace off makes the engine a strict single-space core (targetSpaceId must
-  // be "default"), and crossSpaceTransfer requires multiSpace.
-  features: Object.freeze({ multiSpace: true, crossSpaceTransfer: true, crossSpaceRecall: false }),
+  // v1.5.6 microkernel boundary. Default ON so behaviour is unchanged.
+  // v1.9.0: `layers` is the canonical name — the three physical directories the
+  // orchestrator fills (session / project / public). `multiSpace` is the older
+  // name for the SAME switch and stays accepted as a deprecated alias so a
+  // deployed profile keeps booting. Turning it off makes the engine a strict
+  // single-directory core (targetSpaceId must be "default"), and
+  // crossSpaceTransfer requires it.
+  features: Object.freeze({
+    layers: true,
+    multiSpace: true,
+    crossSpaceTransfer: true,
+    crossSpaceRecall: false,
+  }),
   // v1.5.6 L2 multi-merge: condense duplicate same-tag episodes into one record,
   // pinned and ordinary groups strictly separated. Offline (maintain) only.
   l2Merge: Object.freeze({ enabled: true, minGroupSize: 2, maxGroupsPerRun: 5, maxSummaryChars: 400 }),
@@ -596,32 +605,45 @@ function normaliseRaw(raw) {
 }
 
 /**
- * v1.5.6: multi-space is a CAPABILITY, not a config promise. It is active only when
- * the Host provides the Orchestrator service AND the profile has not turned
- * `features.multiSpace` off; otherwise the engine runs the strict single-space core.
+ * v1.9.0: the layered world is a CAPABILITY, not a config promise. It is active only
+ * when the Host provides the Orchestrator service AND the profile has not turned
+ * `features.layers` off; otherwise the engine runs the strict single-directory core.
+ *
+ * `features.multiSpace` is the deprecated alias for the same switch; the resolver
+ * keeps both keys in sync, so either name reads the same effective value.
  */
-export function multiSpaceActive(config, hasOrchestrator) {
-  return hasOrchestrator === true && config?.features?.multiSpace !== false;
+export function layersActive(config, hasOrchestrator) {
+  return hasOrchestrator === true && config?.features?.layers !== false;
 }
 
 /**
- * v1.6.7 (M6): WHY multi-space is on or off, so a caller never has to guess whether
- * `features.multiSpace: true` was honoured.
+ * v1.6.7 (M6): WHY the layered world is on or off, so a caller never has to guess
+ * whether `features.layers: true` was honoured.
  *
- * Before this, the default `features.multiSpace: true` combined with
- * `multiSpaceActive()` returning false whenever no adapter was injected meant a user
- * who explicitly enabled the feature silently got single-space behaviour with no
- * explanation. The flag now reports one of three states instead of a bare boolean.
+ * The default is `true`, but the effective answer is false whenever no adapter was
+ * injected — a user who explicitly enabled the feature would otherwise silently get
+ * single-directory behaviour with no explanation. The flag reports one of three
+ * states instead of a bare boolean.
  *
  * @param {object} config resolved config
  * @param {boolean} hasOrchestrator true when an injected `orchestrator` service can
- *   actually create a space adapter
+ *   actually create a layer adapter
  * @returns {'active'|'disabled-by-config'|'orchestrator-missing'}
  */
-export function multiSpaceReason(config, hasOrchestrator) {
-  if (config?.features?.multiSpace === false) return 'disabled-by-config';
+export function layersReason(config, hasOrchestrator) {
+  if (config?.features?.layers === false) return 'disabled-by-config';
   if (hasOrchestrator !== true) return 'orchestrator-missing';
   return 'active';
+}
+
+/** @deprecated v1.9.0 — use `layersActive`. Kept so older callers keep working. */
+export function multiSpaceActive(config, hasOrchestrator) {
+  return layersActive(config, hasOrchestrator);
+}
+
+/** @deprecated v1.9.0 — use `layersReason`. Kept so older callers keep working. */
+export function multiSpaceReason(config, hasOrchestrator) {
+  return layersReason(config, hasOrchestrator);
 }
 
 /**
@@ -1348,25 +1370,47 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
   if (!isPlainObject(featuresIn)) {
     throw configError(ErrorCodes.CONFIG_INVALID_TYPE, 'config.features must be an object', { key: 'features' });
   }
-  const featureMultiSpace = requireBoolean(
-    featuresIn.multiSpace === undefined ? defaults.features.multiSpace : featuresIn.multiSpace,
-    'features.multiSpace',
-  );
+  // v1.9.0: `layers` is canonical and `multiSpace` is its deprecated alias. When
+  // BOTH are written they must agree — silently preferring one would let a profile
+  // say "off" in one key and "on" in the other, which is exactly the kind of
+  // unexplained capability flip this config layer refuses to allow.
+  const featuresLayersWanted =
+    featuresIn.layers === undefined
+      ? featuresIn.multiSpace === undefined
+        ? defaults.features.layers
+        : featuresIn.multiSpace
+      : featuresIn.layers;
+  const featureLayers = requireBoolean(featuresLayersWanted, 'features.layers');
+  if (
+    featuresIn.layers !== undefined &&
+    featuresIn.multiSpace !== undefined &&
+    featuresIn.layers !== featuresIn.multiSpace
+  ) {
+    throw configError(
+      ErrorCodes.CONFIG_OUT_OF_RANGE,
+      'config.features.layers and the deprecated config.features.multiSpace disagree; set only features.layers',
+      { key: 'features.layers', layers: featuresIn.layers, multiSpace: featuresIn.multiSpace },
+    );
+  }
+  // Kept as a mirror of `layers` (not an independent switch) so every existing
+  // reader — UI, tests, a deployed profile's own tooling — keeps seeing the value
+  // it already understands.
+  const featureMultiSpace = featureLayers;
   const featureCrossSpaceTransfer = requireBoolean(
     featuresIn.crossSpaceTransfer === undefined
-      ? // Turning multi-space off implies no cross-space transfer: require the
+      ? // Turning the layered world off implies no cross-space transfer: require the
         // operator to opt back IN explicitly, never the other way around.
-        featureMultiSpace
+        featureLayers
         ? defaults.features.crossSpaceTransfer
         : false
       : featuresIn.crossSpaceTransfer,
     'features.crossSpaceTransfer',
   );
-  if (featureCrossSpaceTransfer && !featureMultiSpace) {
+  if (featureCrossSpaceTransfer && !featureLayers) {
     throw configError(
       ErrorCodes.CONFIG_OUT_OF_RANGE,
-      'config.features.crossSpaceTransfer requires features.multiSpace (a single-space core has no target space)',
-      { key: 'features.crossSpaceTransfer', multiSpace: false },
+      'config.features.crossSpaceTransfer requires features.layers (a single-directory core has no target space)',
+      { key: 'features.crossSpaceTransfer', layers: false },
     );
   }
   // v1.5.6: cross-space recall aggregation is OPT-IN (and off by default): it
@@ -1375,14 +1419,15 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     featuresIn.crossSpaceRecall === undefined ? defaults.features.crossSpaceRecall : featuresIn.crossSpaceRecall,
     'features.crossSpaceRecall',
   );
-  if (featureCrossSpaceRecall && !featureMultiSpace) {
+  if (featureCrossSpaceRecall && !featureLayers) {
     throw configError(
       ErrorCodes.CONFIG_OUT_OF_RANGE,
-      'config.features.crossSpaceRecall requires features.multiSpace (a single-space core has only one space)',
-      { key: 'features.crossSpaceRecall', multiSpace: false },
+      'config.features.crossSpaceRecall requires features.layers (a single-directory core has only one space)',
+      { key: 'features.crossSpaceRecall', layers: false },
     );
   }
   const featuresConfig = Object.freeze({
+    layers: featureLayers,
     multiSpace: featureMultiSpace,
     crossSpaceTransfer: featureCrossSpaceTransfer,
     crossSpaceRecall: featureCrossSpaceRecall,

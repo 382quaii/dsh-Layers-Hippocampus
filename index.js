@@ -29,7 +29,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveConfig, toMemoryOptions, DEFAULT_CONFIG, multiSpaceActive, multiSpaceReason } from './src/config.js';
+import { resolveConfig, toMemoryOptions, DEFAULT_CONFIG, layersActive, layersReason, multiSpaceActive, multiSpaceReason } from './src/config.js';
 import { extractEntities } from './src/utils/RegexExtractor.js';
 import { migrateDataDir } from './src/migration.js';
 import { MigrationRunner } from './src/migrationRunner.js';
@@ -79,7 +79,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.8.0',
+  version: '1.9.0',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1759,6 +1759,70 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
   };
 
   /**
+   * v1.9.0: the LAYERED view of the same capability.
+   *
+   * The hippocampus still stores one directory at a time and still cannot tell a
+   * "session" from a "project" — that decision stays in the orchestrator. What this
+   * exposes is only what the orchestrator already computed: which physical
+   * directory each layer means for a given conversation. With no orchestrator, or
+   * with `features.layers: false`, the answer is an empty list and the client
+   * degrades to the plain directory selector instead of inventing layers.
+   */
+  runtime.layersAvailable = () => {
+    const orchestrator = orchestratorService();
+    return layersActive(runtime.config, typeof orchestrator?.createSpaceAdapter === 'function');
+  };
+
+  runtime.layersReason = () => {
+    const orchestrator = orchestratorService();
+    return layersReason(runtime.config, typeof orchestrator?.createSpaceAdapter === 'function');
+  };
+
+  /**
+   * Resolve the layer directories for one conversation scope.
+   *
+   * `sessionId` is optional: without it a session layer simply does not exist (a
+   * conversation that was never bound has no private directory), and the list is
+   * project + public. `exists` is a plain `fs.existsSync` — a layer that has never
+   * been written is reported as present-but-empty rather than hidden, so the panel
+   * can show "public: empty" instead of making the row silently disappear.
+   */
+  runtime.layerList = ({ sessionId = null, projectId = null } = {}) => {
+    const orchestrator = orchestratorService();
+    const layersApi = orchestrator?.layers;
+    if (!runtime.layersAvailable() || typeof layersApi?.dirsFor !== 'function') return [];
+    let binding = null;
+    try {
+      binding = sessionId && typeof orchestrator.bindingOf === 'function' ? orchestrator.bindingOf(sessionId) : null;
+    } catch {
+      binding = null; // an orchestrator that throws here must not break the panel
+    }
+    const resolvedProject = projectId ?? binding?.projectId ?? null;
+    let dirs = {};
+    try {
+      dirs = layersApi.dirsFor({ sessionId: sessionId ?? null, projectId: resolvedProject }) ?? {};
+    } catch {
+      return [];
+    }
+    return ['session', 'project', 'public']
+      .filter((layer) => typeof dirs[layer] === 'string' && dirs[layer].length > 0)
+      .map((layer) => ({ layer, dir: dirs[layer], exists: fs.existsSync(dirs[layer]) }));
+  };
+
+  /** Route payload for `GET /api/hippocampus/layers`. */
+  runtime.layersPayload = ({ sessionId = null, projectId = null } = {}) => {
+    const available = runtime.layersAvailable();
+    return {
+      ok: true,
+      available,
+      reason: runtime.layersReason(),
+      scope: { sessionId: sessionId ?? null, projectId: projectId ?? null },
+      layers: available ? runtime.layerList({ sessionId, projectId }) : [],
+      capabilities: runtime.capabilities?.() ?? null,
+    };
+  };
+
+  /**
    * Capability handshake read by the client bundle (old host → new UI safety).
    * v1.5.6: function, not a constant — the feature flags can change live and the
    * client must see `spaces:false` / `multiSpace:false` instead of a dead route.
@@ -1767,6 +1831,14 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     ...CAPABILITIES,
     spaces: runtime.multiSpaceAvailable(),
     multiSpace: runtime.multiSpaceAvailable(),
+    // v1.9.0: the same capability under its canonical name. A client that knows
+    // about layers checks THIS flag and renders the three layers; a client that
+    // predates it keeps reading `spaces` and degrades to the directory selector.
+    layers: runtime.layersAvailable(),
+    layerReason: runtime.layersReason(),
+    // v1.9.0: the CONFIGURED intent next to the effective answer, exactly like
+    // `multiSpaceRequested` below — "I asked for it" and "it is running" differ.
+    layerRequested: runtime.config.features.layers !== false,
     // v1.6.7 (M6): the CONFIGURED intent and the reason the effective answer may
     // differ. `multiSpaceRequested` mirrors `features.multiSpace`; `multiSpaceReason`
     // is 'active' | 'disabled-by-config' | 'orchestrator-missing'.

@@ -7,7 +7,7 @@
 
 | | |
 | --- | --- |
-| 版本 | **1.8.0** |
+| 版本 | **1.9.0** |
 | 包名 | `dsh-layers-hippocampus` |
 | 仓库 | <https://github.com/382quaii/dsh-Layers-Hippocampus> |
 | 许可证 | MIT |
@@ -109,10 +109,19 @@
   `context.injectMode = 'full'` 是旧行为的一键回退（正文直接进 Prompt，按整段计费）。
   `[Memory Blocks]` 标记名与缓存前缀语义保持不变；`briefing` 块（运营方钉死的策略）
   永不降级为指针。
-- **多空间开关会说明自己为什么没生效（1.6.7，M6）**：`features.multiSpace` 默认 `true`，
-  但只有注入了能创建空间适配器的 `orchestrator` 服务时才真正运行。以前两者的差异是静默的
-  ——「我开了多空间」和「我实际在单空间」可以同时为真。现在
-  `capabilities.multiSpaceRequested`（配置意图）与 `capabilities.multiSpaceReason`
+- **「空间」与「分层」是两回事，别混着叫（1.9.0）**：`space` 是**物理目录**（可建、可删、可迁移），
+  `layer` 是**业务语义**（`session` / `project` / `public`）。海马体不该知道「当前会话属于哪个项目」，
+  所以配置主键换成 `features.layers`（`features.multiSpace` 保留为别名，解析后两者始终镜像；
+  两个键互相矛盾直接报 `MEM_E_CONFIG_OUT_OF_RANGE`），能力握手同时给出
+  `capabilities.layers` / `layerReason` 与旧的 `spaces` / `multiSpaceReason`。
+  新路由 `GET /api/hippocampus/layers` **只读**，目录一律由 `dsh-orchestrator` 算
+  （`layers.dirsFor()` + `bindingOf()`），海马体只转发作用域并探一下有没有数据；
+  没有 orchestrator 或配置关闭时返回 `200 { available:false, layers:[] }`，面板退回单一目录界面。
+  面板在 `layers:true` 时显示三层目录卡片，**不可点、不可切换**——归属由编排器的 `bindSession()` 决定。
+- **多空间开关会说明自己为什么没生效（1.6.7，M6）**：`features.layers`（旧名 `features.multiSpace`）
+  默认 `true`，但只有注入了能创建空间适配器的 `orchestrator` 服务时才真正运行。以前两者的差异是静默的
+  ——「我开了分层」和「我实际在单目录」可以同时为真。现在
+  `capabilities.layerRequested` / `capabilities.layerReason`
   （`active` / `disabled-by-config` / `orchestrator-missing`）一起返回，
   `panel.spaces.{requested,reason}` 同样如此，设置页会直接写明是哪一种。
   **默认值没有改动**：改默认会静默改变已部署 profile 的行为。
@@ -277,7 +286,7 @@ clear_dropbox('D:/mem/sessions/abc');
 pnpm add dsh-layers-hippocampus
 
 # 或从 GitHub 指定 tag
-pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.8.0"
+pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.9.0"
 ```
 
 ### 2. 挂到 profile

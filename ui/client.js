@@ -48,6 +48,8 @@
         memories: '/api/hippocampus/memories',
         // Global SpaceSelector: list/create the physical spaces.
         spaces: '/api/hippocampus/spaces',
+        // v1.9.0: read-only layered view (which directory each layer means).
+        layers: '/api/hippocampus/layers',
         // Escape hatch: reset a wedged rollover/handoff state.
         sessionReset: '/api/hippocampus/session/reset',
         // Settings page: install the GitHub Orchestrator through the Host manager.
@@ -2013,6 +2015,141 @@
       }
 
       /**
+       * v1.9.0: the layered view (session / project / public) as a read-only strip.
+       *
+       * Three rules, on purpose:
+       *   1. It only EXISTS when the host reports `capabilities.layers === true`.
+       *      A host without that handshake (or without the orchestrator) renders
+       *      nothing here — the directory selector above stays the only switcher.
+       *   2. It never switches anything. The layer a conversation belongs to is the
+       *      orchestrator's decision (`bindSession`), not a dropdown in this panel.
+       *      The strip shows WHICH DIRECTORY each layer means, so a person can see
+       *      where the memory actually lives.
+       *   3. A failed poll is silent: a hint that cannot be fetched must not turn a
+       *      working panel into an error screen.
+       */
+      const LAYER_LABEL = Object.freeze({
+        session: '当前会话',
+        project: '项目',
+        public: '全局',
+      });
+      const LAYER_HINT = Object.freeze({
+        session: '只属于这一次对话的目录；worker 也在这里',
+        project: '这个工作区共享的目录',
+        public: '所有项目都能看到的目录',
+      });
+      const LAYER_POLL_MS = 10_000;
+
+      function useLayers({ enabled, sessionId }) {
+        const [state, setState] = React.useState({ layers: [], reason: null, available: false, error: null });
+        React.useEffect(() => {
+          if (!enabled) {
+            setState({ layers: [], reason: null, available: false, error: null });
+            return undefined;
+          }
+          let cancelled = false;
+          const load = async () => {
+            const query = new URLSearchParams();
+            if (sessionId) query.set('sessionId', sessionId);
+            const suffix = query.toString() ? `?${query.toString()}` : '';
+            try {
+              const { status, body } = await getJson(`${API.layers}${suffix}`);
+              if (cancelled) return;
+              if (status === 200 && body && body.ok) {
+                setState({
+                  layers: Array.isArray(body.layers) ? body.layers : [],
+                  reason: body.reason ?? null,
+                  available: body.available === true,
+                  error: null,
+                });
+                return;
+              }
+              // A route that is not mounted yet (old host) or a 503 is "no layers",
+              // not a failure the panel should shout about.
+              setState({ layers: [], reason: body?.reason ?? null, available: false, error: null });
+            } catch (error) {
+              if (!cancelled) setState((prev) => ({ ...prev, error: error?.message ?? 'fetch failed' }));
+            }
+          };
+          load();
+          const timer = setInterval(load, LAYER_POLL_MS);
+          return () => {
+            cancelled = true;
+            clearInterval(timer);
+          };
+        }, [enabled, sessionId]);
+        return state;
+      }
+
+      /** Shorten a physical path for display: keep the tail, never the whole drive path. */
+      function shortenLayerDir(dir) {
+        const text = String(dir ?? '');
+        if (text.length <= 42) return text;
+        return `…${text.slice(text.length - 41)}`;
+      }
+
+      function LayerStrip(props) {
+        const { layers, reason, sessionId } = props;
+        if (!Array.isArray(layers) || layers.length === 0) {
+          // Explain WHY there is nothing: "no orchestrator" and "you turned it off"
+          // are different situations and a bare empty box implies neither.
+          const why =
+            reason === 'orchestrator-missing'
+              ? '未安装 dsh-orchestrator，当前只有单一目录（装上后这里会出现「会话 / 项目 / 全局」三层）'
+              : reason === 'disabled-by-config'
+                ? '分层已在配置中关闭（features.layers=false），引擎按严格单目录运行'
+                : '分层尚未就绪';
+          return h('div', { style: { ...labelStyle, marginBottom: 0 } }, why);
+        }
+        return h(
+          'div',
+          { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'stretch' } },
+          layers.map((entry) =>
+            h(
+              'div',
+              {
+                key: entry.layer,
+                title: `${LAYER_HINT[entry.layer] ?? ''}\n${entry.dir ?? ''}`,
+                style: {
+                  flex: '1 1 180px',
+                  border: `1px solid ${entry.exists ? palette.border : palette.warn}`,
+                  borderRadius: 8,
+                  padding: '6px 10px',
+                  background: 'rgba(127,127,127,0.05)',
+                },
+              },
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                h('span', { style: { fontSize: 12, fontWeight: 600 } }, LAYER_LABEL[entry.layer] ?? entry.layer),
+                h(
+                  'span',
+                  { style: { fontSize: 10, color: entry.exists ? palette.muted : palette.warn } },
+                  entry.exists ? '有数据' : '尚未写入',
+                ),
+              ),
+              h(
+                'div',
+                {
+                  style: {
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                    fontSize: 10,
+                    color: palette.muted,
+                    marginTop: 2,
+                    wordBreak: 'break-all',
+                  },
+                },
+                shortenLayerDir(entry.dir),
+              ),
+            ),
+          ),
+          sessionId
+            ? null
+            : h('div', { style: { ...labelStyle, flexBasis: '100%', marginBottom: 0 } }, '当前没有会话上下文：只显示项目层与全局层'),
+        );
+      }
+
+      /**
        * SpaceSelector (UI_TASK_2): the global, header-mounted space switcher.
        *
        * Mount: MemoryPanel renders it in the panel header (the "main" slot is the
@@ -2402,6 +2539,13 @@
         const tagTreeInfo = panel.tagTree || {};
         const rawInfo = panel.raw || {};
         const session = panel.session || null;
+        // v1.9.0: poll the layered view only when this host advertises it. The hook
+        // is called unconditionally (hooks cannot be conditional) but `enabled`
+        // keeps it idle on an old host.
+        const layerState = useLayers({
+          enabled: payload?.capabilities?.layers === true,
+          sessionId: session?.sessionId ?? null,
+        });
         const spaces = panel.spaces || null;
         const spaceIds = spaceList || (spaces && Array.isArray(spaces.ids) ? spaces.ids : [activeSpace]);
         const currentSpace = (spaces && spaces.current) || activeSpace;
@@ -2442,6 +2586,22 @@
             },
             onCreate: (ids) => setSpaceList(ids),
           }),
+          // v1.9.0: the layered view. Renders only when the host advertises
+          // `capabilities.layers` — an old host (or one without the orchestrator)
+          // keeps exactly the single-directory UI it had before.
+          payload?.capabilities?.layers === true
+            ? h(
+                'div',
+                { style: { ...cardStyle, display: 'flex', flexDirection: 'column', gap: 6 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 } },
+                  h('div', { style: { fontSize: 13, fontWeight: 600 } }, '分层（会话 → 项目 → 全局）'),
+                  h('div', { style: { ...labelStyle, marginBottom: 0 } }, '只读：归属由编排器决定，本面板只显示目录'),
+                ),
+                h(LayerStrip, { ...layerState, sessionId: session?.sessionId ?? null }),
+              )
+            : null,
           // Status bar: physical session line + selected space chip.
           h(
             'div',
@@ -2944,7 +3104,11 @@
           },
           // v1.5.6 capability flags: off => space tools/routes disappear.
           features: {
-            multiSpace: (config.features && config.features.multiSpace) !== false,
+            // v1.9.0: `layers` is canonical, `multiSpace` is the alias the resolver
+            // keeps mirrored — either one missing means "on" (the default).
+            layers: (config.features && config.features.layers !== undefined
+              ? config.features.layers
+              : config.features && config.features.multiSpace) !== false,
             crossSpaceTransfer: (config.features && config.features.crossSpaceTransfer) !== false,
             crossSpaceRecall: (config.features && config.features.crossSpaceRecall) === true,
           },
@@ -3238,7 +3402,7 @@
               ? h(
                   'span',
                   { style: { ...labelStyle, marginBottom: 0, color: palette.muted } },
-                  '当前被配置关闭：features.multiSpace=false（引擎按严格单空间运行）',
+                  '当前被配置关闭：features.layers=false（引擎按严格单目录运行）',
                 )
               : null,
             h(
@@ -3661,39 +3825,42 @@
             Section,
             {
               title: '可选能力（微内核边界）',
-              hint: '关闭多空间后，本体退化为严格单空间核心：targetSpaceId 只能是 default，空间工具与 /spaces、/transfer 路由返回 MEM_E_FEATURE_DISABLED。跨空间迁移必须同时启用多空间。保存后立即生效；工具注册在下次宿主启动/重载时真正移除。',
+              hint: '关闭分层后，本体退化为严格单目录核心：targetSpaceId 只能是 default，迁移工具与 /transfer 路由返回 MEM_E_FEATURE_DISABLED。跨空间迁移必须同时启用分层。保存后立即生效；工具注册在下次宿主启动/重载时真正移除。',
               hidden: simpleMode,
             },
             h(Toggle, {
-              label: '启用多空间路由（features.multiSpace）',
-              checked: draft.features.multiSpace,
-              onChange: (value) => edit('features.multiSpace', value),
+              // v1.9.0: the canonical key is features.layers; multiSpace is its
+              // deprecated alias and the resolver keeps the two mirrored.
+              label: '启用分层（features.layers）',
+              hint: '会话 / 项目 / 全局三层目录由 dsh-layers-orchestrator 决定；关闭后只保留单一物理目录。',
+              checked: draft.features.layers,
+              onChange: (value) => edit('features.layers', value),
               disabled,
             }),
             h(Toggle, {
-              label: '允许跨空间迁移（features.crossSpaceTransfer）',
+              label: '允许跨层迁移（features.crossSpaceTransfer）',
               hint: '关闭后 space_transfer / transfer_to_global 工具不再注册，迁移路由直接拒绝。',
               checked: draft.features.crossSpaceTransfer,
               onChange: (value) => edit('features.crossSpaceTransfer', value),
-              disabled: disabled || !draft.features.multiSpace,
+              disabled: disabled || !draft.features.layers,
             }),
             h(Toggle, {
-              label: '跨空间召回聚合（features.crossSpaceRecall，默认关）',
-              hint: '开启后每次 recall 会查询所有已打开空间并合并命中（月记可遮住它拥有的其他空间事件）；代价是每次召回多查 N 个空间。',
+              label: '跨层召回聚合（features.crossSpaceRecall，默认关）',
+              hint: '开启后每次 recall 会查询所有已打开目录并合并命中（月记可遮住它拥有的其他空间事件）；代价是每次召回多查 N 个目录。',
               checked: draft.features.crossSpaceRecall,
               onChange: (value) => edit('features.crossSpaceRecall', value),
-              disabled: disabled || !draft.features.multiSpace,
+              disabled: disabled || !draft.features.layers,
             }),
           ),
           simpleMode
             ? null
             : h(OrchestratorInstallCard, {
-                installed: Boolean(state.payload && state.payload.capabilities && state.payload.capabilities.spaces === true),
-                // v1.6.7 (M6): render WHY it is off, so "I enabled multiSpace but nothing
+                installed: Boolean(state.payload && state.payload.capabilities && state.payload.capabilities.layers === true),
+                // v1.6.7 (M6): render WHY it is off, so "I enabled layers but nothing
                 // happened" is answered right here instead of looking like a silent bug.
                 reason:
-                  (state.payload && state.payload.capabilities && state.payload.capabilities.multiSpaceReason) ||
-                  (state.payload && state.payload.capabilities && state.payload.capabilities.spaces === true
+                  (state.payload && state.payload.capabilities && state.payload.capabilities.layerReason) ||
+                  (state.payload && state.payload.capabilities && state.payload.capabilities.layers === true
                     ? 'active'
                     : 'orchestrator-missing'),
               }),
@@ -4530,7 +4697,9 @@
             'tools.disabled': Array.isArray(draft.tools.disabled) ? [...draft.tools.disabled] : [],
             'tagging.autoTag': Boolean(draft.tagging.autoTag),
             'tagging.maxTags': Number(draft.tagging.maxTags),
-            'features.multiSpace': Boolean(draft.features.multiSpace),
+            // v1.9.0: save the canonical key only. Writing both would be rejected as a
+            // disagreement by the resolver (it mirrors them itself).
+            'features.layers': Boolean(draft.features.layers),
             'features.crossSpaceTransfer': Boolean(draft.features.crossSpaceTransfer),
             'features.crossSpaceRecall': Boolean(draft.features.crossSpaceRecall),
             'dream.useLlm': Boolean(draft.dream.useLlm),
