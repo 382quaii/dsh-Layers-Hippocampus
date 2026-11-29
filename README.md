@@ -7,7 +7,7 @@
 
 | | |
 | --- | --- |
-| 版本 | **1.7.4** |
+| 版本 | **1.8.0** |
 | 包名 | `dsh-layers-hippocampus` |
 | 仓库 | <https://github.com/382quaii/dsh-Layers-Hippocampus> |
 | 许可证 | MIT |
@@ -242,6 +242,30 @@ raw 层提供三档，覆盖从“只留关键”到“全留”：
 - **上限剪枝**：`salience × 3.9` 是分数硬上界，候选按 salience 降序早停，长尾不再计算 decay。
 - 全量 Web 面板：图谱、标签树、记忆列表、空间管理、设置页、raw 归档与索引统计。
 
+### 纯存储面：按路径寻址的「笨数据库」（1.8.0）
+
+`src/db/` 是给编排层用的**无业务语义**接口：只认一个绝对 `dataDir` 加不透明 id，
+不认识空间 / 项目 / 会话，两个目录天然隔离。
+
+| 模块 | 导出 | 落盘位置 |
+| --- | --- | --- |
+| `src/db/pureApi.js` | `write_event` / `recall` | `<dataDir>/log`（与引擎同一套记录格式） |
+| `src/db/dropbox.js` | `append_to_dropbox` / `read_dropbox` / `clear_dropbox` | `<dataDir>/state/dropbox.jsonl` |
+
+```js
+import { write_event, recall } from 'dsh-layers-hippocampus/src/db/pureApi.js';
+import { read_dropbox, clear_dropbox } from 'dsh-layers-hippocampus/src/db/dropbox.js';
+
+write_event('D:/mem/sessions/abc', { content: '用户偏好极简风格', tags: ['preference'] });
+const hits = recall('D:/mem/sessions/abc', '偏好', { topK: 5 });
+
+const notes = read_dropbox('D:/mem/sessions/abc');   // 原样返回，不判重不摘要
+clear_dropbox('D:/mem/sessions/abc');
+```
+
+**红线**：信箱只存取。判重、摘要、蒸馏、归档一律属于 `dsh-layers-orchestrator`。
+本版仅新增模块与测试，**未接线**到任何既有路由或 UI。
+
 ---
 
 ## 快速开始
@@ -253,7 +277,7 @@ raw 层提供三档，覆盖从“只留关键”到“全留”：
 pnpm add dsh-layers-hippocampus
 
 # 或从 GitHub 指定 tag
-pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.7.4"
+pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.8.0"
 ```
 
 ### 2. 挂到 profile

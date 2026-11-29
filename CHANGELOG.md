@@ -4,6 +4,31 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] — 2026-11-29
+
+**新增「按物理路径寻址」的纯存储面与纯信箱面：`src/db/pureApi.js` 与 `src/db/dropbox.js`。
+它们在语义上不识别空间 / 项目 / 会话，只认一个绝对 `dataDir` 加不透明 id，
+把「这一切该落到哪个目录」的判断留给 `dsh-layers-orchestrator`。**
+
+- **Added — 纯存储 API（`src/db/pureApi.js`）**。`write_event(dataDir, {content, ...})` 向
+  `<dataDir>/log` 的当前世代段追加一条记录，随后自行 flush 并关闭句柄；`recall(dataDir, query, filter)`
+  只扫这一个目录并返回简单排序切片。两个 `dataDir` **天然隔离**，不经过配置单例。
+  记录仍用引擎同一套 `contentHashOf` / `eventIdFor` 构造，因此 `src/log/records.js#parseRecord`
+  与 `LogStore#snapshot` 照样能读——它不是旁路格式。
+- **Added — 纯信箱（`src/db/dropbox.js`）**。`append_to_dropbox` / `read_dropbox` / `clear_dropbox`，
+  落在 `<dataDir>/state/dropbox.jsonl`，一行一个 JSON。**红线：只存取，不判重、不摘要、不蒸馏、
+  不归档**；损坏行跳过而不中断，空文件读作空信箱。
+- **Design — 边界声明**。这两个模块只被新增测试导入，`index.js` / `src/webRoutes.js` / `ui/client.js`
+  都**没有接线**：v1.8.0 是「先把纯地层立起来」，业务路由的剥离与 UI 的 space → layers 改名
+  留给下一个版本，不会在本版改变任何既有运行时行为。
+- **Tests — 18 个新用例**：`test/v180.pureApi.test.js`（11）覆盖绝对路径校验、写入-召回往返、
+  sessionId 过滤（含 meta 兼容）、双目录隔离、topK / since / until / kinds、同刻同文本仍得不同 id、
+  文本排序，以及两条例行检查（插件可执行源码里不出现业务词、纯模块只按路径寻址）；
+  `test/v180.dropbox.test.js`（7）覆盖缺失文件、损坏行、外部 id、双目录独立。
+
+> 验证方式注意：`node --test <file>` 在受限沙箱下会以 `EPERM spawn` 失败（它要派生每个文件的子进程），
+> **那不是测试失败**。本仓库自带 `node test/run.mjs` 的进程内运行器，正是为这种情况准备的。
+
 ## [1.7.4] — 2026-11-28
 
 **图谱从「640×320 里挤沙子」变成可缩放的布局世界；节点按事件数自动收敛到 80；
