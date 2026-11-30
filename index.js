@@ -45,6 +45,7 @@ import { isLowValley, nextLowValleyStart, windowInfo } from './src/priceWindow.j
 import { DreamTimer } from './src/dreamTimer.js';
 import { probeCompression, resolveEngine } from './src/compression.js';
 import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
+import { FOLD_HARD_STOP_RATIO, foldBlocked } from './src/context/windowGuard.js';
 
 // v1.7.4: how long a host-measured pressure reading may be reused while deciding
 // whether a handoff marker still tells the truth. Requests are seconds apart, so five
@@ -79,7 +80,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.3',
+  version: '1.9.4',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1257,8 +1258,27 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // Our pointerization keeps head/tail plus a `deep_raw` recoverable pointer and
     // only fires on a genuinely oversized single result, so a healthy conversation
     // is never rewritten.
+    // ---- 0. the folding stop line (v1.9.4) --------------------------------
+    // Folding is fake relief: it shrinks the PROMPT without reducing what was said,
+    // so a conversation that folds on every request can reset pressure just before
+    // the handoff trigger and never hand over. At the hard stop folding is refused
+    // outright and the handoff is forced — enforced BEFORE any folder runs, because
+    // those folders are what would otherwise keep the ratio down.
+    const prePressure = memory.context.nativeState({
+      usedTokens: hostProbes.usedTokens ?? undefined,
+      reservedTokens: hostProbes.reservedTokens ?? undefined,
+    });
+    const foldGate = foldBlocked({ projectedRatio: prePressure.projectedRatio });
+    runtime.lastFoldGate = { ...foldGate, ratio: prePressure.projectedRatio, at: memory.clock.now() };
+    if (!foldGate.allowed) {
+      runtime.logger?.warn?.(
+        `hippocampus: [Handoff Guard] 投影占用 ${(prePressure.projectedRatio * 100).toFixed(1)}% >= ` +
+          `折叠硬阈值 ${(FOLD_HARD_STOP_RATIO * 100).toFixed(0)}%：本次请求禁止折叠，强制触发交接。`,
+      );
+    }
+
     const liveConfig = runtime.config?.context?.liveCompact ?? {};
-    if (liveConfig.enabled !== false && session) {
+    if (liveConfig.enabled !== false && session && foldGate.allowed) {
       try {
         runtime.lastLiveCompact = {
           source: 'hippocampus',
@@ -1339,7 +1359,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
       reservedTokens: hostProbes.reservedTokens ?? undefined,
     });
     const pruneThreshold = Number.isFinite(pruneConfig.threshold) ? pruneConfig.threshold : 0.85;
-    if (pruneConfig.enabled !== false && session && state.projectedRatio >= pruneThreshold) {
+    if (pruneConfig.enabled !== false && session && foldGate.allowed && state.projectedRatio >= pruneThreshold) {
       try {
         runtime.lastSmartPrune = {
           source: 'hippocampus',
@@ -1398,9 +1418,38 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
       runtime.lastHandoffMaintenance = memory.maintainHandoffMarker({
         ratio: state.projectedRatio,
         usage: { sessionId: session?.id ?? null, tokens: state.tokens },
+        // v1.9.4: the per-request path may NOT consume a marker. Relief is produced
+        // by folding, so letting this call relieve made a handoff expire almost
+        // immediately after it fired, and the re-handoff branch was unreachable.
+        allowRelieve: false,
       });
     } catch {
       /* advisory only: never block a request on marker upkeep */
+    }
+
+    // ---- 2.7 forced handoff at the folding hard stop (v1.9.4) -------------
+    // Reaching the stop line means folding is no longer allowed AND the conversation
+    // is at 85% of its window: hand off NOW instead of waiting for the 60% trigger,
+    // which folding may have made unreachable. `force` bypasses the threshold gates;
+    // a failure here is reported, never thrown (a handoff must not fail a request).
+    if (!foldGate.allowed) {
+      try {
+        const forced = await memory.checkHandoff({ now: memory.clock.now(), force: true });
+        runtime.lastForcedHandoff = {
+          at: memory.clock.now(),
+          ratio: prePressure.projectedRatio,
+          active: forced?.handoff?.active === true,
+          degraded: forced?.handoff?.degraded === true,
+          reason: forced?.forced === true ? 'hard-stop' : 'already-handled',
+        };
+      } catch (error) {
+        runtime.lastForcedHandoff = {
+          at: memory.clock.now(),
+          ratio: prePressure.projectedRatio,
+          active: false,
+          error: asMemoryError(error).code,
+        };
+      }
     }
 
     // ---- 3. fail fast on a request that CANNOT fit -------------------------
@@ -3677,6 +3726,39 @@ export async function apply(ctx, rawConfig = {}) {
       '  unmute   恢复 [Memory Hints] 注入',
     ].join('\n');
 
+    /**
+     * v1.9.4: the one-line status a human can read at a glance.
+     *
+     * `[Context: 533k / 1049k (51%) | Handoff 阈值: 629k | 状态: 正常]`
+     *
+     * The numbers come from the SAME panel payload the card renders, so the command
+     * and the UI can never disagree. `k` is rounded DOWN on purpose: claiming 1049k
+     * of headroom when the window is 1048,576 is the kind of lie that makes someone
+     * trust a full context.
+     */
+    runtime.minimalStatusLine = (panel = null) => {
+      const session = panel?.session ?? {};
+      const used = Number(session.tokens ?? 0);
+      const limit = Number(session.nativeTokenLimit ?? 0);
+      const thresholdRatio = Number.isFinite(session.threshold) ? session.threshold : 0.6;
+      const handoffAt = Math.round(thresholdRatio * limit);
+      const pct = limit > 0 ? Math.round((used / limit) * 100) : 0;
+      const k = (value) => `${Math.round(Number(value) / 1000)}k`;
+      // 状态: which of the three ways is this conversation allowed to end?
+      const status = session.handoffDegraded
+        ? '降级'
+        : session.handoffActive
+          ? '已交接'
+          : session.rolloverDue
+            ? '待交接'
+            : '正常';
+      const line = `[Context: ${k(used)} / ${k(limit)} (${pct}%) | Handoff 阈值: ${k(handoffAt)} | 状态: ${status}]`;
+      if (!session.handoffDegraded) return line;
+      return `${line}\nHandoff 状态: 降级运行（已切换至底层标签索引）\n失败原因: ${
+        session.handoffErrorCode ?? 'MEM_E_HANDOFF_FAILED'
+      }`;
+    };
+
     runtime.memoryCommand = async (invocation) => {
       const raw = String(invocation?.rawInput ?? '').trim();
       const [verbRaw, ...rest] = raw.split(/\s+/);
@@ -3751,6 +3833,8 @@ export async function apply(ctx, rawConfig = {}) {
         const feedbackStatus = runtime.hintFeedbackView();
         return ok(
           [
+            // v1.9.4: the one-liner comes FIRST — it is what a person opens this for.
+            runtime.minimalStatusLine(panel),
             `记忆引擎：ready（v${CAPABILITIES.version}）`,
             `事件 ${global.events ?? '?'} 条 · L3 摘要 ${global.semanticSummaries ?? '?'} 条 · 活跃标签 ${global.activeTags ?? '?'} 个（上限 ${runtime.config?.activeSet?.cap ?? '?'}）`,
             `会话 ${session.sessionId ?? '未知'} · 已用 ${session.tokens ?? 0} + 预留 ${session.reservedTokens ?? 0} = ${session.projectedTokens ?? 0} / 窗口 ${session.nativeTokenLimit ?? '?'}（来源 ${session.windowSource ?? 'config'}）`,
@@ -3764,6 +3848,45 @@ export async function apply(ctx, rawConfig = {}) {
             `工具使用（本进程）：${toolUsageLine()}`,
           ].join('\n'),
         );
+      }
+
+      if (verb === 'handoff') {
+        // v1.9.4: a developer entry point that BYPASSES every threshold and prints the
+        // machine's own inputs. Without it, "handoff never fires" can only be observed
+        // as silence — the four gates are indistinguishable from outside.
+        if (rest.length > 0 && rest[0] !== 'now') return fail('用法：/memory handoff');
+        if (runtime.phase !== 'ready') return fail(`记忆引擎尚未就绪（${runtime.phase}），稍后再试。`);
+        let result = null;
+        let error = null;
+        try {
+          result = await runtime.memory.checkHandoff({ now: runtime.memory.clock.now(), force: true });
+        } catch (caught) {
+          error = caught;
+        }
+        const diagnostic = result?.diagnostic ?? null;
+        const marker = result?.handoff ?? null;
+        const lines = ['[Handoff 强制检测]'];
+        if (diagnostic) {
+          lines.push(
+            `拦截原因: ${diagnostic.blocker}`,
+            `阈值: ${(diagnostic.threshold * 100).toFixed(0)}% (${diagnostic.handoffAtTokens ?? '?'} tokens) · 已到阈值: ${diagnostic.thresholdMet ? '是' : '否'}`,
+            `占用: ${diagnostic.tokens ?? '?'} + 预留 ${diagnostic.reservedTokens ?? 0} = ${diagnostic.projectedTokens ?? '?'} (${((diagnostic.projectedRatio ?? 0) * 100).toFixed(1)}%)`,
+            `标记: ${diagnostic.marker.active ? 'active' : diagnostic.marker.state ?? '无'}${diagnostic.marker.degraded ? '（降级）' : ''} · 标记比率 ${diagnostic.marker.ratio ?? '—'} · 会话 ${diagnostic.marker.sessionId ?? '—'}`,
+            `重交接判定: ${diagnostic.rehandoff ? `${diagnostic.rehandoff.rehandoff ? '允许' : '拒绝'}（${diagnostic.rehandoff.reason}）` : '无活跃标记'}`,
+          );
+          if (!diagnostic.marker.active && diagnostic.marker.consumedReason) {
+            lines.push(`上次消费原因: ${diagnostic.marker.consumedReason}（${diagnostic.marker.consumedBy ?? '—'}）`);
+          }
+        }
+        if (error) {
+          lines.push(`执行失败: ${asMemoryError(error).code} — ${asMemoryError(error).message}`);
+        } else {
+          lines.push(
+            `结果: 标记 ${marker?.active ? '已写入' : '未写入'}${marker?.degraded ? '（摘要失败，降级运行）' : ''}`,
+            `摘要事件: ${marker?.summaryEventId ?? '—'}`,
+          );
+        }
+        return error ? fail(lines.join('\n')) : ok(lines.join('\n'));
       }
 
       if (verb === 'mute' || verb === 'unmute') {
@@ -3784,7 +3907,7 @@ export async function apply(ctx, rawConfig = {}) {
           commands.register({
             name: 'memory',
             description: '海马体：恢复交接摘要 / 触发维护 / 查看状态 / 静默提示',
-            input: { hint: 'resume | maintain | status | mute | unmute' },
+            input: { hint: 'resume | maintain | status | handoff | mute | unmute' },
             handler: (invocation) => runtime.memoryCommand(invocation),
           }),
         );

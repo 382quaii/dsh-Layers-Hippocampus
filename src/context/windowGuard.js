@@ -130,6 +130,30 @@ export function rehandoffDecision({ markerRatio = null, projectedRatio = 0, same
  */
 export const HANDOFF_CLEAR_RATIO = 0.5;
 
+/**
+ * v1.9.4: the FOLDING STOP LINE.
+ *
+ * Folding is a fake relief: it makes the prompt smaller without reducing what was
+ * actually said, so a conversation that folds indefinitely can never reach the handoff
+ * point — pressure is always reset just before the trigger. At this share of the window
+ * folding is BLOCKED and the handoff is forced instead, so "shrink the surface" can
+ * never substitute for "hand the person over to a new conversation".
+ */
+export const FOLD_HARD_STOP_RATIO = 0.85;
+
+/**
+ * Is folding allowed at this pressure?
+ *
+ * @param {{ projectedRatio?: number, hardStop?: number }} input
+ * @returns {{ allowed: boolean, reason: string }}
+ */
+export function foldBlocked({ projectedRatio = 0, hardStop = FOLD_HARD_STOP_RATIO } = {}) {
+  const limit = Number.isFinite(hardStop) && hardStop > 0 && hardStop <= 1 ? hardStop : FOLD_HARD_STOP_RATIO;
+  const ratio = Number.isFinite(projectedRatio) ? projectedRatio : 0;
+  if (ratio >= limit) return { allowed: false, reason: 'hard-stop' };
+  return { allowed: true, reason: 'below-hard-stop' };
+}
+
 /** How far pressure must fall below the marker's own ratio to count as relief. */
 export const RELIEF_COLLAPSE_DELTA = 0.3;
 

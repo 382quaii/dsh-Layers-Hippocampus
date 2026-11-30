@@ -2030,7 +2030,7 @@ export class Memory {
    * @param {{ usage?: { sessionId?: string|null, tokens?: number }|null, threshold?: number|null }} input
    * @returns {{ marker: object, cleared: boolean, relieved: boolean, ratio: number|null, reason: string }}
    */
-  maintainHandoffMarker({ usage = null, ratio = null, threshold = null } = {}) {
+  maintainHandoffMarker({ usage = null, ratio = null, threshold = null, allowRelieve = true } = {}) {
     const marker = this.handoffState();
     if (!marker || marker.active !== true) {
       return { marker, cleared: false, relieved: false, ratio: null, reason: 'inactive' };
@@ -2059,6 +2059,27 @@ export class Memory {
     const decision = relievedDecision({ markerRatio: marker.ratio ?? null, projectedRatio, threshold: limit });
     if (!decision.relieved) {
       return { marker, cleared: false, relieved: false, ratio: projectedRatio, reason: decision.reason };
+    }
+    // v1.9.4: THE FOLD/HANDOFF LOOP.
+    //
+    // Relief used to be applied by EVERY request, and folding is what produces the
+    // relief. So the machine ran: pressure crosses the threshold -> a marker is
+    // written at ~71% -> folding drops the same conversation to ~46% -> relief fires
+    // -> the marker is consumed -> pressure grows again. The marker never stayed
+    // active long enough for the re-handoff branch to ever be reached, which is
+    // exactly "handoff never triggers no matter what I set".
+    //
+    // A caller that is not the one ALLOWED to consume a marker (the per-request
+    // path) passes allowRelieve:false and gets the diagnosis instead of a write.
+    if (allowRelieve !== true) {
+      return {
+        marker,
+        cleared: false,
+        relieved: false,
+        ratio: projectedRatio,
+        reason: `${decision.reason}:relief-suppressed`,
+        suppressed: true,
+      };
     }
     const consumedBy = usage?.sessionId ?? null;
     let cleared = marker;
@@ -2158,7 +2179,62 @@ export class Memory {
    *
    * @returns native state + session + marker (+ `distilled` / `failure`)
    */
-  async checkHandoff({ now = this.clock.now(), distill = true, timeoutMs = HANDOFF_TIMEOUT_MS } = {}) {
+  /**
+   * v1.9.4: the state machine's decision inputs, in one object.
+   *
+   * This exists because "handoff never fires" is unobservable from outside: the
+   * inputs that gate it (threshold, projected ratio, marker ratio, whether a marker
+   * is still active, whether relief already consumed it) live in five different
+   * places. `/memory handoff` prints this verbatim.
+   */
+  handoffDiagnostic({ native = null, usage = null, marker = null, force = false } = {}) {
+    const state = native ?? this.context?.nativeState?.({ sessionTokens: this.sessionUsage()?.tokens }) ?? {};
+    const active = marker?.active === true;
+    const markerRatio = Number.isFinite(marker?.ratio) ? marker.ratio : null;
+    const projectedRatio = Number.isFinite(state.projectedRatio) ? state.projectedRatio : null;
+    const threshold = Number.isFinite(state.rolloverThreshold) ? state.rolloverThreshold : null;
+    const decision = active
+      ? rehandoffDecision({
+          markerRatio,
+          projectedRatio: projectedRatio ?? 0,
+          sameSession:
+            !marker?.sessionId || !usage?.sessionId || marker.sessionId === usage?.sessionId,
+        })
+      : null;
+    // Single sentence that answers "which gate is holding this shut".
+    let blocker = 'none';
+    if (force) blocker = 'none (forced)';
+    else if (state.rolloverEnabled === false) blocker = 'rollover-disabled';
+    else if (!state.rolloverDue) blocker = 'below-threshold';
+    else if (active && decision && !decision.rehandoff) blocker = `marker-active:${decision.reason}`;
+    return {
+      force,
+      blocker,
+      threshold,
+      handoffAtTokens: state.handoffAtTokens ?? null,
+      tokens: state.tokens ?? null,
+      reservedTokens: state.reservedTokens ?? null,
+      projectedTokens: state.projectedTokens ?? null,
+      projectedRatio,
+      thresholdMet: state.rolloverDue === true,
+      rolloverEnabled: state.rolloverEnabled !== false,
+      hardExceeded: state.hardExceeded === true,
+      marker: {
+        active,
+        state: marker?.state ?? null,
+        degraded: marker?.degraded === true,
+        ratio: markerRatio,
+        sessionId: marker?.sessionId ?? null,
+        summaryEventId: marker?.summaryEventId ?? null,
+        consumedBy: active ? null : (marker?.consumedBy ?? null),
+        consumedReason: active ? null : (marker?.reason ?? null),
+      },
+      rehandoff: decision,
+      sessionId: usage?.sessionId ?? null,
+    };
+  }
+
+  async checkHandoff({ now = this.clock.now(), distill = true, timeoutMs = HANDOFF_TIMEOUT_MS, force = false } = {}) {
     this.assertOpen();
     const usage = this.sessionUsage();
     const native = this.context.nativeState({ now, sessionTokens: usage.tokens });
@@ -2169,13 +2245,18 @@ export class Memory {
       this.clearHandoff({ reason: 'stale-marker', consumedBy: usage.sessionId });
       marker = this.handoffState();
     }
-    const base = { ...native, session: usage, handoff: marker };
+    // v1.9.4: every return carries the inputs the state machine actually used, so
+    // `/memory handoff` can print WHY nothing happened instead of guesswork.
+    const diagnostic = this.handoffDiagnostic({ native, usage, marker, force });
+    const base = { ...native, session: usage, handoff: marker, diagnostic, forced: force };
     if (!native.rolloverEnabled) {
       // Rollover off: 95% is the hard ceiling and ContextEngine evicts, no summary.
       const forcedEviction = native.forceEvictionDue ? this.context.enforce({ now }) : null;
       return { ...base, handoff: this.handoffState(), forcedEviction };
     }
-    if (!native.rolloverDue) return base;
+    // v1.9.4: an explicit `/memory handoff` outranks the threshold. Without this a
+    // developer could only ever observe "not due" and never the actual machine.
+    if (!native.rolloverDue && !force) return base;
     // v1.6.3: a marker that is still ACTIVE in the SAME session used to return early
     // forever. With the client-side "open a new conversation" controller removed, the
     // session id no longer changes on handoff — so the first handoff permanently bricked
@@ -2194,7 +2275,7 @@ export class Memory {
         projectedRatio: Number.isFinite(native.projectedRatio) ? native.projectedRatio : native.ratio,
         sameSession,
       });
-      if (!rehandoff.rehandoff) return { ...base, rehandoff };
+      if (!rehandoff.rehandoff && !force) return { ...base, rehandoff };
       this.clearHandoff({ reason: 'rehandoff', consumedBy: usage.sessionId });
       marker = this.handoffState();
     }

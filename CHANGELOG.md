@@ -4,6 +4,44 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.4] — 2026-11-30
+
+**修「卸载外部压缩插件后 Handoff 再也不触发」，并实装短块聚合与极简状态。**
+现场证据：`state/handoff.json` 里写着 `ratio: 0.7103` 的交接标记，
+在 `ratio=0.4635` 时被以 `pressure-relieved:below-clear-ratio` 消费掉了。
+
+三个独立成因，全部修掉：
+
+- **Fixed — 折叠是「假缓解」，能无限推迟交接**。`guardRequest` 每轮先折叠再测量，
+  而折叠正是把占用压回阈值之下的东西，于是「涨到阈值 → 交接 → 折叠 → 掉回去」循环，
+  交接点永远够不到。新增 `FOLD_HARD_STOP_RATIO = 0.85`：投影占用 ≥85% 时
+  **`liveCompact` 与 `smartPrune` 全部拒绝执行**，并 `warn` 一行
+  `[Handoff Guard] … 禁止折叠，强制触发交接`，随后直接 `checkHandoff({force:true})`。
+- **Fixed — 每次请求都会吃掉交接标记**。`maintainHandoffMarker` 默认按压力缓解清除标记，
+  而缓解恰恰是折叠制造的；于是 71% 写的标记在 46% 就被消费，`active` 从来留不住，
+  re-handoff 分支（同会话内按 +5% 增长再交接）**永远走不到**。
+  新增 `allowRelieve`：**默认仍为 true**（显式调用方不受影响），
+  但 `guardRequest` 这条「每轮请求」路径显式传 `false`，只诊断不写盘。
+- **Added — `/memory handoff` 强制入口**。`checkHandoff({ force: true })`
+  绕过阈值门与 re-handoff 增量门，并打印状态机全部输入：拦截原因、阈值与阈值 token 数、
+  占用/预留/投影、标记状态与比率、最近一次消费原因、re-handoff 判定。
+  新增 `handoffDiagnostic()` 产出这份诊断，每次 `checkHandoff` 都会带上。
+- **Added — 短块聚合（`FOLD_MICRO_COUNT = 50` / `FOLD_MICRO_TOKENS = 2000`）**。
+  `minChars` 的原意是「单个节点太小不值得折」，但 50 条一句话永远凑不出一个 1200 字符节点，
+  于是**从来不会被折叠**——长对话可以永远卡在 80%。现在连续不少于 50 个短节点、
+  累计超过 2000 tokens 时，用**一次区间替换**把整组合成
+  `[System: 此段包含 50 轮简短交互，已折叠。原文 ID: …]`，
+  不是 50 次单点替换（那会让指针数量随对话长度线性增长）。
+  被 `tool/call`、长节点或不可读节点打断即结束当前段——「连续」必须真的连续。
+- **Added — 极简状态行**。`/memory status` 首行与面板状态栏同一行文案：
+  `[Context: 533k / 1049k (51%) | Handoff 阈值: 629k | 状态: 正常]`；
+  交接摘要失败时状态变为 `降级运行（已切换至底层标签索引）`，面板同时变告警色并给出失败码。
+  `k` 向下取整：把 1,048,576 说成 1049k 会让人高估余量。
+- **Tests — 15 个新用例（`test/v194.handoff.guard.test.js`）**：折叠硬停的边界（0.849 放行 /
+  0.85 拦下）、relief 抑制与显式放行、无测量不清标记、`force` 在阈值下也能写出标记且记为降级、
+  诊断字段齐全、50 短块合成**一个**区间指针、低于 token 下限/不足 50 条/被长节点打断都不触发、
+  指针可回溯、状态行与降级文案。
+
 ## [1.9.3] — 2026-11-30
 
 **「空间」改名为「存储」（store），并把最后一块业务路由搬走：海马体不再创建/删除物理目录。**

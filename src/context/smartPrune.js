@@ -30,6 +30,38 @@ export const FOLD_MIN_CHARS = 1200;
 export const FOLD_MAX_NODES = 8;
 
 /**
+ * v1.9.4: MICRO-BLOCK AGGREGATION.
+ *
+ * `minChars` means "a single node this small is not worth folding" — which is true
+ * per node and catastrophically wrong in aggregate. Fifty one-line turns never
+ * produce a single 1200-char node, so they were NEVER folded, and a long chat of
+ * short exchanges could sit at 80% forever with nothing eligible.
+ *
+ * A run of this many consecutive short nodes, holding at least this many tokens, is
+ * folded as ONE block: the point is the count, not any individual message.
+ */
+export const FOLD_MICRO_COUNT = 50;
+export const FOLD_MICRO_TOKENS = 2000;
+/** Same chars-per-token estimate the single-node path uses for its bookkeeping. */
+function tokensOfChars(chars) {
+  return Math.ceil(Number(chars) / 4);
+}
+
+/**
+ * The aggregate pointer. Wording is deliberately different from `foldPointer`: this
+ * one stands for a BLOCK of turns, and saying "N 轮简短交互" is what tells a reader
+ * (and a future model) that nothing was summarised — only shadowed.
+ *
+ * @param {{count: number, refs?: string[]}} input
+ */
+export function microPointer({ count = 0, refs = [] } = {}) {
+  const turns = Math.max(0, Number(count) || 0);
+  const ids = (Array.isArray(refs) ? refs : []).filter((ref) => typeof ref === 'string' && ref.length > 0);
+  const ref = ids.length === 0 ? 'unknown' : ids.length === 1 ? ids[0] : `${ids[0]} … ${ids[ids.length - 1]}（共 ${ids.length} 条）`;
+  return `${FOLD_MARKER} 此段包含 ${turns} 轮简短交互，已折叠。原文 ID: ${ref}]`;
+}
+
+/**
  * The pointer text. Kept deliberately short (≈120 chars): the whole point is that it
  * is much smaller than what it replaces.
  *
@@ -99,40 +131,81 @@ export function planSmartPrune(session, options = {}) {
   }
 
   const candidates = [];
+  const micro = [];
+  const microCount = Math.max(2, Number(options.microCount ?? FOLD_MICRO_COUNT));
+  const microTokens = Math.max(1, Number(options.microTokens ?? FOLD_MICRO_TOKENS));
+  // A run accumulates consecutive SHORT nodes. Anything that is not a short foldable
+  // node (a tool/call, a long node, an unreadable node) ends the run: "50 consecutive
+  // short turns" must mean consecutive, or the pointer would claim a shape the
+  // conversation never had.
+  let run = null;
+  const closeRun = () => {
+    if (!run) return;
+    if (run.seqs.length >= microCount && tokensOfChars(run.chars) >= microTokens) {
+      micro.push({ kind: 'micro', seqs: [...run.seqs], refs: [...run.refs], chars: run.chars, turns: run.seqs.length });
+    }
+    run = null;
+  };
   let scanned = 0;
   for (let index = 0; index < nodes.length; index += 1) {
     if (protectedFrom !== null && index >= protectedFrom) break;
     const seq = nodes[index];
     const found = messageOf(session, seq);
-    if (!found) continue;
+    if (!found) {
+      closeRun();
+      continue;
+    }
     const { event, message } = found;
     scanned += 1;
     // A tool/call has no text and its pair must stay intact.
-    if (event?.type === 'tool/call') continue;
-    if (!message || !Array.isArray(message.content)) continue;
+    if (event?.type === 'tool/call') {
+      closeRun();
+      continue;
+    }
+    if (!message || !Array.isArray(message.content)) {
+      closeRun();
+      continue;
+    }
     const chars = textOfBlocks(message.content);
-    if (chars < minChars) continue;
-    const already = message.content.some(
+    const alreadyMicro = message.content.some(
       (block) => block && typeof block.text === 'string' && block.text.startsWith(FOLD_MARKER),
     );
-    if (already) continue;
-    const described = typeof options.describe === 'function' ? options.describe({ seq, event, message, chars }) : null;
+    if (alreadyMicro) {
+      closeRun();
+      continue;
+    }
+    if (chars < minChars) {
+      // SHORT node: the aggregate path is the only one that can ever fold it.
+      if (!run) run = { seqs: [], refs: [], chars: 0 };
+      run.seqs.push(seq);
+      run.chars += chars;
+      const describedRun = typeof options.describe === 'function' ? options.describe({ seq, event, message, chars }) : null;
+      run.refs.push(describedRun?.eventId ?? describedRun?.turnId ?? `seq:${seq}`);
+      continue;
+    }
+    closeRun();
+    const event_ = event;
+    const described = typeof options.describe === 'function' ? options.describe({ seq, event: event_, message, chars }) : null;
     candidates.push({
+      kind: 'single',
       seq,
-      type: event?.type ?? 'user/message',
+      type: event_?.type ?? 'user/message',
       chars,
       eventId: described?.eventId ?? null,
       turnId: described?.turnId ?? null,
       tags: Array.isArray(described?.tags) ? described.tags : [],
-      tool: typeof described?.tool === 'string' ? described.tool : event?.data?.name ?? null,
+      tool: typeof described?.tool === 'string' ? described.tool : event_?.data?.name ?? null,
       message,
     });
     if (candidates.length >= maxNodes) break;
   }
+  closeRun();
   // Largest first: folding big nodes is where the tokens are, and folding many small
   // ones costs more surface churn for the same saving.
   candidates.sort((left, right) => right.chars - left.chars);
-  return { candidates, protectedFrom, scanned };
+  // Micro groups ride ALONGSIDE the per-node budget: one aggregate replaces 50 nodes
+  // for the price of one replacement, so it does not compete with `maxNodes`.
+  return { candidates, micro, protectedFrom, scanned, microCount, microTokens };
 }
 
 /**
@@ -153,6 +226,46 @@ export function smartPruneSession(session, options = {}) {
     return report;
   }
   report.scanned = plan.scanned;
+  report.microGroups = 0;
+
+  // ---- micro-block aggregation (v1.9.4) ----------------------------------
+  // ONE replacement covering the whole run: the surface op takes a seq RANGE, and
+  // using it (rather than 50 single-node replacements) is what keeps the pointer
+  // count from growing with the conversation length.
+  for (const group of Array.isArray(plan.micro) ? plan.micro : []) {
+    const pointer = microPointer({ count: group.turns, refs: group.refs });
+    const first = Math.min(...group.seqs);
+    const last = Math.max(...group.seqs);
+    try {
+      session.append('compaction/prune', {
+        shadowedRange: { start: first, end: last },
+        shadowedSeqs: [...group.seqs],
+        shadowedTokenCount: tokensOfChars(group.chars),
+        reason: 'hippocampus:micro-block-aggregate',
+        pointer,
+      });
+      session.append(
+        'user/message',
+        { message: { role: 'user', content: [{ type: 'text', text: pointer }] } },
+        { surfaceOp: { op: 'replace', startSeq: first, endSeq: last }, sourceEventSeqs: [...group.seqs] },
+      );
+      report.folded += group.seqs.length;
+      report.microGroups += 1;
+      report.charsBefore += group.chars;
+      report.charsAfter += pointer.length;
+      report.pointers.push({
+        micro: true,
+        count: group.seqs.length,
+        seqs: [...group.seqs],
+        chars: group.chars,
+        tokens: tokensOfChars(group.chars),
+        pointer,
+      });
+    } catch (error) {
+      report.failed = error?.message ?? String(error);
+    }
+  }
+
   const tagCount = Math.max(1, Number(options.turnsPerPointer ?? 1));
   for (const candidate of plan.candidates) {
     const pointer = foldPointer({

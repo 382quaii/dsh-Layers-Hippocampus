@@ -2084,6 +2084,31 @@
         return state;
       }
 
+      /**
+       * v1.9.4: `[Context: 533k / 1049k (51%) | Handoff 阈值: 629k | 状态: 正常]`
+       *
+       * Deliberately plain: no progress bar, no colour-coded drama. The three numbers
+       * are what decides whether a conversation survives, and "状态" is the only place
+       * a degraded handoff is announced in the panel.
+       */
+      function minimalContextLine(session) {
+        const row = session || {};
+        const used = Number(row.tokens ?? 0);
+        const limit = Number(row.nativeTokenLimit ?? 0);
+        const thresholdRatio = Number.isFinite(row.threshold) ? row.threshold : 0.6;
+        const handoffAt = Math.round(thresholdRatio * limit);
+        const pct = limit > 0 ? Math.round((used / limit) * 100) : 0;
+        const k = (value) => `${Math.round(Number(value) / 1000)}k`;
+        const status = row.handoffDegraded
+          ? '降级运行（已切换至底层标签索引）'
+          : row.handoffActive
+            ? '已交接'
+            : row.rolloverDue
+              ? '待交接'
+              : '正常';
+        return `[Context: ${k(used)} / ${k(limit)} (${pct}%) | Handoff 阈值: ${k(handoffAt)} | 状态: ${status}]`;
+      }
+
       /** Shorten a physical path for display: keep the tail, never the whole drive path. */
       function shortenLayerDir(dir) {
         const text = String(dir ?? '');
@@ -2508,6 +2533,26 @@
                 },
               },
               statusBarText(session),
+            ),
+            // v1.9.4: the one-line status, same numbers as /memory status.
+            h(
+              'div',
+              {
+                style: {
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                  fontSize: 12,
+                  color: session && session.handoffDegraded ? palette.warn : palette.muted,
+                  background: 'rgba(127,127,127,0.08)',
+                  border: `1px solid ${palette.border}`,
+                  borderRadius: 8,
+                  padding: '4px 10px',
+                  fontVariantNumeric: 'tabular-nums',
+                },
+                title: session && session.handoffDegraded
+                  ? `交接摘要生成失败：${session.handoffErrorCode || 'MEM_E_HANDOFF_FAILED'}（已降级运行）`
+                  : '上下文占用 / 交接阈值 / 交接状态',
+              },
+              minimalContextLine(session),
             ),
             // v1.5.6: when multi-space is not a live capability the whole space UI
             // silently disappears — the chip would still imply a selector exists.
