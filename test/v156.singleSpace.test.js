@@ -46,7 +46,7 @@ test('the engine core works for default and refuses named spaces', async () => {
   }
 });
 
-test('without the Orchestrator service the plugin advertises and registers only single-space', async () => {
+test('without the Orchestrator service the plugin advertises and registers only single-store', async () => {
   const dir = tempDir('single-space-plugin');
   const { ctx, tools, contexts, dispose } = fakeCtx({ orchestrator: false });
   try {
@@ -58,7 +58,7 @@ test('without the Orchestrator service the plugin advertises and registers only 
     assert.equal(caps.spaces, false);
     assert.equal(caps.multiSpace, false);
     assert.equal(caps.crossSpaceTransfer, false);
-    assert.ok(!tools.has('memory_space_transfer'), 'the transfer tool is not registered');
+    assert.ok(!tools.has('memory_store_transfer'), 'the transfer tool is not registered');
     assert.ok(!tools.has('memory_transfer_to_global'), 'the global-transfer tool is not registered');
     assert.equal(tools.size, 8, 'eight single-space tools remain');
 
@@ -69,7 +69,7 @@ test('without the Orchestrator service the plugin advertises and registers only 
 
     // The prompt section must not advertise a capability the core does not have.
     const prompt = [...contexts.values()].map((spec) => String(spec.text?.() ?? '')).join('\n');
-    assert.ok(!prompt.includes('space_transfer'), 'no dead tool is advertised to the model');
+    assert.ok(!prompt.includes('store_transfer'), 'no dead tool is advertised to the model');
   } finally {
     dispose();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -87,7 +87,7 @@ orchestratorTest('injecting the Orchestrator service brings the multi-space surf
     assert.equal(runtime.capabilities().spaces, true);
     assert.equal(runtime.capabilities().crossSpaceTransfer, true);
     assert.equal(tools.size, 10);
-    assert.ok(tools.has('memory_space_transfer'));
+    assert.ok(tools.has('memory_store_transfer'));
     const payload = await runtime.uiPayload();
     assert.equal(payload.capabilities.spaces, true);
   } finally {

@@ -79,7 +79,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.2',
+  version: '1.9.3',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1584,7 +1584,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
    * engine owns validation, privacy screening and the move->pending_delete handoff.
    */
   runtime.transferEvents = async (payload = {}) => {
-    if (runtime.phase !== 'ready') throw runtime.notReady('space_transfer');
+    if (runtime.phase !== 'ready') throw runtime.notReady('store_transfer');
     runtime.recordToolCall({ landed: true });
     return memory.transferEvents(payload);
   };
@@ -1936,6 +1936,14 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // v1.9.0: the CONFIGURED intent next to the effective answer, exactly like
     // `multiSpaceRequested` below — "I asked for it" and "it is running" differ.
     layerRequested: runtime.config.features.layers !== false,
+    // v1.9.3: `stores` is the canonical name for the PHYSICAL directories
+    // (`space` was the old word and is kept as a mirror for one release).
+    stores: runtime.multiSpaceAvailable(),
+    // v1.9.3: store lifecycle left this package: creating and deleting a store is
+    // the orchestrator's job (it owns which directories exist). A client that
+    // still reads `spacesDelete` gets the truth — there is no delete route here.
+    storesDelete: false,
+    storesReason: runtime.multiSpaceReason(),
     // v1.6.7 (M6): the CONFIGURED intent and the reason the effective answer may
     // differ. `multiSpaceRequested` mirrors `features.multiSpace`; `multiSpaceReason`
     // is 'active' | 'disabled-by-config' | 'orchestrator-missing'.
@@ -1951,10 +1959,10 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     crossSpaceTransfer: runtime.multiSpaceAvailable() && runtime.config.features.crossSpaceTransfer !== false,
     // v1.5.6: opt-in cross-space recall aggregation (default false).
     crossSpaceRecall: runtime.multiSpaceAvailable() && runtime.config.features.crossSpaceRecall === true,
-    // v1.5.6: a versioned sub-capability. An OLD host (pre-delete) reports spaces:true
-    // but no spacesDelete, so the client hides the delete button instead of sending an
-    // action the old server would misread as CREATE ("空间已存在").
-    spacesDelete: runtime.multiSpaceAvailable() && typeof memory.spaces?.deleteSpace === 'function',
+    // v1.9.3: the delete capability is GONE in this package, not merely missing.
+    // It used to mean "an old host has no delete route"; it now means "no host has
+    // one, because store lifecycle moved to dsh-layers-orchestrator".
+    spacesDelete: false,
     // v1.6.3: `autoNewSession` was REMOVED — a handoff continues the same conversation,
     // so there is no client-side "open another one" capability to advertise.
     // v1.6.3: how the config was loaded — a degraded boot must be visible, not silent.
@@ -2800,7 +2808,7 @@ export async function apply(ctx, rawConfig = {}) {
     // registry AND from the prompt section, so the model is never told about a
     // facility the profile turned off.
     const featureDisabledSuffix = (suffix) =>
-      (suffix === 'space_transfer' || suffix === 'transfer_to_global') &&
+      (suffix === 'store_transfer' || suffix === 'transfer_to_global') &&
       !runtime.capabilities().crossSpaceTransfer;
     const register = (definition) => {
       const suffix = toolSuffixOf(definition);
@@ -2947,10 +2955,14 @@ export async function apply(ctx, rawConfig = {}) {
               'Pin a lesson/experience that must never decay and is ranked FIRST when its tag matches (v1.5.6). ' +
               'Requires at least one explicit tag; a pinned write without tags is refused with MEM_E_PINNED_TAG_REQUIRED.',
           },
-          target_space_id: {
+          target_store_id: {
             type: 'string',
             description:
-              'Optional physical space id (v1.5.0). Omit for the default space; each space has its own isolated log/index and file lock.',
+              'Optional physical store id (v1.9.3; was target_space_id). Omit for the default store; each store has its own isolated log/index and file lock.',
+          },
+          target_space_id: {
+            type: 'string',
+            description: 'Deprecated alias of target_store_id (v1.9.3); prefer target_store_id',
           },
           media_url: {
             type: 'string',
@@ -3021,9 +3033,14 @@ export async function apply(ctx, rawConfig = {}) {
           tags: { type: 'array', items: { type: 'string' }, description: 'Tag filters; empty means no tag filter' },
           top_k: { type: 'number', description: `Max hits, default ${config.retrieval.topK}, max ${config.maxRecallTopK}` },
           verbose: { type: 'boolean', description: 'Include full content instead of snippets' },
+          target_store_id: {
+            type: 'string',
+            description:
+              'Optional physical store id (v1.9.3; was target_space_id). Omit for the default store; reads never cross stores.',
+          },
           target_space_id: {
             type: 'string',
-            description: 'Optional physical space id (v1.5.0). Omit for the default space; reads never cross spaces.',
+            description: 'Deprecated alias of target_store_id (v1.9.3); prefer target_store_id',
           },
           mode: {
             type: 'string',
@@ -3082,7 +3099,7 @@ export async function apply(ctx, rawConfig = {}) {
               text: args.text ?? '',
               tags: args.tags ?? [],
               topK: Math.min(args.top_k ?? config.retrieval.topK, config.maxRecallTopK),
-              targetSpaceId: args.target_space_id,
+              targetSpaceId: args.target_store_id ?? args.target_space_id,
               includeSecret: args.include_secret === true,
               allowSensitive: args.allow_sensitive === true,
             });
@@ -3203,12 +3220,18 @@ export async function apply(ctx, rawConfig = {}) {
 
     register(
       defineTool({
-        name: `${config.toolPrefix}_space_transfer`,
+        // v1.9.3: `space` -> `store`. A store is a PHYSICAL directory; `layer` is the
+        // business meaning the orchestrator derives. The old tool name was dropped
+        // rather than aliased because a model sees every registered tool and two
+        // names for one operation only invites it to pick the wrong one — the
+        // ARGUMENT names keep their old spelling accepted, which is where real
+        // calls (prompts, scripts) actually live.
+        name: `${config.toolPrefix}_store_transfer`,
         description:
-          'Move or copy memories between physical spaces (v1.5.0). Safety rails are enforced by the engine, not by the ' +
-          'caller: privacy-sensitive payloads (ID cards, phones, bank cards, credentials, private keys) abort the whole ' +
-          'batch with MEM_E_PRIVACY_BLOCKED; raw_turn pointers are stripped; the TARGET space regenerates event ids ' +
-          '(never reuses the source identity) and tags the copies transferred:from:<source>. transferMode="copy" ' +
+          'Move or copy memories between physical stores (v1.5.0, renamed in v1.9.3). Safety rails are enforced by the ' +
+          'engine, not by the caller: privacy-sensitive payloads (ID cards, phones, bank cards, credentials, private keys) ' +
+          'abort the whole batch with MEM_E_PRIVACY_BLOCKED; raw_turn pointers are stripped; the TARGET store regenerates ' +
+          'event ids (never reuses the source identity) and tags the copies transferred:from:<source>. transferMode="copy" ' +
           '(default) leaves the source untouched; transferMode="move" parks the source ids in the two-phase ' +
           'pending_delete queue AFTER every target write succeeds (cancellable with restore, never a direct physical ' +
           'delete).',
@@ -3219,17 +3242,25 @@ export async function apply(ctx, rawConfig = {}) {
             description: 'Source event ids to transfer',
             required: true,
           },
+          target_store_id: {
+            type: 'string',
+            description: 'Destination store id (created on first use); must differ from the source store',
+          },
+          // Deprecated spelling, accepted for one release.
           target_space_id: {
             type: 'string',
-            description: 'Destination space id (created on first use); must differ from the source space',
-            required: true,
+            description: 'Deprecated alias of target_store_id (v1.9.3); prefer target_store_id',
           },
           transfer_mode: {
             type: 'string',
             enum: ['copy', 'move'],
             description: 'copy (default) keeps the source; move parks the source in pending_delete after success',
           },
-          source_space_id: { type: 'string', description: 'Source space id; omit for the default space' },
+          source_store_id: { type: 'string', description: 'Source store id; omit for the default store' },
+          source_space_id: {
+            type: 'string',
+            description: 'Deprecated alias of source_store_id (v1.9.3); prefer source_store_id',
+          },
           user_approved: {
             type: 'boolean',
             description:
@@ -3239,13 +3270,25 @@ export async function apply(ctx, rawConfig = {}) {
         },
         output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
         execute: async (args = {}) =>
-          stillStarting('space_transfer', async () => {
+          stillStarting('store_transfer', async () => {
             runtime.touch();
+            // v1.9.3: accept BOTH spellings of the id arguments. The operation is
+            // unchanged; only the vocabulary moved, and a prompt written last week
+            // must keep working.
+            const targetStoreId = args.target_store_id ?? args.target_space_id;
+            const sourceStoreId = args.source_store_id ?? args.source_space_id;
+            if (typeof targetStoreId !== 'string' || targetStoreId.trim() === '') {
+              throw new MemoryError(
+                ErrorCodes.INVALID_INPUT,
+                'target_store_id is required (target_space_id is accepted as a deprecated alias)',
+                { field: 'target_store_id', deprecatedAlias: 'target_space_id' },
+              );
+            }
             const result = await runtime.transferEvents({
               eventIds: args.event_ids,
-              targetSpaceId: args.target_space_id,
+              targetSpaceId: targetStoreId,
               transferMode: args.transfer_mode ?? 'copy',
-              sourceSpaceId: args.source_space_id,
+              sourceSpaceId: sourceStoreId,
               userApproved: args.user_approved === true,
             });
             return JSON.stringify({ ok: true, ...result });
@@ -3260,7 +3303,7 @@ export async function apply(ctx, rawConfig = {}) {
           'SECURITY-SENSITIVE (v1.5.1): copy/move memories from a space into the canonical "global" space. ' +
           'NEVER call this on your own initiative or from a "reasonable inference" — the engine refuses with ' +
           'MEM_E_REQUIRE_USER_CONSENT unless the call carries user_approved=true, which you may only set after the ' +
-          'user explicitly commanded the transfer in this conversation. Same safety rails as memory_space_transfer: ' +
+          'user explicitly commanded the transfer in this conversation. Same safety rails as memory_store_transfer: ' +
           'privacy screen (MEM_E_PRIVACY_BLOCKED), raw_turn stripping, fresh target event ids + transfer tags, and ' +
           'move parks the source in the two-phase pending_delete queue (never a direct physical delete).',
         parameters: {
@@ -3275,7 +3318,11 @@ export async function apply(ctx, rawConfig = {}) {
             enum: ['copy', 'move'],
             description: 'copy (default) keeps the source; move parks the source in pending_delete after success',
           },
-          source_space_id: { type: 'string', description: 'Source space id; omit for the default space' },
+          source_store_id: { type: 'string', description: 'Source store id; omit for the default store' },
+          source_space_id: {
+            type: 'string',
+            description: 'Deprecated alias of source_store_id (v1.9.3); prefer source_store_id',
+          },
           user_approved: {
             type: 'boolean',
             description:
@@ -3290,7 +3337,7 @@ export async function apply(ctx, rawConfig = {}) {
               eventIds: args.event_ids,
               targetSpaceId: 'global',
               transferMode: args.transfer_mode ?? 'copy',
-              sourceSpaceId: args.source_space_id,
+              sourceSpaceId: args.source_store_id ?? args.source_space_id,
               userApproved: args.user_approved === true,
             });
             return JSON.stringify({ ok: true, ...result });
@@ -3436,7 +3483,7 @@ export async function apply(ctx, rawConfig = {}) {
               toolLine('forget', 'two-phase delete — pending_delete countdown, then tombstone -> archive -> consolidation -> purge.'),
               toolLine('checkpoint', 'record the one active heavy task (task_id, progress, updated_at).'),
               toolLine(
-                'space_transfer',
+                'store_transfer',
                 'copy|move memories between physical spaces (privacy-screened; move uses the two-phase pending_delete queue). SECURITY: requires explicit user consent (user_approved:true) — never call on your own.',
               ),
               toolLine(
@@ -3469,7 +3516,7 @@ export async function apply(ctx, rawConfig = {}) {
               // ---- SECURITY RED LINE (v1.5.1) ----------------------------------
               // Static text: it must be present in every prompt and must never
               // depend on runtime state (a model cannot argue with a constant).
-              `【🚨最高安全红线】\`${config.toolPrefix}_space_transfer\` 与 \`${config.toolPrefix}_transfer_to_global\` 是极度危险的操作！你（AI）**绝对禁止**基于自己的判断、同情心或为了“更好地跨端共享记忆”而自动调用此工具。`,
+              `【🚨最高安全红线】\`${config.toolPrefix}_store_transfer\` 与 \`${config.toolPrefix}_transfer_to_global\` 是极度危险的操作！你（AI）**绝对禁止**基于自己的判断、同情心或为了“更好地跨端共享记忆”而自动调用此工具。`,
               `**唯一允许调用的条件**：用户在当前对话中，明确下达了类似“把这条记忆传给全局”、“把这条消息转移到工作空间”的直接命令。如果你不确定，必须询问用户：“您需要我把这条信息同步到其他空间吗？”`,
               `调用时必须显式传 \`user_approved: true\`（仅在你已获得用户明确同意之后）。若返回 \`MEM_E_REQUIRE_USER_CONSENT\`（[系统拦截] 跨空间传递需要用户明确授权。请向用户确认后再试。），你必须立即停下，先向用户确认；得到明确同意后才能带 \`user_approved: true\` 重试。**绝不可自行批准，绝不可把“系统拦截”当成可以绕过的一次性错误。**`,
             ].join('\n'),
@@ -3881,7 +3928,7 @@ async function memory_remember(runtime, args, media = {}) {
     dedupe: args.dedupe,
     isTransientTrend: args.is_transient_trend,
     pinned: args.pinned === true,
-    targetSpaceId: args.target_space_id,
+    targetSpaceId: args.target_store_id ?? args.target_space_id,
     mediaUrl: media.mediaUrl ?? null,
     mediaType: media.mediaType ?? null,
   });

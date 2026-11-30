@@ -4,6 +4,35 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.3] — 2026-11-30
+
+**「空间」改名为「存储」（store），并把最后一块业务路由搬走：海马体不再创建/删除物理目录。**
+至此命名模型才真正干净：**store 是物理目录，layer 是业务语义**（会话/项目/全局）。
+1.9.0 把 layer 交给了 orchestrator，1.9.3 把 store 的生命周期也交出去。
+
+- **Changed — 工具改名 `space_transfer` → `store_transfer`**。这是**唯一注册**的名字，
+  不再保留旧工具名：一个模型会看到所有已注册工具，同一个操作挂两个名字只会让它挑错。
+  操作本身没变（隐私扫描、新 event id、move 走两阶段 pending_delete 全部照旧）。
+- **Changed — 参数改名 `target_store_id` / `source_store_id`**，`*_space_id` 作为**弃用别名继续接受**
+  （真实调用活在提示词与脚本里，改名字不能把它们的argument弄断）。
+  `required` 因此只保留 `event_ids`：id 在 `execute()` 里校验，两者都缺时报
+  `MEM_E_INVALID_INPUT` 并点名 `target_store_id`，**绝不静默落到默认 store**。
+- **Removed — 创建/删除存储目录的路由**。`POST /api/hippocampus/{stores,spaces}` 一律
+  `405 MEM_E_FEATURE_DISABLED`，响应里写明 `substitutedBy: dsh-layers-orchestrator`
+  与替代路径 `GET /api/hippocampus/stores`。删除按钮与「新建空间」输入框从面板**整个移除**
+  （连同 `create`/`remove` 两个处理函数——留着死代码只会诱使将来有人重新暴露一条必 405 的路）。
+  目录本就在首次写入时自动创建，手动"新建"只是提前建；而删除需要 orchestrator 接管。
+- **Added — `GET /api/hippocampus/stores`（只读）**。旧路径 `/spaces` 是**同一个 handler**
+  的弃用别名，payload 同时给 `stores` 与 `spaces`（一致），并带
+  `deprecated: { spaces, post }` 说明。
+- **Added — 能力握手**：`capabilities.stores` / `storesDelete` / `storesReason`，
+  `spaces` / `spacesDelete` 继续镜像。`spacesDelete` 现在**如实为 false**——
+  它以前意思是"旧宿主没有删除路由"，现在意思是"这个包根本没有删除路由"。
+- **Tests — 7 个新用例（`test/v193.stores.test.js`）+ 受影响的断言按新契约更新**：
+  工具列表里只有新名、两条路径都能 GET 且 payload 一致、
+  POST 两条路径都 405 且**没有落盘**、capabilities 三个键如实、
+  新拼写可用/旧拼写仍可用、两个 id 都缺时拒绝而非默认。
+
 ## [1.9.2] — 2026-11-30
 
 **修 1.9.1 上线后暴露的真问题：宿主模型能调到了，但 20 次里只成功 1 次。**

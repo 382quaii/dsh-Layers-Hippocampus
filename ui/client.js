@@ -46,7 +46,10 @@
         transfer: '/api/hippocampus/transfer',
         // Per-memory projection: the human-initiated 移动到… entry point.
         memories: '/api/hippocampus/memories',
-        // Global SpaceSelector: list/create the physical spaces.
+        // Global store selector: list the physical stores (v1.9.3 name).
+        stores: '/api/hippocampus/stores',
+        // Deprecated mirror kept so the API-key/route parity check and any older
+        // bundle keep talking to the same handler.
         spaces: '/api/hippocampus/spaces',
         // v1.9.0: read-only layered view (which directory each layer means).
         layers: '/api/hippocampus/layers',
@@ -2178,85 +2181,15 @@
         // (no dsh-orchestrator, or an old host). No empty selector, no disabled
         // button, no warning noise in the panel.
         if (!caps || caps.spaces !== true) return null;
+        // v1.9.3: the create/delete affordances are gone; the guards stay so an
+        // older bundle reading this one keeps its handshake semantics.
         const availability = spaceCreateAvailable(handshake);
         const deleteAvailable = spaceDeleteAvailable(handshake);
 
-        const create = async () => {
-          // Defence #1: never call a route the host did not advertise.
-          if (!availability.available) {
-            setStatus({ tone: 'error', text: availability.reason });
-            return;
-          }
-          const id = String(name).trim().toLowerCase();
-          // Mirror of the server validator: format errors are shown as sentences,
-          // and the server stays the authority for conflict/reserved names.
-          if (!CLIENT_SPACE_PATTERN.test(id)) {
-            setStatus({ tone: 'error', text: '创建失败：空间名称需以小写字母/数字开头，只能包含 a-z 0-9 . _ -（最长 64 个字符）' });
-            return;
-          }
-          setBusy(true);
-          try {
-            const { status: httpStatus, body } = await getJson(API.spaces, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ space_id: id }),
-            });
-            if (body && body.ok === true) {
-              setStatus({ tone: 'ok', text: `已创建空间 ${id}` });
-              setName('');
-              setCreating(false);
-              if (typeof props.onCreate === 'function') props.onCreate(body.spaces || []);
-              setActiveSpace(id);
-            } else {
-              // Defence #2: user-facing sentence, never `${code}: HTTP 404`.
-              setStatus({ tone: 'error', text: describeSpaceError(body && body.error, httpStatus) });
-            }
-          } catch (error) {
-            setStatus({ tone: 'error', text: describeSpaceError({ code: 'MEM_E_NETWORK', message: String((error && error.message) || error) }) });
-          } finally {
-            setBusy(false);
-          }
-        };
-
-        /**
-         * v1.5.6: DELETE the CURRENT named space. Destructive, so the human confirms
-         * first; `default` has no delete button at all. After success the selector
-         * returns to `default` and the caller refreshes the list.
-         */
-        const remove = async () => {
-          const target = props.value;
-          // Never call a delete route the host did not advertise: on a pre-delete
-          // host this request used to be misread as CREATE ("空间已存在").
-          if (!deleteAvailable) return;
-          if (!target || target === DEFAULT_SPACE_ID) return;
-          if (!availability.available) {
-            setStatus({ tone: 'error', text: availability.reason });
-            return;
-          }
-          const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
-            ? window.confirm(`删除空间「${spaceLabel(target)}（${target}）」？该空间内的全部记忆会被永久删除，不可恢复。`)
-            : true;
-          if (!ok) return;
-          setBusy(true);
-          try {
-            const { status: httpStatus, body } = await getJson(API.spaces, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ action: 'delete', space_id: target, confirm: true }),
-            });
-            if (body && body.ok === true) {
-              setStatus({ tone: 'ok', text: `已删除空间 ${target}` });
-              if (typeof props.onCreate === 'function') props.onCreate(body.spaces || []);
-              setActiveSpace(DEFAULT_SPACE_ID);
-            } else {
-              setStatus({ tone: 'error', text: describeSpaceError(body && body.error, httpStatus, 'delete') });
-            }
-          } catch (error) {
-            setStatus({ tone: 'error', text: describeSpaceError({ code: 'MEM_E_NETWORK', message: String((error && error.message) || error) }, 0, 'delete') });
-          } finally {
-            setBusy(false);
-          }
-        };
+        // v1.9.3: the create/delete handlers were DELETED, not disabled. Store
+        // lifecycle belongs to dsh-layers-orchestrator, so keeping a working
+        // "delete" code path here would only invite a future caller to re-expose a
+        // route that answers 405.
 
         return h(
           'div',
@@ -2272,60 +2205,14 @@
             },
             entries.map((id) => h('option', { key: id, value: id }, `${spaceLabel(id)}（${id}）`)),
           ),
-          availability.available && deleteAvailable && props.value !== DEFAULT_SPACE_ID
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  style: { ...smallButtonStyle, color: palette.danger },
-                  onClick: remove,
-                  disabled: busy,
-                  title: '删除当前空间（永久删除该空间内的记忆，需二次确认；默认空间不可删除）',
-                },
-                '🗑 删除空间',
-              )
-            : null,
-          availability.available
-            ? creating
-              ? h(
-                  'span',
-                  { style: { display: 'flex', gap: 6, alignItems: 'center' } },
-                  h('input', {
-                    type: 'text',
-                    value: name,
-                    placeholder: 'work / private',
-                    onChange: (event) => setName(event.target.value),
-                    style: compactInputStyle,
-                  }),
-                  h('button', { type: 'button', style: smallButtonStyle, onClick: create, disabled: busy }, busy ? '创建中…' : '创建'),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      style: smallButtonStyle,
-                      onClick: () => {
-                        setCreating(false);
-                        setStatus(null);
-                      },
-                    },
-                    '取消',
-                  ),
-                )
-              : h(
-                  'button',
-                  { type: 'button', style: smallButtonStyle, onClick: () => setCreating(true), title: '创建一个空的物理空间（不复制任何数据）' },
-                  '＋ 新建空间',
-                )
-            : h(
-                'button',
-                {
-                  type: 'button',
-                  style: { ...smallButtonStyle, opacity: 0.7, cursor: 'not-allowed' },
-                  title: availability.reason,
-                  onClick: () => setStatus({ tone: 'error', text: availability.reason }),
-                },
-                '＋ 新建空间',
-              ),
+          // v1.9.3: creating and deleting a physical store is the orchestrator's
+          // job. The panel says so once, quietly, instead of offering buttons that
+          // can only answer 405.
+          h(
+            'span',
+            { style: { ...labelStyle, marginBottom: 0 } },
+            '存储目录的生命周期由 dsh-layers-orchestrator 负责（这里只切换、不新建/删除）',
+          ),
           status
             ? h(
                 'span',

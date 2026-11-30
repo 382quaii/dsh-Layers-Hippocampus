@@ -143,7 +143,7 @@ orchestratorTest('apply registers ten tools and both prompt layers, and dispose 
       'memory_reinforce',
       'memory_remember',
       // v1.5.0: atomic cross-space migration.
-      'memory_space_transfer',
+      'memory_store_transfer',
       // v1.5.1: global-space migration alias, same consent gate.
       'memory_transfer_to_global',
     ]);

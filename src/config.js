@@ -61,7 +61,7 @@ export const TOOL_SUFFIXES = Object.freeze([
   'bulk_ingest',
   'reinforce',
   'forget',
-  'space_transfer',
+  'store_transfer',
   'transfer_to_global',
   'admin',
 ]);

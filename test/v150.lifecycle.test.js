@@ -233,14 +233,16 @@ test('the panel session group feeds the status bar contract', async () => {
   }
 });
 
-orchestratorTest('the memory_space_transfer tool defaults to copy and routes to the target space', async () => {
+orchestratorTest('the memory_store_transfer tool defaults to copy and routes to the target space', async () => {
   const dir = tempDir('v150-transfer-tool');
   const host = fakeCtx();
   try {
     await apply(host.ctx, { dataDir: dir, autoMaintainOnBoot: false });
-    const definition = host.tools.get('memory_space_transfer');
-    assert.ok(definition, 'the ninth tool is registered before READY');
-    assert.deepEqual([...definition.parameters.required].sort(), ['event_ids', 'target_space_id']);
+    const definition = host.tools.get('memory_store_transfer');
+    assert.ok(definition, 'the transfer tool is registered before READY');
+    // v1.9.3: the id is NOT schema-required, because target_space_id must keep working
+    // as a deprecated alias; execute() rejects a call that carries neither.
+    assert.deepEqual([...definition.parameters.required].sort(), ['event_ids']);
     assert.equal(definition.parameters.properties.event_ids.type, 'array');
     assert.deepEqual(definition.parameters.properties.transfer_mode.enum, ['copy', 'move']);
 
@@ -248,7 +250,7 @@ orchestratorTest('the memory_space_transfer tool defaults to copy and routes to 
     const runtime = getRuntime(host.ctx);
     const stored = await runtime.memory.remember({ content: 'tool transfer fact', tags: ['transfer:tool'], salience: 0.9 });
     const parsed = JSON.parse(
-      await definition.execute({ event_ids: [stored.eventId], target_space_id: 'tool-space', user_approved: true }),
+      await definition.execute({ event_ids: [stored.eventId], target_store_id: 'tool-space', user_approved: true }),
     );
     assert.equal(parsed.ok, true);
     assert.equal(parsed.mode, 'copy', 'transferMode defaults to copy');

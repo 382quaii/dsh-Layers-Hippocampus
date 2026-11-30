@@ -139,7 +139,7 @@ test('features config is fail-fast and implies transfer off when multi-space is 
 test('multiSpace=false: engine and capabilities refuse space operations', async () => {
   await withPlugin({ features: { multiSpace: false } }, async ({ ctx, runtime }) => {
     assert.equal(ctx.toolsMap.has('memory_remember'), true);
-    assert.equal(ctx.toolsMap.has('memory_space_transfer'), false);
+    assert.equal(ctx.toolsMap.has('memory_store_transfer'), false);
     assert.equal(ctx.toolsMap.has('memory_transfer_to_global'), false);
 
     await assert.rejects(
@@ -173,7 +173,7 @@ test('multiSpace=false: engine and capabilities refuse space operations', async 
 
 orchestratorTest('crossSpaceTransfer=false alone: reads/writes work, transfer is refused', async () => {
   await withPlugin({ features: { crossSpaceTransfer: false } }, async ({ ctx, runtime }) => {
-    assert.equal(ctx.toolsMap.has('memory_space_transfer'), false);
+    assert.equal(ctx.toolsMap.has('memory_store_transfer'), false);
     assert.equal(ctx.toolsMap.has('memory_transfer_to_global'), false);
     assert.equal(ctx.toolsMap.has('memory_recall'), true);
 
@@ -189,7 +189,7 @@ orchestratorTest('crossSpaceTransfer=false alone: reads/writes work, transfer is
 
 orchestratorTest('defaults: space tools + capabilities stay on (no regression)', async () => {
   await withPlugin({}, async ({ ctx, runtime }) => {
-    assert.equal(ctx.toolsMap.has('memory_space_transfer'), true);
+    assert.equal(ctx.toolsMap.has('memory_store_transfer'), true);
     assert.equal(ctx.toolsMap.has('memory_transfer_to_global'), true);
     const payload = await runtime.uiPayload();
     assert.equal(payload.capabilities.multiSpace, true);

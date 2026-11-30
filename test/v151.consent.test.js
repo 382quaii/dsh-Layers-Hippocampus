@@ -85,7 +85,7 @@ test('MEM_E_REQUIRE_USER_CONSENT: the engine gate fires before any validation or
 orchestratorTest('the agent tool blocks without user_approved and succeeds with it', async () => {
   await withPlugin({}, async ({ host, runtime }) => {
     const stored = await seed(runtime);
-    const definition = host.tools.get('memory_space_transfer');
+    const definition = host.tools.get('memory_store_transfer');
     assert.ok(definition);
 
     const blocked = JSON.parse(
@@ -130,7 +130,7 @@ orchestratorTest('transfer_to_global honours the same gate and targets the globa
 orchestratorTest('the operator can disable the gate explicitly (and only then does it pass)', async () => {
   await withPlugin({ context: { requireExplicitConsentForTransfer: false } }, async ({ host, runtime }) => {
     const stored = await seed(runtime, 'gate-off probe', ['consent:off']);
-    const definition = host.tools.get('memory_space_transfer');
+    const definition = host.tools.get('memory_store_transfer');
     const parsed = JSON.parse(await definition.execute({ event_ids: [stored.eventId], target_space_id: 'space-c' }));
     assert.equal(parsed.ok, true, 'gate disabled by config: no per-call approval needed');
     assert.equal(parsed.mode, 'copy');
@@ -165,7 +165,7 @@ orchestratorTest('prompt layer: the red-line block names both tools and the retr
     for (const marker of [
       '最高安全红线',
       '绝对禁止',
-      'memory_space_transfer',
+      'memory_store_transfer',
       'memory_transfer_to_global',
       'user_approved',
       'MEM_E_REQUIRE_USER_CONSENT',

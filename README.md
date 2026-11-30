@@ -7,7 +7,7 @@
 
 | | |
 | --- | --- |
-| 版本 | **1.9.2** |
+| 版本 | **1.9.3** |
 | 包名 | `dsh-layers-hippocampus` |
 | 仓库 | <https://github.com/382quaii/dsh-Layers-Hippocampus> |
 | 许可证 | MIT |
@@ -296,7 +296,7 @@ clear_dropbox('D:/mem/sessions/abc');
 pnpm add dsh-layers-hippocampus
 
 # 或从 GitHub 指定 tag
-pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.9.2"
+pnpm add "github:382quaii/dsh-Layers-Hippocampus#v1.9.3"
 ```
 
 ### 2. 挂到 profile

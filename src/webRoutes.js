@@ -36,7 +36,11 @@ export const MEMORY_API = Object.freeze({
   transfer: '/api/hippocampus/transfer',
   // Per-memory projection for the panel's human-initiated 分享/转移 button.
   memories: '/api/hippocampus/memories',
-  // Global SpaceSelector: list/create the physical spaces the UI may switch to.
+  // Global store selector: list the physical STORES the UI may switch to.
+  // v1.9.3: `stores` is the canonical name (`space` was the physical-directory word
+  // that kept getting confused with the business `layer`); `spaces` stays as a
+  // deprecated alias for one release so an older client bundle still works.
+  stores: '/api/hippocampus/stores',
   spaces: '/api/hippocampus/spaces',
   // v1.9.0: the layered view of the same surface. Read-only: the layer a
   // conversation belongs to is the orchestrator's decision, never a POST here.
@@ -534,67 +538,49 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
   // the stats payload now carries `capabilities.spaces`, so the client checks the
   // handshake BEFORE calling this route and degrades with human-readable copy if
   // the host is stale.
-  const spacesHandler = async (req, res) => {
+  // Store selector data source. v1.9.3: READ-ONLY, by design.
+  //
+  // A store is a PHYSICAL directory. Creating and deleting one is lifecycle, not
+  // storage: the orchestrator owns it (it is the component that decides which
+  // directories exist and what each one means). The hippocampus used to create and
+  // delete them through this route; that was the last piece of business routing
+  // living in the wrong package.
+  //
+  // Backwards compatibility costs nothing here: GET still answers under the old
+  // `/spaces` path and reports BOTH key names, so an older client bundle keeps
+  // rendering. POST answers 405 with the replacement spelled out — a client that
+  // tries to create or delete gets told where that lives instead of a silent
+  // 404 that reads like a stale host.
+  const storesHandler = async (req, res) => {
     if (req.method === 'GET' || req.method === 'HEAD') {
+      const ids = runtime.spaceList();
       sendState(res, 200, runtime, {
         ok: true,
-        spaces: runtime.spaceList(),
+        // canonical
+        stores: ids,
+        defaultStoreId: 'default',
+        // deprecated mirror, for one release
+        spaces: ids,
         defaultSpaceId: 'default',
+        deprecated: { spaces: 'use `stores`', post: 'store lifecycle belongs to dsh-layers-orchestrator' },
         capabilities: runtime.capabilities?.() ?? null,
       });
       return;
     }
-    if (req.method !== 'POST') {
-      sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'use GET or POST' } });
-      return;
-    }
-    try {
-      if (stateOf(runtime) !== 'ready') {
-        sendState(res, 409, runtime, { ok: false, error: asMemoryError(runtime.notReady('spaces')).toJSON() });
-        return;
-      }
-      const body = await readJsonBody(req);
-      const raw = body && typeof body === 'object' ? (body.patch ?? body) : {};
-      const spaceId = typeof raw.space_id === 'string' ? raw.space_id : typeof raw.spaceId === 'string' ? raw.spaceId : '';
-      // Actions are an explicit enum: an unknown action must NEVER fall through to
-      // CREATE (that is exactly how a delete request on an old host answered
-      // "空间已存在"). Fail fast instead.
-      const action = typeof raw.action === 'string' && raw.action.length > 0 ? raw.action : 'create';
-      if (action !== 'create' && action !== 'delete') {
-        throw new MemoryError(ErrorCodes.INVALID_INPUT, `unknown spaces action: ${action}`, {
-          action,
-          hint: 'use "create" or "delete"',
-        });
-      }
-      // v1.5.6: the same route carries deletion (`action:'delete'`). It is
-      // destructive, so the engine itself refuses without `confirm:true` and the
-      // UI only sends it after the human confirm dialog.
-      if (action === 'delete') {
-        const result = await runtime.deleteSpace(spaceId, { confirm: raw.confirm === true });
-        sendState(res, 200, runtime, {
-          ok: true,
-          spaceId: result.spaceId,
-          deleted: true,
-          spaces: result.spaces.ids,
-          capabilities: runtime.capabilities?.() ?? null,
-        });
-        return;
-      }
-      // The strict validator lives in the ENGINE (validateNewSpaceId): malformed /
-      // reserved / existing ids throw MEM_E_SPACE_INVALID and land in the catch as
-      // a clean 400 — nothing is written, no raw FS error is exposed.
-      const result = await runtime.createSpace(spaceId);
-      sendState(res, 201, runtime, {
-        ok: true,
-        spaceId: result.spaceId,
-        created: result.created === true,
-        spaces: result.spaces.ids,
-        capabilities: runtime.capabilities?.() ?? null,
-      });
-    } catch (error) {
-      log(`spaces failed: ${error?.message ?? error}`);
-      fail(res, 400, error, runtime);
-    }
+    sendState(res, 405, runtime, {
+      ok: false,
+      error: {
+        code: ErrorCodes.FEATURE_DISABLED,
+        message:
+          'the hippocampus no longer creates or deletes physical stores; that lifecycle belongs to ' +
+          'dsh-layers-orchestrator (this route is read-only: GET lists stores)',
+        details: {
+          substitutedBy: 'dsh-layers-orchestrator',
+          route: 'GET /api/hippocampus/stores',
+          deprecated: req.method === 'POST' ? 'POST /api/hippocampus/spaces' : null,
+        },
+      },
+    });
   };
 
   /**
@@ -729,7 +715,8 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
     { kind: 'exact', path: MEMORY_API.retry, handler: retryHandler },
     { kind: 'exact', path: MEMORY_API.transfer, handler: transferHandler },
     { kind: 'exact', path: MEMORY_API.memories, handler: memoriesHandler },
-    { kind: 'exact', path: MEMORY_API.spaces, handler: spacesHandler },
+    { kind: 'exact', path: MEMORY_API.stores, handler: storesHandler },
+    { kind: 'exact', path: MEMORY_API.spaces, handler: storesHandler },
     { kind: 'exact', path: MEMORY_API.layers, handler: layersHandler },
     { kind: 'exact', path: MEMORY_API.sessionReset, handler: sessionResetHandler },
     { kind: 'exact', path: MEMORY_API.orchestratorInstall, handler: orchestratorInstallHandler },

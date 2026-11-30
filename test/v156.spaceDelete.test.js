@@ -112,28 +112,35 @@ orchestratorTest('the capabilities handshake versions deletion (old hosts hide t
     const runtime = getRuntime(ctx);
     await runtime.ready;
     assert.equal(runtime.capabilities().spaces, true);
-    assert.equal(runtime.capabilities().spacesDelete, true);
+    // v1.9.3: store lifecycle left this package, so the handshake tells the truth.
+    assert.equal(runtime.capabilities().spacesDelete, false);
+    assert.equal(runtime.capabilities().storesDelete, false);
+    assert.equal(runtime.capabilities().stores, true, 'listing stores is still this package');
 
     // A pre-delete host advertises spaces:true but no spacesDelete; the client must
     // render NO delete button, so the request can never be misread as CREATE.
     const source = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
     assert.ok(source.includes('function spaceDeleteAvailable'));
     assert.ok(source.includes('caps.spacesDelete === true'));
-    assert.ok(source.includes('deleteAvailable && props.value !== DEFAULT_SPACE_ID'));
     assert.ok(source.includes('if (!caps || caps.spaces !== true) return null'));
+    // v1.9.3: the delete affordance itself is gone from the panel — the capability
+    // guard remains readable, but nothing renders a button from it anymore.
+    assert.equal(source.includes('deleteAvailable && props.value'), false);
   } finally {
     dispose();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-orchestratorTest('POST /spaces {action:delete} removes the space and returns the refreshed list', async () => {
+orchestratorTest('POST /spaces {action:delete} is refused: deletion is not this package anymore', async () => {
   const dir = tempDir('space-delete-route');
   const { ctx, dispose } = fakeCtx();
   try {
     await apply(ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false });
     const runtime = getRuntime(ctx);
     await runtime.ready;
+    // The engine can still create a store for its own use inside the test; the
+    // ROUTE is what changed, and that is what must be refused.
     await runtime.createSpace('route-del');
     assert.ok(fs.existsSync(path.join(dir, 'spaces', 'route-del')));
 
@@ -142,31 +149,27 @@ orchestratorTest('POST /spaces {action:delete} removes the space and returns the
       routes,
       fakeRequest({ body: { action: 'delete', space_id: 'route-del', confirm: true } }),
     );
-    assert.equal(res.state.status, 200);
-    const payload = res.json();
-    assert.equal(payload.ok, true);
-    assert.equal(payload.deleted, true);
-    assert.deepEqual(payload.spaces, ['default']);
-    assert.ok(!fs.existsSync(path.join(dir, 'spaces', 'route-del')));
+    assert.equal(res.state.status, 405, 'v1.9.3: the hippocampus no longer deletes stores');
+    assert.equal(res.json().error.code, 'MEM_E_FEATURE_DISABLED');
+    assert.equal(res.json().error.details.substitutedBy, 'dsh-layers-orchestrator');
+    assert.ok(fs.existsSync(path.join(dir, 'spaces', 'route-del')), 'the directory is untouched');
 
-    const noConfirm = await call(routes, fakeRequest({ body: { action: 'delete', space_id: 'default', confirm: true } }));
-    assert.equal(noConfirm.state.status, 400);
-    assert.equal(noConfirm.json().error.code, 'MEM_E_SPACE_INVALID');
-
-    // An unknown action must NEVER fall through to CREATE (the "空间已存在" bug).
+    // An unknown action still never falls through to CREATE.
     const unknown = await call(routes, fakeRequest({ body: { action: 'destroy', space_id: 'whatever' } }));
-    assert.equal(unknown.state.status, 400);
-    assert.equal(unknown.json().error.code, 'MEM_E_INVALID_INPUT');
+    assert.equal(unknown.state.status, 405);
   } finally {
     dispose();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('the SpaceSelector renders the delete affordance and asks the human first', () => {
+test('the SpaceSelector no longer offers create/delete: the capability left the package', () => {
   const source = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('删除空间'), 'the delete button exists');
-  assert.ok(source.includes("action: 'delete'"), 'the client calls the delete action');
-  assert.ok(source.includes('window.confirm'), 'the human confirms before the destructive call');
-  assert.ok(source.includes('props.value !== DEFAULT_SPACE_ID'), 'default has no delete button');
+  // v1.9.3: the store lifecycle moved to the orchestrator, and the panel must not
+  // pretend otherwise. The handshake guard stays readable for older bundles.
+  assert.ok(source.includes('function spaceDeleteAvailable'), 'the capability guard is still readable');
+  assert.ok(source.includes('caps.spacesDelete === true'), 'and still gates on the handshake');
+  // The delete affordance must be gone from the panel copy.
+  assert.equal(source.includes('删除空间'), false, 'the delete button is gone');
+  assert.equal(source.includes("action: 'delete'"), false, 'the client no longer sends a delete action');
 });

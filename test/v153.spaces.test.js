@@ -145,50 +145,46 @@ orchestratorTest('Memory.createSpace rejects conflicts before writing anything',
 
 // ---- 3. HTTP: 201 / 400 MEM_E_SPACE_INVALID / capability handshake ---------
 
-orchestratorTest('POST /spaces creates (201), rejects invalid + duplicate (400 MEM_E_SPACE_INVALID)', async () => {
+orchestratorTest('POST /stores and POST /spaces are 405: store lifecycle left this package', async () => {
   await withRuntime(async ({ runtime }) => {
     const routes = createMemoryRoutes({ runtime });
-    const created = await call(
-      routes, MEMORY_API.spaces,
-      fakeRequest({ method: 'POST', url: MEMORY_API.spaces, body: { space_id: '33' } }),
-    );
-    assert.equal(created.state.status, 201);
-    assert.equal(created.json().spaceId, '33');
-    assert.equal(created.json().created, true);
 
-    const duplicate = await call(
-      routes, MEMORY_API.spaces,
-      fakeRequest({ method: 'POST', url: MEMORY_API.spaces, body: { space_id: '33' } }),
-    );
-    assert.equal(duplicate.state.status, 400);
-    assert.equal(duplicate.json().error.code, 'MEM_E_SPACE_INVALID');
-
-    for (const bad of ['bad id!', '..', '', 'UPPER', 'con']) {
-      const res = await call(
-        routes, MEMORY_API.spaces,
-        fakeRequest({ method: 'POST', url: MEMORY_API.spaces, body: { space_id: bad } }),
-      );
-      assert.equal(res.state.status, 400, `space_id ${JSON.stringify(bad)} must be a 400`);
-      assert.equal(res.json().error.code, 'MEM_E_SPACE_INVALID');
+    // v1.9.3: creating and deleting a physical store is the ORCHESTRATOR's job.
+    // Both paths answer 405 with the replacement spelled out — never a 404 that
+    // reads like a stale host, and never a silent write.
+    for (const routePath of [MEMORY_API.stores, MEMORY_API.spaces]) {
+      for (const body of [{ space_id: '33' }, { action: 'delete', space_id: '33', confirm: true }, {}]) {
+        const res = await call(
+          routes, routePath,
+          fakeRequest({ method: 'POST', url: routePath, body }),
+        );
+        assert.equal(res.state.status, 405, `${routePath} POST must be refused`);
+        assert.equal(res.json().error.code, 'MEM_E_FEATURE_DISABLED');
+        assert.equal(res.json().error.details.substitutedBy, 'dsh-layers-orchestrator');
+      }
     }
 
-    // Stats carries the capability handshake the client gates creation on.
+    // The handshake now tells the truth: there is no delete route here.
     const stats = await call(routes, MEMORY_API.stats, fakeRequest({ url: MEMORY_API.stats }));
-    assert.equal(stats.json().capabilities.spaces, true);
-    // GET /spaces also advertises it (old host = absent field, never a lie).
-    const list = await call(routes, MEMORY_API.spaces, fakeRequest({ url: MEMORY_API.spaces }));
-    assert.equal(list.json().capabilities.spaces, true);
+    assert.equal(stats.json().capabilities.spaces, true, 'multi-store reading still works');
+    assert.equal(stats.json().capabilities.stores, true);
+    assert.equal(stats.json().capabilities.spacesDelete, false, 'no delete route exists in this package');
+
+    // GET answers under BOTH names and mirrors the list for one release.
+    for (const routePath of [MEMORY_API.stores, MEMORY_API.spaces]) {
+      const list = await call(routes, routePath, fakeRequest({ url: routePath }));
+      assert.equal(list.state.status, 200);
+      assert.deepEqual(list.json().stores, list.json().spaces, 'canonical and deprecated mirror agree');
+      assert.equal(list.json().capabilities.spaces, true);
+    }
   });
 });
 
-// The strongest anti-404 assertion: take the path the CLIENT actually calls,
-// register the routes the way the host does, dispatch a real POST through that
-// exact path, and prove a HANDLER answered (never the router's 404).
 orchestratorTest('the client create path is captured by the registered host routes (no 404)', async () => {
   await withRuntime(async ({ runtime }) => {
     const source = fs.readFileSync(CLIENT_PATH, 'utf8');
-    const literal = /spaces:\s*'([^']+)'/.exec(source)?.[1];
-    assert.equal(literal, MEMORY_API.spaces, 'client and backend paths must be identical');
+    const literal = /stores:\s*'([^']+)'/.exec(source)?.[1];
+    assert.equal(literal, MEMORY_API.stores, 'client and backend paths must be identical');
 
     const registered = [];
     const host = {
@@ -212,10 +208,15 @@ orchestratorTest('the client create path is captured by the registered host rout
       fakeRequest({ method: 'POST', url: literal, body: { space_id: '33' } }),
       res,
     );
-    // A handler answered: 201 created. A router 404 would have no body/handler.
+    // A handler answered. v1.9.3: that handler is the READ-ONLY store handler, so
+    // the answer is 405 with the migration spelled out — never a router 404, which
+    // is the failure this test exists to catch.
     assert.notEqual(res.state.status, 404);
-    assert.equal(res.state.status, 201);
-    assert.equal(res.json().ok, true);
+    assert.equal(res.state.status, 405);
+    const body = res.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.error.code, 'MEM_E_FEATURE_DISABLED');
+    assert.equal(body.error.details.substitutedBy, 'dsh-layers-orchestrator');
   });
 });
 
@@ -291,7 +292,8 @@ orchestratorTest('the capability handshake turns an old host into a version hint
     'function describeSpaceError',
     'capabilities.spaces',
     '底层引擎未响应，请检查版本或联系架构师',
-    '空间名称需以小写字母/数字开头',
+    // v1.9.3: the create form (and its client-side name validator) is gone with the
+    // create affordance; the store lifecycle belongs to the orchestrator.
   ]) {
     assert.ok(source.includes(marker), `client must contain ${marker}`);
   }

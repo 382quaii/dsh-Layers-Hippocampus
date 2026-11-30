@@ -48,7 +48,7 @@ test('tools.disabled defaults to [] and the suffix vocabulary is closed', () => 
     'recall',
     'reinforce',
     'remember',
-    'space_transfer',
+    'store_transfer',
     'transfer_to_global',
   ]);
   assert.deepEqual([...CORE_TOOL_SUFFIXES].sort(), ['admin', 'recall', 'remember']);

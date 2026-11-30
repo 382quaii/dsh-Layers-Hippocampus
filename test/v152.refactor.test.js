@@ -204,8 +204,14 @@ orchestratorTest('SpaceSelector backend: ensureSpace creates an EMPTY space and 
       MEMORY_API.spaces,
       fakeRequest({ method: 'POST', url: MEMORY_API.spaces, body: { space_id: 'team' } }),
     );
-    assert.equal(create.state.status, 201, 'creation answers 201 Created');
-    assert.ok(create.json().spaces.includes('team'));
+    // v1.9.3: creation moved to the orchestrator; the route answers 405 and says so.
+    assert.equal(create.state.status, 405, 'creation is the orchestrator job now');
+    assert.equal(create.json().error.code, 'MEM_E_FEATURE_DISABLED');
+    assert.equal(create.json().error.details.substitutedBy, 'dsh-layers-orchestrator');
+    // ... and the DEPRECATED path is the same read-only handler.
+    const legacy = await call(routes, MEMORY_API.stores, fakeRequest({ method: 'GET', url: MEMORY_API.stores }));
+    assert.equal(legacy.state.status, 200);
+    assert.deepEqual(legacy.json().stores, runtime.spaceList());
   });
 });
 
