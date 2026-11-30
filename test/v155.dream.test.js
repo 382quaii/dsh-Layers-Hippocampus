@@ -238,7 +238,9 @@ test('dream config: defaults are complete and every bad value is fail-fast', () 
   assert.equal(resolved.dream.llmTimeoutMs, 15_000);
   // v1.9.1: `useHost` is the default transport, so it belongs in the shape. The
   // endpoint keys stay null: nothing has to be configured for Dream to run.
-  assert.deepEqual(resolved.dream.llm, { useHost: true, baseUrl: null, model: null, apiKey: null });
+  // v1.9.2: `maxTokens` is the output budget that makes a reasoning model finish
+  // its JSON instead of running out of room mid-answer.
+  assert.deepEqual(resolved.dream.llm, { useHost: true, maxTokens: 1200, baseUrl: null, model: null, apiKey: null });
   assert.throws(
     () => resolveConfig({ dream: { llm: { useHost: 'yes' } } }),
     (error) => error.code === 'MEM_E_CONFIG_INVALID_TYPE',

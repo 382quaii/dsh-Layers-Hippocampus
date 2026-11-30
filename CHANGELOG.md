@@ -4,6 +4,36 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.2] — 2026-11-30
+
+**修 1.9.1 上线后暴露的真问题：宿主模型能调到了，但 20 次里只成功 1 次。**
+19 次全都报 `dream LLM answer is not a JSON object`——根因不是提示词，是**算错了输出预算**。
+
+- **Fixed — 输出预算（`dream.llm.maxTokens`，默认 1200）**。旧代码把预算从摘要长度推导
+  （`maxSummaryChars*2+64` = 默认 **464** tokens），而推理型模型要先消耗预算推理、再输出 JSON，
+  464 常在写出 `{` 之前就耗尽，于是答案里根本不含花括号 → 每次都被判「不是 JSON 对象」。
+  现在预算是显式配置项：实际请求值 = `max(128, 配置值, 摘要长度*2+64)`，
+  配置低于摘要下限时自动抬到下限（不会静默按小值发出）。范围 128–16000，fail-fast。
+- **Fixed — 截断与格式错误分开报（`llm-truncated`）**。宿主接缝现在把 finish reason 一起返回
+  （`{ text, finish, reasoningChars }`，同时兼容只回字符串的老接缝）。当 `finish === 'max-tokens'`
+  且答案里没有 `{` 时抛 `phase:'truncated'`，`fallbackReason` 记为 **`llm-truncated`** 并附
+  `hint: raise dream.llm.maxTokens`；而模型明明停笔却没给 JSON 的情况仍是 `llm-error`
+  （`phase:'format'`，带 `chars` 与 `hasBrace`）。两种失败的修法不同，不该长得一样。
+- **Fixed — 答案完整就照用**。`finish:'max-tokens'` 但答案已含 JSON 时正常采纳——
+  模型写完答案后停在上限，没有理由丢弃。
+- **Added — 诊断字段（不含正文）**。`dreamStatus().lastFallback.diagnostic` 携带
+  `phase` / `transport` / `chars` / `hasBrace` / `maxTokens` / `timeoutMs`。
+  **绝不记录模型返回的文本**——那是从记忆内容推导出来的，不能进面板或日志。
+- **Added — 推理长度只计数不保留**。接缝统计 `reasoning-delta` 的字符数用于诊断
+  （推理吃光预算正是截断的解释），但推理内容本身不入库、不入状态。
+- **Changed — 一处旧隐藏行为被纠正**：`block-end` 文本块以前只在「没有任何 delta」时采纳，
+  现在用 `sawDelta` 显式标记，避免适配器既发 delta 又发 block-end 时重复拼接。
+- **Tests — 8 个新用例（`test/v192.dream.budget.test.js`）**：预算默认值/范围 fail-fast、
+  引擎确实按配置值请求（不再是 464）、配置低于摘要下限时被抬升、
+  截断→`llm-truncated` 且诊断齐全、`max-tokens` 但有 JSON 仍采纳、
+  停笔但没 JSON→`llm-error` 且 `hasBrace:false`、
+  **隐私**（`dreamStatus()` 里搜不到模型返回的正文片段）、老式字符串接缝仍可用。
+
 ## [1.9.1] — 2026-11-29
 
 **Dream 真正接上 LLM：默认走宿主自己的模型，不再需要 endpoint 与 API key。**

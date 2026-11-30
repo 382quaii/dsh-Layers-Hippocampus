@@ -185,7 +185,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     // v1.5.6 local scheduler: LLM Dream waits for the DeepSeek low-valley window
     // (Beijing 09–12 / 14–18 are peak) instead of requiring an external price plugin.
     onlyLowValley: true,
-    llm: Object.freeze({ useHost: true, baseUrl: null, model: null, apiKey: null }),
+    llm: Object.freeze({ useHost: true, maxTokens: 1200, baseUrl: null, model: null, apiKey: null }),
   }),
   enableReflection: true,
   // Edges returned by /api/memory/graph. The offline cache may hold up to
@@ -1581,6 +1581,15 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       useHost: requireBoolean(
         dreamLlmIn.useHost === undefined ? defaults.dream.llm.useHost : dreamLlmIn.useHost,
         'dream.llm.useHost',
+      ),
+      // v1.9.2: the OUTPUT budget for one distillation. The engine used to derive
+      // it from `maxSummaryChars` alone (`chars*2+64` = 464 by default), which a
+      // reasoning model spends on reasoning and then runs out of room before the
+      // closing brace — the answer arrives with no `{` and every run fell back.
+      maxTokens: requireInteger(
+        dreamLlmIn.maxTokens === undefined ? defaults.dream.llm.maxTokens : dreamLlmIn.maxTokens,
+        'dream.llm.maxTokens',
+        { min: 128, max: 16_000 },
       ),
       baseUrl: optionalString(dreamLlmIn.baseUrl, 'dream.llm.baseUrl'),
       model: optionalString(dreamLlmIn.model, 'dream.llm.model'),

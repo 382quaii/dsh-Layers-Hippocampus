@@ -79,7 +79,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.1',
+  version: '1.9.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -301,22 +301,42 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
           ...(signal ? { signal } : {}),
         };
         let text = '';
+        let reasoningChars = 0;
+        let finishKind = null;
+        let sawDelta = false;
         for await (const chunk of llm.stream(options)) {
           if (!chunk || typeof chunk !== 'object') continue;
-          if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text;
-          else if (chunk.type === 'block-end' && chunk.block?.type === 'text' && typeof chunk.block.text === 'string') {
+          if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+            text += chunk.text;
+            sawDelta = true;
+          } else if (chunk.type === 'reasoning-delta') {
+            // v1.9.2: reasoning is not the answer, but its SIZE explains a truncated
+            // one — a model that spends the whole output budget here never reaches
+            // the JSON. Only the length is kept, never the reasoning itself.
+            if (typeof chunk.text === 'string') reasoningChars += chunk.text.length;
+          } else if (chunk.type === 'block-end' && chunk.block?.type === 'text' && typeof chunk.block.text === 'string') {
             // Prefer deltas when the adapter emits them; otherwise take the block.
-            if (text.length === 0) text += chunk.block.text;
-          } else if (chunk.type === 'finish' && chunk.reason?.kind === 'error') {
-            const failure = chunk.reason.failure ?? {};
-            throw new MemoryError(
-              ErrorCodes.DREAM_LLM_FALLBACK,
-              `host model call failed: ${failure.message ?? 'unknown error'}`,
-              { phase: 'host', transport: 'host', code: failure.code ?? null },
-            );
+            if (!sawDelta) text += chunk.block.text;
+          } else if (chunk.type === 'finish') {
+            finishKind = chunk.reason?.kind ?? null;
+            if (chunk.reason?.kind === 'error') {
+              const failure = chunk.reason.failure ?? {};
+              throw new MemoryError(
+                ErrorCodes.DREAM_LLM_FALLBACK,
+                `host model call failed: ${failure.message ?? 'unknown error'}`,
+                { phase: 'host', transport: 'host', code: failure.code ?? null },
+              );
+            }
           }
         }
-        return text;
+        // v1.9.2: hand the finish reason back with the text. Without it the caller
+        // cannot tell a bad answer from a cut-off one.
+        return {
+          text,
+          finish: finishKind,
+          reasoningChars,
+          maxTokens: Number.isFinite(maxTokens) ? maxTokens : null,
+        };
       },
     };
   };
@@ -2642,7 +2662,11 @@ function uiConfig(config) {
       onlyLowValley: config.dream.onlyLowValley,
       // v1.9.1: the transport policy only. The endpoint/credential below it stays
       // out of this view — it must never round-trip through the browser.
-      llm: { useHost: config.dream.llm.useHost !== false },
+      // v1.9.2: plus the output budget, which is the knob that fixes `llm-truncated`.
+      llm: {
+        useHost: config.dream.llm.useHost !== false,
+        maxTokens: config.dream.llm.maxTokens,
+      },
     },
     // Convenience mirrors kept for older clients; the form uses the nested form.
     eventTimePolicy: config.identity.eventTimePolicy,

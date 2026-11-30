@@ -3129,6 +3129,8 @@
             // v1.9.1: transport policy (the endpoint/credential below it is never
             // editable here on purpose).
             llmUseHost: !(config.dream && config.dream.llm && config.dream.llm.useHost === false),
+            // v1.9.2: the output budget — raise it when the panel reports llm-truncated.
+            llmMaxTokens: Number((config.dream && config.dream.llm && config.dream.llm.maxTokens) ?? 1200),
           },
           // v1.5.6 L2 multi-merge tunables (offline maintain phase).
           l2Merge: {
@@ -3889,6 +3891,18 @@
               checked: draft.dream.llmUseHost,
               onChange: (value) => edit('dream.llm.useHost', value),
               disabled: disabled || !draft.dream.useLlm,
+            }),
+            h(Field, {
+              // v1.9.2: the fix for `llm-truncated` — a reasoning model needs room to
+              // think AND to answer; deriving this from maxSummaryChars was too small.
+              label: 'LLM 输出预算（tokens，dream.llm.maxTokens）',
+              hint: '一次提炼允许模型输出的上限。出现 llm-truncated（模型还没写完 JSON 就被截断）时先调大这里；推理型模型建议 1500 以上。',
+              value: draft.dream.llmMaxTokens,
+              min: 128,
+              max: 16000,
+              step: 1,
+              onChange: (value) => edit('dream.llm.maxTokens', value),
+              disabled: disabled || !draft.dream.llmUseHost,
             }),
             h(Field, {
               label: '成组最少条数（dream.minGroupSize）',
@@ -4718,6 +4732,7 @@
             // v1.9.1: only the transport policy is writable over HTTP; the endpoint
             // and credential keys are deliberately absent from this form.
             'dream.llm.useHost': Boolean(draft.dream.llmUseHost),
+            'dream.llm.maxTokens': Number(draft.dream.llmMaxTokens),
             'dream.minGroupSize': Number(draft.dream.minGroupSize),
             'dream.maxGroupsPerRun': Number(draft.dream.maxGroupsPerRun),
             'dream.maxSummaryChars': Number(draft.dream.maxSummaryChars),

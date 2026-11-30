@@ -49,7 +49,13 @@ export const DEFAULT_DREAM_CONFIG = Object.freeze({
   // out of the box with no endpoint and no credential to copy; `baseUrl`/`model`/
   // `apiKey` stay as an explicit override for a deployment that wants a separate
   // endpoint for offline work.
-  llm: Object.freeze({ useHost: true, baseUrl: null, model: null, apiKey: null }),
+  //
+  // v1.9.2: `maxTokens` is the OUTPUT budget for one distillation. Deriving it from
+  // `maxSummaryChars` alone produced 464 tokens by default; a reasoning model
+  // spends that on reasoning and never reaches the closing brace, so EVERY run
+  // degraded with "answer is not a JSON object". 1200 leaves room for a short
+  // summary plus reasoning.
+  llm: Object.freeze({ useHost: true, maxTokens: 1200, baseUrl: null, model: null, apiKey: null }),
 });
 
 function isPlainObject(value) {
@@ -89,6 +95,8 @@ export function resolveDreamConfig(input = {}, env = process.env) {
     cooldownMinutes: finiteInt(raw.cooldownMinutes, DEFAULT_DREAM_CONFIG.cooldownMinutes, 1, 1440),
     llm: {
       useHost: resolveUseHost(llmIn.useHost, env),
+      // v1.9.2: output budget for one distillation (see DEFAULT_DREAM_CONFIG).
+      maxTokens: finiteInt(llmIn.maxTokens, DEFAULT_DREAM_CONFIG.llm.maxTokens, 128, 16_000),
       baseUrl: pickString(llmIn.baseUrl) ?? pickString(env?.DSH_DREAM_LLM_BASE_URL),
       model: pickString(llmIn.model) ?? pickString(env?.DSH_DREAM_LLM_MODEL),
       apiKey: pickString(llmIn.apiKey) ?? pickString(env?.DSH_DREAM_LLM_API_KEY),
@@ -167,7 +175,15 @@ export function parseDistillation(text, { maxSummaryChars = 200 } = {}) {
   const start = fenced.indexOf('{');
   const end = fenced.lastIndexOf('}');
   if (start < 0 || end <= start) {
-    throw new MemoryError(DREAM_FALLBACK_CODE, 'dream LLM answer is not a JSON object', { phase: 'format' });
+    // v1.9.2: an answer with no braces is almost always a CUT-OFF answer, so the
+    // error carries what is needed to tell the two apart later: how long it was
+    // and whether a brace appeared at all. The TEXT itself is never recorded —
+    // it is derived from memory sources and must not reach a panel or a log.
+    throw new MemoryError(DREAM_FALLBACK_CODE, 'dream LLM answer is not a JSON object', {
+      phase: 'format',
+      chars: text.length,
+      hasBrace: start >= 0,
+    });
   }
   let parsed;
   try {
@@ -380,12 +396,24 @@ export class DreamEngine {
 
   _warn(logger, { tag, reason, at, error }) {
     const message = `[${DREAM_FALLBACK_CODE}] dream LLM fallback: ${reason} (tag=${tag})`;
+    // v1.9.2: keep the cheap, non-content diagnostics (phase, chars, hasBrace,
+    // maxTokens). They are what turns "not a JSON object" into an actionable
+    // answer without ever storing the model's text — which is derived from memory.
+    const details = error?.details ?? null;
+    const diagnostic = details
+      ? Object.fromEntries(
+          ['phase', 'transport', 'chars', 'hasBrace', 'maxTokens', 'timeoutMs']
+            .filter((key) => details[key] !== undefined)
+            .map((key) => [key, details[key]]),
+        )
+      : null;
     this._load().lastFallback = {
       code: DREAM_FALLBACK_CODE,
       reason,
       tag,
       at,
       error: error ? { code: error.code ?? null, message: error.message ?? String(error) } : null,
+      ...(diagnostic && Object.keys(diagnostic).length > 0 ? { diagnostic } : {}),
     };
     logger?.warn?.(message);
   }
@@ -510,14 +538,33 @@ export class DreamEngine {
       timer.unref?.();
     });
     const request = (async () => {
-      const content = await this.hostLlm.chat({
+      const answer = await this.hostLlm.chat({
         system,
         user,
         maxTokens,
         signal: controller.signal,
       });
+      // v1.9.2: the seam may hand back the finish reason with the text. A model
+      // that ran out of OUTPUT budget has not answered badly — it was cut off, and
+      // saying so is the difference between "check your prompt" and "raise
+      // dream.llm.maxTokens".
+      const content = typeof answer === 'string' ? answer : answer?.text;
+      const finish = typeof answer === 'string' ? null : (answer?.finish ?? null);
       if (typeof content !== 'string' || content.trim().length === 0) {
         throw new MemoryError(DREAM_FALLBACK_CODE, 'host model returned no text', { phase: 'format', transport: 'host' });
+      }
+      if (finish === 'max-tokens' && !content.includes('{')) {
+        throw new MemoryError(
+          DREAM_FALLBACK_CODE,
+          `host model ran out of output budget at ${maxTokens} tokens before emitting JSON`,
+          {
+            phase: 'truncated',
+            transport: 'host',
+            maxTokens,
+            chars: content.length,
+            hint: 'raise dream.llm.maxTokens (or let the model answer shorter)',
+          },
+        );
       }
       return content;
     })();
@@ -599,11 +646,14 @@ export class DreamEngine {
 
   /** Distil one tag group through the shared chat call. */
   async _callLlm({ tag, sources, config }) {
+    // v1.9.2: `dream.llm.maxTokens` is the OUTPUT budget; the summary length is a
+    // floor, not the whole answer. A reasoning model needs room for both.
+    const maxTokens = Math.max(128, Number(config.llm?.maxTokens) || 0, Math.ceil(config.maxSummaryChars * 2) + 64);
     const content = await this._chat({
       system: systemPrompt(config),
       user: userPrompt(tag, sources, config),
       config,
-      maxTokens: Math.max(64, Math.ceil(config.maxSummaryChars * 2) + 64),
+      maxTokens,
     });
     return parseDistillation(content, { maxSummaryChars: config.maxSummaryChars });
   }
@@ -640,7 +690,12 @@ export class DreamEngine {
         this._recordLlmSuccess();
       } catch (error) {
         failure = error;
-        fallbackReason = error?.details?.phase === 'timeout' ? 'timeout' : 'llm-error';
+        fallbackReason =
+          error?.details?.phase === 'timeout'
+            ? 'timeout'
+            : error?.details?.phase === 'truncated'
+              ? 'llm-truncated'
+              : 'llm-error';
         this._recordLlmFailure(now, config);
         this._warn(logger, { tag, reason: fallbackReason, at: now, error });
       }
