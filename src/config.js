@@ -294,7 +294,17 @@ export const DEFAULT_CONFIG = Object.freeze({
     // replacement for "hope the host compacts": at `threshold` of the REAL window the
     // oldest verbose turns are rewritten into `[System: …已折叠。原文 ID: ev_x]` pointers.
     // The log itself is untouched — only the surface the model reads.
-    smartPrune: { enabled: true, threshold: 0.85, keepRecentTurns: 3, minChars: 1200, maxNodes: 8 },
+    // v1.9.5: ONE fold, then hand over. `onceFoldAt` is the point where a session
+    // folds ONCE (to actually get smaller) and is then handed off; 0 disables it.
+    // The hard stop (0.85) stays the ceiling where folding is refused outright.
+    smartPrune: {
+      enabled: true,
+      threshold: 0.85,
+      keepRecentTurns: 3,
+      minChars: 1200,
+      maxNodes: 8,
+      onceFoldAt: 0.65,
+    },
     // Security (v1.5.1): moving memories across spaces is NEVER an autonomous
     // decision. While true, the engine refuses a model-initiated transfer unless
     // the tool call carries `user_approved: true`; the UI route is the human
@@ -1020,6 +1030,13 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     'context.smartPrune.maxNodes',
     { min: 1, max: 64 },
   );
+  // v1.9.5: the one-shot fold point. 0 means "never fold early" (the old 1.9.4
+  // behaviour); anything in (0, 1] is a ratio.
+  const smartPruneOnceFoldAt = requireNumberInRange(
+    smartPruneIn.onceFoldAt === undefined ? defaults.context.smartPrune.onceFoldAt : smartPruneIn.onceFoldAt,
+    'context.smartPrune.onceFoldAt',
+    { min: 0, max: 1 },
+  );
   const liveCompactIn = contextIn.liveCompact ?? {};
   const liveCompactEnabled = requireBoolean(
     liveCompactIn.enabled === undefined ? defaults.context.liveCompact.enabled : liveCompactIn.enabled,
@@ -1712,6 +1729,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       smartPrune: {
         enabled: smartPruneEnabled,
         threshold: smartPruneThreshold,
+        onceFoldAt: smartPruneOnceFoldAt,
         keepRecentTurns: smartPruneKeepRecentTurns,
         minChars: smartPruneMinChars,
         maxNodes: smartPruneMaxNodes,

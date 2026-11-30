@@ -4,6 +4,27 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.5] — 2026-11-30
+
+**恢复「到点真的缩小上下文」，但只允许缩一次。**
+用户的原话是：以前是**直接缩小上下文**的，甚至反复缩小。查证结果：v1.6.4 及更早每轮都委托宿主
+`toolResultPruner`，被 v1.6.5（`66a3b93`）关掉，代码里至今留着当时的原话记录——
+`"context drops from 10% to 7% over and over"`。而 1.9.4 又把折叠推迟到 85% 并禁止它，
+于是 60%~85% 之间什么都不缩。这两个极端都不要。
+
+- **Added — `context.smartPrune.onceFoldAt`（默认 `0.65`，`0` 关闭）**。一个会话**只折叠一次**：
+  占用到 65% 时执行一次 `smartPrune`，随后**立即强制交接**，把变小的那面交出去。
+  之后本会话不再折叠，所以「反复缩小」不会重演。
+- **Added — 折叠后交接**。`checkHandoff({force:true})`，结果记在 `runtime.lastOnceFoldHandoff`
+  （`ratio` / `onceFoldAt` / `folded` / `handoffActive` / `degraded`）。
+- **Fixed — 守卫用错了测量**。1.9.4 的折叠门在**探针刷新之前**取 `hostProbes`，进程首个请求比率是 0，
+  于是硬停与一次性折叠都可能根本不触发。现在门与一次性判定都基于**本请求刷新后的 `state`**。
+- **Fixed — 被拒绝的折叠不得消耗一次性机会**。85% 硬停时折叠被拒，但一次性额度若在那一刻被「消费」，
+  会话就永久失去它唯一一次变小的机会。现在额度只在 `foldGate.allowed` 为真时才会花掉。
+- **Tests — 7 个新用例（`test/v195.oncefold.test.js`）**：`onceFoldAt` 默认值与 fail-fast；
+  66% 折叠一次并立刻交接；同一会话第二次/第三次请求**不再改写表面**；
+  50% 以下既不折叠也不交接；`onceFoldAt:0` 恢复 1.9.4 行为；
+  86% 硬停时折叠被拒；**硬停不消耗一次性额度**（这条是回归测试，实现里真的漏过一次）。
 ## [1.9.4] — 2026-11-30
 
 **修「卸载外部压缩插件后 Handoff 再也不触发」，并实装短块聚合与极简状态。**

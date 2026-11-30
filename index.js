@@ -80,7 +80,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.4',
+  version: '1.9.5',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1258,44 +1258,6 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // Our pointerization keeps head/tail plus a `deep_raw` recoverable pointer and
     // only fires on a genuinely oversized single result, so a healthy conversation
     // is never rewritten.
-    // ---- 0. the folding stop line (v1.9.4) --------------------------------
-    // Folding is fake relief: it shrinks the PROMPT without reducing what was said,
-    // so a conversation that folds on every request can reset pressure just before
-    // the handoff trigger and never hand over. At the hard stop folding is refused
-    // outright and the handoff is forced — enforced BEFORE any folder runs, because
-    // those folders are what would otherwise keep the ratio down.
-    const prePressure = memory.context.nativeState({
-      usedTokens: hostProbes.usedTokens ?? undefined,
-      reservedTokens: hostProbes.reservedTokens ?? undefined,
-    });
-    const foldGate = foldBlocked({ projectedRatio: prePressure.projectedRatio });
-    runtime.lastFoldGate = { ...foldGate, ratio: prePressure.projectedRatio, at: memory.clock.now() };
-    if (!foldGate.allowed) {
-      runtime.logger?.warn?.(
-        `hippocampus: [Handoff Guard] 投影占用 ${(prePressure.projectedRatio * 100).toFixed(1)}% >= ` +
-          `折叠硬阈值 ${(FOLD_HARD_STOP_RATIO * 100).toFixed(0)}%：本次请求禁止折叠，强制触发交接。`,
-      );
-    }
-
-    const liveConfig = runtime.config?.context?.liveCompact ?? {};
-    if (liveConfig.enabled !== false && session && foldGate.allowed) {
-      try {
-        runtime.lastLiveCompact = {
-          source: 'hippocampus',
-          at: memory.clock.now(),
-          ...liveCompactSession(session, {
-            thresholdChars: liveConfig.thresholdChars ?? LIVE_COMPACT_DEFAULTS.thresholdChars,
-            headChars: liveConfig.headChars ?? LIVE_COMPACT_DEFAULTS.headChars,
-            tailChars: liveConfig.tailChars ?? LIVE_COMPACT_DEFAULTS.tailChars,
-            maxNodesPerRequest: liveConfig.maxNodesPerRequest ?? LIVE_COMPACT_DEFAULTS.maxNodesPerRequest,
-            logger: runtime.logger,
-          }),
-        };
-      } catch (error) {
-        runtime.logger?.warn?.(`hippocampus: live compact failed: ${asMemoryError(error).code}`);
-      }
-    }
-
     // ---- 2. refresh the probes --------------------------------------------
     const provider = requestConfig?.provider ?? null;
     const model = requestConfig?.model ?? null;
@@ -1358,8 +1320,66 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
       usedTokens: hostProbes.usedTokens ?? undefined,
       reservedTokens: hostProbes.reservedTokens ?? undefined,
     });
+    // ---- gate: decided from the REFRESHED measurement (v1.9.5) ------------
+    // The gate used to be computed from `hostProbes` BEFORE this request refreshed
+    // them, so on the first request of a process the ratio was 0 and neither the
+    // hard stop nor the one-shot could ever fire. Every ratio below now comes from
+    // `state`, which is a measurement of THIS request.
+    // Folding is fake relief: it shrinks the PROMPT without reducing what was said,
+    // so a conversation that folds on every request can reset pressure just before
+    // the handoff trigger and never hand over. At the hard stop folding is refused
+    // outright and the handoff is forced — enforced BEFORE any folder runs, because
+    // those folders are what would otherwise keep the ratio down.
+    const gateRatio = Number.isFinite(state.projectedRatio) ? state.projectedRatio : 0;
+    // ---- 0.1 the ONE-SHOT fold (v1.9.5) ------------------------------------
+    // Folding exists so a conversation can actually get smaller — but folding on
+    // every request is the "context drops from 10% to 7% over and over" bug that
+    // v1.6.5 removed. The compromise: a session folds EXACTLY ONCE, at
+    // `context.smartPrune.onceFoldAt`, and is handed off immediately afterwards.
+    // After that this session never folds again, so the surface stops churning and
+    // the handoff — not the folder — is what carries the conversation forward.
+    const onceFoldAt = Number(runtime.config?.context?.smartPrune?.onceFoldAt ?? 0);
+    const sessionKey = session?.id ?? memory.sessionUsage()?.sessionId ?? null;
+    if (!runtime.onceFoldedSessions) runtime.onceFoldedSessions = new Set();
+    const onceFoldDue =
+      onceFoldAt > 0 &&
+      Number.isFinite(gateRatio) &&
+      gateRatio >= onceFoldAt &&
+      sessionKey !== null &&
+      !runtime.onceFoldedSessions.has(sessionKey);
+    // The one-shot allowance is consumed below; the folder itself still respects the
+    // hard stop, so ">= 85%" can never fold even when the one-shot is available.
+    const foldGate = foldBlocked({ projectedRatio: gateRatio });
+    runtime.lastFoldGate = { ...foldGate, ratio: gateRatio, at: memory.clock.now() };
+    if (!foldGate.allowed) {
+      runtime.logger?.warn?.(
+        `hippocampus: [Handoff Guard] 投影占用 ${(gateRatio * 100).toFixed(1)}% >= ` +
+          `折叠硬阈值 ${(FOLD_HARD_STOP_RATIO * 100).toFixed(0)}%：本次请求禁止折叠，强制触发交接。`,
+      );
+    }
+
+    const liveConfig = runtime.config?.context?.liveCompact ?? {};
+    if (liveConfig.enabled !== false && session && foldGate.allowed) {
+      try {
+        runtime.lastLiveCompact = {
+          source: 'hippocampus',
+          at: memory.clock.now(),
+          ...liveCompactSession(session, {
+            thresholdChars: liveConfig.thresholdChars ?? LIVE_COMPACT_DEFAULTS.thresholdChars,
+            headChars: liveConfig.headChars ?? LIVE_COMPACT_DEFAULTS.headChars,
+            tailChars: liveConfig.tailChars ?? LIVE_COMPACT_DEFAULTS.tailChars,
+            maxNodesPerRequest: liveConfig.maxNodesPerRequest ?? LIVE_COMPACT_DEFAULTS.maxNodesPerRequest,
+            logger: runtime.logger,
+          }),
+        };
+      } catch (error) {
+        runtime.logger?.warn?.(`hippocampus: live compact failed: ${asMemoryError(error).code}`);
+      }
+    }
+
     const pruneThreshold = Number.isFinite(pruneConfig.threshold) ? pruneConfig.threshold : 0.85;
-    if (pruneConfig.enabled !== false && session && foldGate.allowed && state.projectedRatio >= pruneThreshold) {
+    const pruneAllowed = foldGate.allowed && (state.projectedRatio >= pruneThreshold || onceFoldDue);
+    if (pruneConfig.enabled !== false && session && pruneAllowed) {
       try {
         runtime.lastSmartPrune = {
           source: 'hippocampus',
@@ -1427,6 +1447,36 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
       /* advisory only: never block a request on marker upkeep */
     }
 
+    // ---- 2.6 one-shot fold -> immediate handoff (v1.9.5) ------------------
+    // The fold above made the conversation smaller ONCE; now hand it over, so the
+    // smaller surface is what gets summarised and the next session starts clean.
+    // The allowance may only be SPENT where folding was actually permitted. At the
+    // hard stop the fold was refused, so consuming it here would silently steal the
+    // session's single chance to shrink (caught by v195's "cannot be consumed" test).
+    if (onceFoldDue && foldGate.allowed) {
+      if (sessionKey !== null) runtime.onceFoldedSessions.add(sessionKey);
+      try {
+        const handed = await memory.checkHandoff({ now: memory.clock.now(), force: true });
+        runtime.lastOnceFoldHandoff = {
+          at: memory.clock.now(),
+          ratio: gateRatio,
+          onceFoldAt,
+          folded: runtime.lastSmartPrune?.folded ?? 0,
+          handoffActive: handed?.handoff?.active === true,
+          degraded: handed?.handoff?.degraded === true,
+        };
+      } catch (error) {
+        runtime.lastOnceFoldHandoff = {
+          at: memory.clock.now(),
+          ratio: gateRatio,
+          onceFoldAt,
+          folded: runtime.lastSmartPrune?.folded ?? 0,
+          handoffActive: false,
+          error: asMemoryError(error).code,
+        };
+      }
+    }
+
     // ---- 2.7 forced handoff at the folding hard stop (v1.9.4) -------------
     // Reaching the stop line means folding is no longer allowed AND the conversation
     // is at 85% of its window: hand off NOW instead of waiting for the 60% trigger,
@@ -1437,7 +1487,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         const forced = await memory.checkHandoff({ now: memory.clock.now(), force: true });
         runtime.lastForcedHandoff = {
           at: memory.clock.now(),
-          ratio: prePressure.projectedRatio,
+          ratio: gateRatio,
           active: forced?.handoff?.active === true,
           degraded: forced?.handoff?.degraded === true,
           reason: forced?.forced === true ? 'hard-stop' : 'already-handled',
@@ -1445,7 +1495,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
       } catch (error) {
         runtime.lastForcedHandoff = {
           at: memory.clock.now(),
-          ratio: prePressure.projectedRatio,
+          ratio: gateRatio,
           active: false,
           error: asMemoryError(error).code,
         };
