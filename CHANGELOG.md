@@ -4,6 +4,36 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.13] — 2026-12-01
+
+**把过去四版的机器交给操作者：7 个旋钮真的可写，标签视图回到侧边。**
+
+### 可写旋钮（这次是真的能改，而不是能看）
+
+上一版只在设置页展示了状态；这一版把 1.9.8–1.9.11 的开关接上了写路径。四个环节必须同时成立，
+否则就是「保存成功但什么都没发生」——这正是本批要消灭的失败模式：
+
+| 环节 | 改动 |
+|---|---|
+| 校验 | `EDITABLE_CONFIG_KEYS` 新增 7 个键 |
+| 解析 | `resolveConfig` 新增 `context.ownership` 与整个 `handoff` 组（`CONFIG_KEYS` + 嵌套组白名单） |
+| 表单 | `draftFromConfig` 读取、`edit()` 浅拷贝 `handoff`、保存 patch 回写 |
+| 运行 | `index.js` 读**已解析**的 `context.ownership`（resolved 优先于 raw），协调器策略读 `config.handoff` |
+
+新增可写项：`context.ownership`（auto/lone/shared）、`context.smartPrune.enabled`、
+`context.smartPrune.onceFoldAt`、`context.liveCompact.enabled`、`handoff.minIntervalMs`、
+`handoff.requestBudgetMs`、`handoff.failFastBudgetMs`。设置页新增「折叠与交接（1.9.8–1.9.13）」
+一组，每项都带一句人话解释；范围非法时仍然 fail-fast，不静默夹取。
+
+### 标签视图（带开关）
+
+左侧栏在本版 DSH 里没有可挂载的列表座位，所以标签栏放进记忆抽屉的左列：从 `/memories`（200 条）
+聚合出前 40 个标签与计数，点击按标签收窄；「标签栏」按钮显隐，偏好存 `localStorage`。
+
+- **Tests — `test/v1103.knobs.test.js`（4 例）**：三个方向的一致性（白名单 / 保存 patch / 表单绑定）
+  逐一断言，外加 `resolveConfig` 往返、默认值等于改造前的常量、非法值 fail-fast、
+  「resolved 优先于 raw」的读取顺序。`webRoutes.test.js` 的顶层键清单同步 `handoff`。
+
 ## [1.9.12] — 2026-12-01
 
 **侧边栏为什么是空的：挂到了一个不存在的座位。**

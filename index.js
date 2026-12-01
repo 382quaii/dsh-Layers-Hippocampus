@@ -86,7 +86,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.12',
+  version: '1.9.13',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -604,7 +604,11 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     }
     let mode = OWNERSHIP_MODE.AUTO;
     try {
-      mode = runtime.rawConfig?.context?.ownership ?? runtime.config?.context?.ownership ?? OWNERSHIP_MODE.AUTO;
+      // v1.9.13: the RESOLVED config wins — `context.ownership` is a validated key now,
+      // so a value saved from the settings page reaches the runtime through the normal
+      // loader path. The raw config stays as the fallback for a profile written before
+      // the key existed.
+      mode = runtime.config?.context?.ownership ?? runtime.rawConfig?.context?.ownership ?? OWNERSHIP_MODE.AUTO;
     } catch {
       /* a broken raw config must not decide ownership */
     }

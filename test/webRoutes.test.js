@@ -230,6 +230,8 @@ test('validatePatch rejects non-objects and accepts only the editable set', () =
     'graphMaxEdges',
     // v1.7.4 graph node cap + glow/canvas knobs nest under their own groups.
     'graphMaxNodes',
+    // v1.9.13: coordinator budgets became editable, so the group shows up here.
+    'handoff',
     'identity',
     'index',
     // v1.5.6 L2 multi-merge tunables.

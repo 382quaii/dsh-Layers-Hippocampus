@@ -128,6 +128,17 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'context.smartPrune.keepRecentTurns',
   'context.smartPrune.minChars',
   'context.smartPrune.maxNodes',
+  // v1.9.13 — the 1.9.8–1.9.11 knobs become the operator's. All of them are bounded,
+  // reversible, and have a visible effect in the status card; keeping them file-only
+  // meant the four most confusing behaviours of this plugin had no switch in the UI.
+  'context.ownership',
+  'context.smartPrune.onceFoldAt',
+  'context.liveCompact.enabled',
+  'handoff.minIntervalMs',
+  'handoff.requestBudgetMs',
+  'handoff.failFastBudgetMs',
+  'handoff.commandBudgetMs',
+  'handoff.maxRunMs',
   'context.statePointer.maxChars',
   'context.coldStartInjectSummary',
   'context.coldStartInjectRecentTurns',

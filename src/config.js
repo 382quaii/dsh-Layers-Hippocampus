@@ -133,6 +133,9 @@ export const CONFIG_KEYS = Object.freeze([
   'features',
   // L2 multi-merge (v1.5.6): offline condensation of duplicate same-tag episodes.
   'l2Merge',
+  // v1.9.13: handoff coordinator budgets. A top-level group of its own because it
+  // bounds ONE mechanism (the handoff), not the memory model.
+  'handoff',
   'policy',
 ]);
 
@@ -599,7 +602,7 @@ function normaliseRaw(raw) {
   }
 
   const out = { ...nested };
-  for (const group of ['retrieval', 'context', 'index', 'temp', 'decay', 'activeSet', 'raw', 'delete', 'review', 'migration', 'identity', 'tools', 'dream', 'tagging', 'features', 'l2Merge', 'ui']) {
+  for (const group of ['retrieval', 'context', 'index', 'temp', 'decay', 'activeSet', 'raw', 'delete', 'review', 'migration', 'identity', 'tools', 'dream', 'tagging', 'features', 'l2Merge', 'ui', 'handoff']) {
     if (isPlainObject(nested[group])) out[group] = { ...nested[group] };
   }
   for (const [alias, path] of Object.entries(FLAT_ALIASES)) {
@@ -830,7 +833,7 @@ function attachConfigMeta(config, migration) {
 function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
   const input = normaliseRaw(raw);
 
-  for (const group of ['retrieval', 'context', 'index', 'temp', 'decay', 'activeSet', 'raw', 'delete', 'review', 'migration', 'identity', 'tools', 'dream', 'tagging', 'features', 'l2Merge', 'ui']) {
+  for (const group of ['retrieval', 'context', 'index', 'temp', 'decay', 'activeSet', 'raw', 'delete', 'review', 'migration', 'identity', 'tools', 'dream', 'tagging', 'features', 'l2Merge', 'ui', 'handoff']) {
     if (group in input && input[group] !== undefined && !isPlainObject(input[group])) {
       throw configError(ErrorCodes.CONFIG_INVALID_TYPE, `config.${group} must be an object`, { key: group });
     }
@@ -1062,8 +1065,45 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     'context.liveCompact.maxNodesPerRequest',
     { min: 1, max: 64 },
   );
-  // Security red line (v1.5.1): default TRUE. Only an explicit operator choice may
-  // disable the consent gate; a malformed value is a config error, never "false".
+  // v1.9.13: folding ownership is a CONTRACT choice (who may fold this surface), so it
+  // is an enum with three named answers — a typo must fail fast instead of silently
+  // picking `auto` and yielding folding the user did not ask to yield.
+  const contextOwnership = requireEnum(
+    contextIn.ownership === undefined ? 'auto' : contextIn.ownership,
+    'context.ownership',
+    ['auto', 'lone', 'shared'],
+  );
+  // v1.9.13: the handoff coordinator's budgets. They used to live as constants inside
+  // src/handoff/coordinator.js; the settings page may edit them now, so `resolveConfig`
+  // MUST produce them — a saved value the resolver ignores is the exact "silently does
+  // nothing" failure this batch exists to prevent.
+  const handoffIn = input.handoff ?? {};
+  const handoffMinIntervalMs = requireInteger(
+    handoffIn.minIntervalMs === undefined ? 0 : handoffIn.minIntervalMs,
+    'handoff.minIntervalMs',
+    { min: 0, max: 600_000 },
+  );
+  const handoffRequestBudgetMs = requireInteger(
+    handoffIn.requestBudgetMs === undefined ? 1500 : handoffIn.requestBudgetMs,
+    'handoff.requestBudgetMs',
+    { min: 200, max: 30_000 },
+  );
+  const handoffFailFastBudgetMs = requireInteger(
+    handoffIn.failFastBudgetMs === undefined ? 800 : handoffIn.failFastBudgetMs,
+    'handoff.failFastBudgetMs',
+    { min: 100, max: 5_000 },
+  );
+  const handoffCommandBudgetMs = requireInteger(
+    handoffIn.commandBudgetMs === undefined ? 10_000 : handoffIn.commandBudgetMs,
+    'handoff.commandBudgetMs',
+    { min: 500, max: 120_000 },
+  );
+  const handoffMaxRunMs = requireInteger(
+    handoffIn.maxRunMs === undefined ? 15_000 : handoffIn.maxRunMs,
+    'handoff.maxRunMs',
+    { min: 1_000, max: 300_000 },
+  );
+
   const contextRequireExplicitConsentForTransfer = requireBoolean(
     contextIn.requireExplicitConsentForTransfer === undefined
       ? defaults.context.requireExplicitConsentForTransfer
@@ -1692,6 +1732,8 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     retrieval: { topK: retrievalTopK },
     index: { maxPostingsPerTag: indexMaxPostingsPerTag },
     context: {
+      // v1.9.13: who may fold. Resolved here so a settings-page save is not ignored.
+      ownership: contextOwnership,
       maxTokens: contextMaxTokens,
       maxInjectTokens: contextMaxInjectTokens,
       threshold: contextThreshold,
@@ -1771,6 +1813,15 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     },
     migration: { timeoutMs: migrationTimeoutMs },
     tagTree: tagTreeConfig,
+    // v1.9.13: coordinator budgets are settings now, so they must exist on the resolved
+    // config the runtime reads. Defaults match DEFAULT_HANDOFF_POLICY.
+    handoff: {
+      minIntervalMs: handoffMinIntervalMs,
+      requestBudgetMs: handoffRequestBudgetMs,
+      failFastBudgetMs: handoffFailFastBudgetMs,
+      commandBudgetMs: handoffCommandBudgetMs,
+      maxRunMs: handoffMaxRunMs,
+    },
     identity: { eventTimePolicy },
     tools: toolsConfig,
     tagging: taggingConfig,

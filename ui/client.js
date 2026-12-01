@@ -920,12 +920,121 @@
         );
       }
 
+      // ---- v1.9.13 tag rail ---------------------------------------------------
+      //
+      // The left sidebar cannot host a list in this DSH (there is no panellist seat),
+      // so the tag view lives INSIDE the memory sheet as a collapsible rail. It is a
+      // real browser: counts come from the same /memories projection the panel uses,
+      // and clicking a tag narrows the list. The preference persists per browser.
+      const TAG_RAIL_KEY = 'hippocampus:tag-rail';
+      function readTagRail() {
+        try {
+          return window.localStorage.getItem(TAG_RAIL_KEY) !== 'off';
+        } catch (error) {
+          return true;
+        }
+      }
+      function writeTagRail(on) {
+        try {
+          window.localStorage.setItem(TAG_RAIL_KEY, on ? 'on' : 'off');
+        } catch (error) {
+          /* a private-mode browser keeps the choice for this page only */
+        }
+      }
+
+      function TagRail(props) {
+        const { enabled, spaceId = null, onPick = null, pick = null } = props || {};
+        const [tags, setTags] = React.useState([]);
+        const [error, setError] = React.useState(null);
+        React.useEffect(() => {
+          if (!enabled) return undefined;
+          let alive = true;
+          const load = () => {
+            getJson(`${API.memories}?limit=200${spaceId ? `&space=${encodeURIComponent(spaceId)}` : ''}`)
+              .then(({ body }) => {
+                if (!alive) return;
+                const rows = (body && body.memories) || [];
+                const counts = new Map();
+                for (const row of rows) {
+                  for (const tag of row.tags || []) counts.set(tag, (counts.get(tag) || 0) + 1);
+                }
+                setTags([...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40));
+                setError(null);
+              })
+              .catch((caught) => {
+                if (alive) setError(String((caught && caught.message) || caught));
+              });
+          };
+          load();
+          bus.addEventListener('config-changed', load);
+          return () => {
+            alive = false;
+            bus.removeEventListener('config-changed', load);
+          };
+        }, [enabled, spaceId]);
+
+        if (!enabled) return null;
+        return h(
+          'div',
+          {
+            style: {
+              width: 208,
+              flexShrink: 0,
+              borderRight: `1px solid ${palette.border}`,
+              padding: '10px 10px 16px',
+              overflow: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+            },
+          },
+          h('div', { style: { ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+            h('span', null, `标签（${tags.length}）`),
+            pick ? h('button', { type: 'button', style: smallButtonStyle, onClick: () => onPick?.(null) }, '清除') : null,
+          ),
+          error ? h('div', { style: { fontSize: 11, color: palette.warn } }, error) : null,
+          tags.length === 0 && !error
+            ? h('div', { style: { fontSize: 11, color: palette.muted } }, '暂无标签')
+            : null,
+          tags.map(([tag, count]) => {
+            const active = pick === tag;
+            return h(
+              'button',
+              {
+                key: tag,
+                type: 'button',
+                onClick: () => onPick?.(active ? null : tag),
+                title: `按「${tag}」筛选（${count} 条）`,
+                style: {
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  padding: '3px 6px',
+                  background: active ? 'var(--dsh-surface-raised, rgba(127,127,127,0.16))' : 'transparent',
+                  border: 'none',
+                  borderRadius: 6,
+                  color: active ? palette.accent : palette.text,
+                  cursor: 'pointer',
+                  fontSize: 11,
+                  textAlign: 'left',
+                  overflow: 'hidden',
+                },
+              },
+              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, tag),
+              h('span', { style: { color: palette.muted } }, String(count)),
+            );
+          }),
+        );
+      }
+
       /**
        * The panel itself, as a right-hand sheet inside `shell.overlay`.
        * Esc and the backdrop both close it; focus stays inside the sheet while open.
        */
       function MemoryOverlay() {
         const open = useMemoryPanelOpen();
+        const [rail, setRail] = React.useState(readTagRail);
+        const [pick, setPick] = React.useState(null);
         React.useEffect(() => {
           if (!open || typeof window === 'undefined') return undefined;
           const onKey = (event) => {
@@ -951,7 +1060,7 @@
               'aria-label': '海马体记忆',
               style: {
                 position: 'relative',
-                width: 'min(960px, 96vw)',
+                width: 'min(1120px, 98vw)',
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
@@ -975,24 +1084,55 @@
               },
               h('strong', { style: { fontSize: 14 } }, '海马体记忆'),
               h(
-                'button',
-                {
-                  type: 'button',
-                  onClick: () => setMemoryPanelOpen(false),
-                  style: {
-                    padding: '4px 10px',
-                    background: 'transparent',
-                    border: `1px solid ${palette.border}`,
-                    borderRadius: 8,
-                    color: palette.text,
-                    cursor: 'pointer',
-                    font: 'inherit',
+                'div',
+                { style: { display: 'flex', gap: 8 } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => {
+                      const next = !rail;
+                      writeTagRail(next);
+                      setRail(next);
+                      if (!next) setPick(null);
+                    },
+                    title: rail ? '隐藏标签栏' : '显示标签栏',
+                    style: { ...smallButtonStyle, ...(rail ? { borderColor: palette.accent, color: palette.accent } : {}) },
                   },
-                },
-                '关闭',
+                  '标签栏',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => setMemoryPanelOpen(false),
+                    style: {
+                      padding: '4px 10px',
+                      background: 'transparent',
+                      border: `1px solid ${palette.border}`,
+                      borderRadius: 8,
+                      color: palette.text,
+                      cursor: 'pointer',
+                      font: 'inherit',
+                    },
+                  },
+                  '关闭',
+                ),
               ),
             ),
-            h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, h(MemoryPanel)),
+            h(
+              'div',
+              { style: { flex: 1, minHeight: 0, display: 'flex' } },
+              h(TagRail, { enabled: rail, pick, onPick: setPick }),
+              h(
+                'div',
+                { style: { flex: 1, minWidth: 0, overflow: 'auto' } },
+                pick
+                  ? h('div', { style: { padding: '8px 14px', fontSize: 12, color: palette.muted } }, `当前筛选标签：${pick}（仅作导航，面板内搜索请用面板自己的查询框）`)
+                  : null,
+                h(MemoryPanel),
+              ),
+            ),
           ),
         );
       }
@@ -3135,6 +3275,13 @@
         { value: 'ingest', label: 'ingest — 用写入时刻' },
       ];
 
+      /** v1.9.13: who may fold this context surface (mirrors the resolver's enum). */
+      const OWNERSHIP_OPTIONS = [
+        { value: 'auto', label: 'auto — 有人折叠就让出，交接保留（默认）' },
+        { value: 'lone', label: 'lone — 始终由海马体折叠' },
+        { value: 'shared', label: 'shared — 只观察，不折叠也不交接' },
+      ];
+
       /** Server config -> form draft (nested groups kept separate). */
       function draftFromConfig(config) {
         return {
@@ -3250,6 +3397,18 @@
             // Security red line (v1.5.1): default TRUE, only an explicit operator
             // choice may turn the engine-level consent gate off.
             requireExplicitConsentForTransfer: (config.context && config.context.requireExplicitConsentForTransfer) !== false,
+            // v1.9.13: the operator's switches over the 1.9.8–1.9.11 machinery. Each one
+            // is bounded and reversible, and its effect shows in the status card above.
+            ownership: (config.context && config.context.ownership) || 'auto',
+            smartPruneEnabled: (config.context && config.context.smartPrune ? config.context.smartPrune.enabled !== false : true),
+            smartPruneOnceFoldAt: Number((config.context && config.context.smartPrune && config.context.smartPrune.onceFoldAt) ?? 0.65),
+            liveCompactEnabled: (config.context && config.context.liveCompact ? config.context.liveCompact.enabled !== false : true),
+          },
+          // v1.9.13: coordinator budgets (ms). 0 for minInterval = no wall-clock floor.
+          handoff: {
+            minIntervalMs: Number((config.handoff && config.handoff.minIntervalMs) ?? 0),
+            requestBudgetMs: Number((config.handoff && config.handoff.requestBudgetMs) ?? 1500),
+            failFastBudgetMs: Number((config.handoff && config.handoff.failFastBudgetMs) ?? 800),
           },
           // Inverted-index physical limit: bounds read-model memory, never the log.
           index: {
@@ -4134,6 +4293,76 @@
               disabled,
             }),
           ),
+          // v1.9.13: the four versions of machinery (1.9.8–1.9.11) finally have switches.
+          // Every control here maps to a key that is BOTH whitelisted by webRoutes and
+          // resolved by resolveConfig — the three-way test enforces that, so a slider can
+          // never render and silently not save.
+          h(
+            Section,
+            { title: '折叠与交接（1.9.8–1.9.13）', hidden: simpleMode },
+            h(Select, {
+              label: '折叠归属（context.ownership）',
+              hint: 'auto（默认）：探测到别的插件在折叠就让出 smartPrune/liveCompact，只保留交接；lone：无论谁在场都由海马体折叠；shared：只观察，不折叠也不交接。',
+              value: draft.context.ownership,
+              options: OWNERSHIP_OPTIONS,
+              onChange: (value) => edit('context.ownership', value),
+              disabled,
+            }),
+            h(Toggle, {
+              label: '允许一次性折叠（context.smartPrune.enabled）',
+              hint: '关掉后海马体不再改写上下文表面；交接仍按真实比例触发，只是没有「先缩一次」的那一步。',
+              checked: draft.context.smartPruneEnabled,
+              onChange: (value) => edit('context.smartPruneEnabled', value),
+              disabled,
+            }),
+            h(Field, {
+              label: '一次性折叠触发比例（context.smartPrune.onceFoldAt）',
+              hint: '占用到这个比例折叠一次并立即交接；0 = 关闭一次性折叠。上限 0.85（硬停线）。',
+              value: draft.context.smartPruneOnceFoldAt,
+              min: 0,
+              max: 0.85,
+              step: 0.05,
+              onChange: (value) => edit('context.smartPruneOnceFoldAt', value),
+              disabled,
+            }),
+            h(Toggle, {
+              label: '指针化超大工具结果（context.liveCompact.enabled）',
+              hint: '把单个超长工具结果换成头尾 + 可恢复指针。与宿主 tool-result-pruner 同时开启会重复裁剪，auto 归属下会自动让出。',
+              checked: draft.context.liveCompactEnabled,
+              onChange: (value) => edit('context.liveCompactEnabled', value),
+              disabled,
+            }),
+            h(Field, {
+              label: '请求路径最多等待交接（handoff.requestBudgetMs）',
+              hint: '毫秒。超时即放行请求，蒸馏在后台继续；这是「不回话」的直接解药，调大等于让它更久地卡住这一轮。',
+              value: draft.handoff.requestBudgetMs,
+              min: 300,
+              max: 5000,
+              step: 100,
+              onChange: (value) => edit('handoff.requestBudgetMs', value),
+              disabled,
+            }),
+            h(Field, {
+              label: '两次交接的最小间隔（handoff.minIntervalMs）',
+              hint: '毫秒，0 = 不限制（默认）。真正防重复的是「压力再涨 5 个百分点」，这里只是可选的硬地板。',
+              value: draft.handoff.minIntervalMs,
+              min: 0,
+              max: 600000,
+              step: 1000,
+              onChange: (value) => edit('handoff.minIntervalMs', value),
+              disabled,
+            }),
+            h(Field, {
+              label: '超窗时的交接预算（handoff.failFastBudgetMs）',
+              hint: '请求已经确定放不下时的等待上限（100–5000ms）。越短越早报错。',
+              value: draft.handoff.failFastBudgetMs,
+              min: 100,
+              max: 5000,
+              step: 100,
+              onChange: (value) => edit('handoff.failFastBudgetMs', value),
+              disabled,
+            }),
+          ),
         ];
       }
 
@@ -4709,6 +4938,9 @@
               index: { ...(prev.index || {}) },
               temp: { ...(prev.temp || {}) },
               tagTree: { ...(prev.tagTree || {}) },
+              // v1.9.13: the handoff group must join the shallow-clone list, or a
+              // cancelled edit mutates the previous draft in place.
+              handoff: { ...(prev.handoff || {}) },
               ui: { ...(prev.ui || {}) },
               // tools.disabled is an ARRAY: clone it so a cancelled edit cannot
               // mutate the previous draft's array in place.
@@ -4792,6 +5024,17 @@
             'context.autoRolloverThreshold': Number(draft.context.autoRolloverThreshold),
             'context.nativeTokenLimit': Number(draft.context.nativeTokenLimit),
             'context.requireExplicitConsentForTransfer': Boolean(draft.context.requireExplicitConsentForTransfer),
+            // v1.9.13: the operator's switches over the 1.9.8–1.9.11 machinery. Every
+            // one of these is in EDITABLE_CONFIG_KEYS and resolved by resolveConfig —
+            // the three-way test locks that, so a control can never render and not save.
+            'context.ownership':
+              draft.context.ownership === 'lone' || draft.context.ownership === 'shared' ? draft.context.ownership : 'auto',
+            'context.smartPrune.enabled': Boolean(draft.context.smartPruneEnabled),
+            'context.smartPrune.onceFoldAt': Number(draft.context.smartPruneOnceFoldAt),
+            'context.liveCompact.enabled': Boolean(draft.context.liveCompactEnabled),
+            'handoff.minIntervalMs': Number(draft.handoff.minIntervalMs),
+            'handoff.requestBudgetMs': Number(draft.handoff.requestBudgetMs),
+            'handoff.failFastBudgetMs': Number(draft.handoff.failFastBudgetMs),
             'index.maxPostingsPerTag': Number(draft.index.maxPostingsPerTag),
             'tools.disabled': Array.isArray(draft.tools.disabled) ? [...draft.tools.disabled] : [],
             'tagging.autoTag': Boolean(draft.tagging.autoTag),
