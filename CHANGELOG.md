@@ -4,6 +4,29 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.21] — 2026-12-01
+
+**宿主报了两个窗口，谁小听谁的（这次是 262,144 赢了 1,048,576）。**
+
+一次真实的拒绝（我们的本地 fail-fast，不是 provider 收费后才报）：
+
+```
+request does not fit the model window: 449021 tokens (prompt 417021 + reserved 32000)
+>= 262144 (window source: host)
+```
+
+而同一时刻 `/stats` 报的是 `nativeTokenLimit: 1048576`。同一个宿主，两套窗口：
+`llm.resolveModelInfo().context.contextWindow` 说 1M，请求守卫按 256k 执行——**被执行的永远是
+小的那个**。旧代码把先答的那个（resolveModelInfo）钉死，`tokenMeter.contextPressure().contextWindow`
+只在"没人答"时当兜底，于是插件按 40% 算、永不交接，会话一路涨到 418k 才在门口炸掉。
+
+- **Fixed**：`windowGuard.pickWindow()` 收集本次请求里所有窗口候选（model-info / token-meter），
+  **取最小**；`resolveWindow` 只负责命名来源。两个 surfaces 再打架也不会乐观。
+- **Observable**：`MEM_E_CONTEXT_EXCEEDED` 的 details 现在带 `windowCandidates`
+  （每个数字 + 来源），下次现场直接能看出是谁在说 1M。
+- **Tests**：新增 `test/v1921.window.test.js` 4 例（最小者胜、顺序无关、垃圾值忽略、全无则返回 null）。
+  全套 **750/750**。
+
 ## [1.9.20] — 2026-12-01
 
 **真正的根因：`useLayers` 在提前 return 之后才调用 → React #310 → 宿主卸载面板。**

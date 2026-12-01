@@ -45,7 +45,7 @@ import { isLowValley, nextLowValleyStart, windowInfo } from './src/priceWindow.j
 import { DreamTimer } from './src/dreamTimer.js';
 import { probeCompression, resolveEngine } from './src/compression.js';
 import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
-import { FOLD_HARD_STOP_RATIO, foldBlocked } from './src/context/windowGuard.js';
+import { FOLD_HARD_STOP_RATIO, foldBlocked, pickWindow } from './src/context/windowGuard.js';
 import { createHandoffCoordinator, FORCE, HANDOFF_STATUS } from './src/handoff/coordinator.js';
 import { deliverNotice } from './src/handoff/notice.js';
 import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
@@ -86,7 +86,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.20',
+  version: '1.9.21',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -250,6 +250,32 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
       getReservedTokens: () => hostProbes.reservedTokens,
     },
   });
+
+  /**
+   * v1.9.21: the host exposes MORE THAN ONE window and they disagree.
+   *
+   * 2026-12-01: `llm.resolveModelInfo()` said 1,048,576 for the live model while the
+   * provider's request guard refused the same request at 262,144 — and it was the
+   * SMALLER number that was enforced. The old code locked in whichever surface
+   * answered first and used `tokenMeter.contextPressure().contextWindow` only as a
+   * fallback, so the plugin measured 40% of a window it did not have, never handed
+   * over, and every turn died at the provider.
+   *
+   * Every candidate seen during THIS request is recorded, and the smallest wins.
+   */
+  const hostWindowCandidates = new Map();
+  const noteWindow = ({ provider = null, model = null, window = null, source = 'host' } = {}) => {
+    const value = Number(window);
+    if (!Number.isFinite(value) || value <= 0) return;
+    hostWindowCandidates.set(`${source}:${provider ?? '*'}:${model ?? '*'}`, {
+      source,
+      provider,
+      model,
+      window: Math.round(value),
+    });
+    const best = pickWindow([...hostWindowCandidates.values()]);
+    if (best) hostProbes.window = { ...best, candidates: [...hostWindowCandidates.values()] };
+  };
   options = withHostProbes(options);
   // v1.5.6 physical split: multi-space lives in dsh-orchestrator. `orchestrator` is a
   // test/embedding override; the Host supplies the real service through `ctx.get`.
@@ -1457,6 +1483,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // only fires on a genuinely oversized single result, so a healthy conversation
     // is never rewritten.
     // ---- 2. refresh the probes --------------------------------------------
+    hostWindowCandidates.clear();
     const provider = requestConfig?.provider ?? null;
     const model = requestConfig?.model ?? null;
     const reserved = Number.isFinite(requestConfig?.maxTokens) ? requestConfig.maxTokens : null;
@@ -1473,7 +1500,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
           const info = await llm.resolveModelInfo(provider, model, signal ?? undefined);
           const window = info?.context?.contextWindow ?? null;
           if (Number.isFinite(window) && window > 0) {
-            hostProbes.window = { provider, model, window: Math.round(window) };
+            // v1.9.21: a CANDIDATE, not the answer — the provider's request guard may
+            // enforce something smaller (see noteWindow).
+            noteWindow({ provider, model, window, source: 'model-info' });
           }
           if (Number.isFinite(info?.defaultMaxTokens)) {
             // The adapter's own default is what an unspecified request asks for.
@@ -1500,8 +1529,16 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         // let 854k tokens look small.
         const candidates = [pressure.pressureTokens, pressure.projectedTokens].filter((value) => Number.isFinite(value));
         if (candidates.length > 0) hostProbes.usedTokens = Math.max(...candidates);
-        if (Number.isFinite(pressure.contextWindow) && pressure.contextWindow > 0 && !hostProbes.window) {
-          hostProbes.window = { provider: provider ?? 'host', model: model ?? 'host', window: Math.round(pressure.contextWindow) };
+        if (Number.isFinite(pressure.contextWindow) && pressure.contextWindow > 0) {
+          // v1.9.21: this surface is the one the host's own request guard enforces, so
+          // it must be able to LOWER the window (it used to be consulted only when
+          // nothing else had answered, which is exactly backwards).
+          noteWindow({
+            provider: provider ?? 'host',
+            model: model ?? 'host',
+            window: pressure.contextWindow,
+            source: 'token-meter',
+          });
         }
       } catch (error) {
         hostProbes.lastError = asMemoryError(error).code;
@@ -1777,6 +1814,8 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         projectedTokens: state.projectedTokens,
         window: state.nativeTokenLimit,
         windowSource: state.windowSource,
+        // v1.9.21: every window the host reported for THIS request, smallest one used.
+        windowCandidates: hostProbes.window?.candidates ?? null,
         ratio: state.ratio,
         handoff: handoff?.handoff?.summaryEventId ?? null,
         liveCompact: runtime.lastLiveCompact ?? null,

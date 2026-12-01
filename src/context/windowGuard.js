@@ -84,6 +84,33 @@ function positive(value) {
   return Number.isFinite(value) && value > 0 ? Math.round(value) : null;
 }
 
+/**
+ * v1.9.21: the host has SEVERAL window surfaces, and they can disagree.
+ *
+ * 2026-12-01: `llm.resolveModelInfo()` advertised 1,048,576 for the live model while
+ * the provider's own request guard refused the same request at 262,144
+ * ("request does not fit the model window … window source: host"). The plugin
+ * measured 418k / 1,048,576 = 40% and never handed over; every turn was rejected.
+ *
+ * The rule is therefore: never assume more room than the SMALLEST number any host
+ * surface reports. `resolveWindow` still names the winner; this picks the numbers.
+ *
+ * @param {Array<{source?: string, provider?: string|null, model?: string|null, window?: number}>} candidates
+ * @returns {{source?: string, provider?: string|null, model?: string|null, window: number}|null}
+ */
+export function pickWindow(candidates) {
+  const valid = (Array.isArray(candidates) ? candidates : [])
+    .map((entry) => ({
+      source: entry?.source ?? 'host',
+      provider: entry?.provider ?? null,
+      model: entry?.model ?? null,
+      window: positive(entry?.window),
+    }))
+    .filter((entry) => entry.window !== null);
+  if (valid.length === 0) return null;
+  return valid.reduce((best, entry) => (entry.window < best.window ? entry : best), valid[0]);
+}
+
 function clampCount(value) {
   return Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
 }
