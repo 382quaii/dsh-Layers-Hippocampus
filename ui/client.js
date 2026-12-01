@@ -55,6 +55,8 @@
         layers: '/api/hippocampus/layers',
         // Escape hatch: reset a wedged rollover/handoff state.
         sessionReset: '/api/hippocampus/session/reset',
+        // v1.9.15: handoff → 「续接」(open a new conversation that continues it).
+        handoff: '/api/hippocampus/handoff',
         // Settings page: install the GitHub Orchestrator through the Host manager.
         orchestratorInstall: '/api/hippocampus/orchestrator/install',
         // v1.7.4: recent recall/capture events, used only to light up the graph.
@@ -902,28 +904,133 @@
       function SidebarMemoryAction() {
         const open = useMemoryPanelOpen();
         return h(
+          React.Fragment,
+          null,
+          h(SidebarResumeButton, { key: 'resume' }),
+          h(
+            'button',
+            {
+              key: 'memory',
+              type: 'button',
+              title: '海马体记忆：打开面板（Esc 关闭）',
+              'aria-label': '海马体记忆',
+              'aria-expanded': open ? 'true' : 'false',
+              onClick: () => setMemoryPanelOpen(!memoryPanelStore.open),
+              style: {
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 9px',
+                background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
+                border: 'none',
+                borderRadius: 8,
+                color: palette.text,
+                cursor: 'pointer',
+                font: 'inherit',
+              },
+            },
+            h(MemoryIcon, { size: 16, active: open }),
+            h('span', { style: { fontSize: 12 } }, '记忆'),
+          ),
+        );
+      }
+
+      // ---- v1.9.15 续接（handoff → new conversation） ---------------------------
+      //
+      // v1.5.6 shipped a controller that opened a new conversation BY ITSELF when a
+      // handoff fired; v1.6.3 deleted it (it fired mid-conversation and threw the
+      // person into an empty second conversation). This is the deliberate half: one
+      // button, visible only while a handoff summary is worth continuing, and the
+      // click does exactly what the "+" button does — the Host's own
+      // `uiWorkspace.startSession` action (see SidebarResumeButton below).
+      // the Host's own new-conversation action. No polling controller, no timer that
+      // switches the screen under you.
+      const RESUME_POLL_MS = 20000;
+      /** A marker older than this is no longer "continue where you left off". */
+      const RESUME_WINDOW_MS = 72 * 60 * 60 * 1000;
+      /** The Cordis context, kept for click-time service lookup (components render later). */
+      let hostContext = null;
+
+      function resumeWanted(view, now = Date.now()) {
+        if (!view || view.resumeAvailable !== true) return false;
+        if (view.active !== true && view.nextSessionRequired !== true) return false;
+        const at = Number(view.at);
+        return !Number.isFinite(at) || at <= 0 || now - at <= RESUME_WINDOW_MS;
+      }
+
+      /**
+       * Polls the tiny /handoff view. Deliberately NOT the /stats payload: the panel
+       * payload is heavy, and this button sits in the sidebar whether the panel is
+       * open or closed.
+       */
+      function useHandoffResume() {
+        const [view, setView] = React.useState(null);
+        React.useEffect(() => {
+          let alive = true;
+          let timer = null;
+          const tick = async () => {
+            try {
+              const { body, hasJson } = await getJson(API.handoff);
+              if (alive && hasJson && body && typeof body === 'object') setView(body.handoff ?? null);
+            } catch (error) {
+              // An older Host without this route must never break the sidebar.
+            }
+            if (alive) timer = setTimeout(tick, RESUME_POLL_MS);
+          };
+          tick();
+          return () => {
+            alive = false;
+            if (timer) clearTimeout(timer);
+          };
+        }, []);
+        return view;
+      }
+
+      function SidebarResumeButton() {
+        const view = useHandoffResume();
+        const [busy, setBusy] = React.useState(false);
+        const [note, setNote] = React.useState(null);
+        if (!resumeWanted(view)) return null;
+        const start = () => {
+          const workspace = hostContext && typeof hostContext.get === 'function' ? hostContext.get('uiWorkspace') : null;
+          if (!workspace || typeof workspace.startSession !== 'function') {
+            setNote('宿主未提供 uiWorkspace.startSession');
+            return;
+          }
+          setBusy(true);
+          try {
+            const options = {};
+            if (view.agentPreset) options.agentPreset = view.agentPreset;
+            // Only when the Host will NOT cold-start inject the same text.
+            if (typeof view.prompt === 'string' && view.prompt.length > 0) options.prompt = view.prompt;
+            workspace.startSession(undefined, Object.keys(options).length > 0 ? options : undefined);
+          } catch (error) {
+            setNote(String((error && error.message) || error));
+          } finally {
+            setBusy(false);
+          }
+        };
+        return h(
           'button',
           {
             type: 'button',
-            title: '海马体记忆：打开面板（Esc 关闭）',
-            'aria-label': '海马体记忆',
-            'aria-expanded': open ? 'true' : 'false',
-            onClick: () => setMemoryPanelOpen(!memoryPanelStore.open),
+            title: note
+              ? `续接失败：${note}`
+              : view.coldStartWillInject
+                ? '本会话已交接：开一个新会话继续（摘要与前几轮原话由冷启动自动注入）'
+                : '本会话已交接：开一个新会话继续，并把交接摘要写进草稿',
+            'aria-label': '续接',
+            onClick: start,
+            disabled: busy,
             style: {
+              ...smallButtonStyle,
+              marginBottom: 0,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
-              padding: '5px 9px',
-              background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
-              border: 'none',
-              borderRadius: 8,
-              color: palette.text,
-              cursor: 'pointer',
-              font: 'inherit',
+              gap: 4,
             },
           },
-          h(MemoryIcon, { size: 16, active: open }),
-          h('span', { style: { fontSize: 12 } }, '记忆'),
+          h('span', { style: { fontSize: 12 } }, busy ? '续接中…' : '续接'),
         );
       }
 
@@ -5457,7 +5564,14 @@ h(
         // lock them without a browser: capability handshake + human error mapper.
         spaceCreateAvailable,
         describeSpaceError,
+        // v1.9.15: the 「续接」 button's visibility rule, pure so it is testable
+        // without a browser (a handoff marker that is days old must not render).
+        resumeWanted,
         apply(ctx) {
+          // v1.9.15: components render after this call, so the context is kept for
+          // click-time service lookup (the sidebar resume button asks it for the
+          // uiWorkspace service only when a person clicks).
+          hostContext = ctx ?? null;
           let slots = null;
           try {
             slots = ctx && ctx.slots;

@@ -47,6 +47,9 @@ export const MEMORY_API = Object.freeze({
   layers: '/api/hippocampus/layers',
   // Escape hatch (v1.5.4): clear a wedged rollover/handoff state from the UI.
   sessionReset: '/api/hippocampus/session/reset',
+  // v1.9.15: the 「续接」 button's read model. Tiny on purpose — the sidebar polls
+  // it, and /stats (the whole panel payload) is far too heavy for that.
+  handoff: '/api/hippocampus/handoff',
   // Settings-page button: install the GitHub Orchestrator through the Host manager.
   orchestratorInstall: '/api/hippocampus/orchestrator/install',
 });
@@ -681,6 +684,37 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
     }
   };
 
+  /**
+   * v1.9.15: handoff → "continue in a new conversation".
+   *
+   * READ-ONLY and GET-only. It answers the exact questions the client half cannot
+   * answer for itself: is there a handoff summary worth continuing, which preset
+   * did it inherit, and will the Host inject the cold-start block on its own (in
+   * which case the client must NOT seed the draft with the same text).
+   *
+   * Not-ready is 409 with a body like every other route: a poller learns "the
+   * engine is migrating" instead of mistaking it for an empty handoff.
+   */
+  const handoffHandler = async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendState(res, 405, runtime, {
+        ok: false,
+        error: { code: 'MEM_E_INVALID_INPUT', message: 'handoff is read-only: use GET' },
+      });
+      return;
+    }
+    try {
+      if (stateOf(runtime) !== 'ready') {
+        sendState(res, 409, runtime, { ok: false, error: asMemoryError(runtime.notReady('handoff')).toJSON() });
+        return;
+      }
+      sendState(res, 200, runtime, { ok: true, handoff: runtime.handoffResume() });
+    } catch (error) {
+      log(`handoff view failed: ${error?.message ?? error}`);
+      fail(res, 500, error, runtime);
+    }
+  };
+
   const orchestratorInstallHandler = async (req, res) => {
     if (req.method !== 'POST') {
       sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'use POST' } });
@@ -730,6 +764,7 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
     { kind: 'exact', path: MEMORY_API.spaces, handler: storesHandler },
     { kind: 'exact', path: MEMORY_API.layers, handler: layersHandler },
     { kind: 'exact', path: MEMORY_API.sessionReset, handler: sessionResetHandler },
+    { kind: 'exact', path: MEMORY_API.handoff, handler: handoffHandler },
     { kind: 'exact', path: MEMORY_API.orchestratorInstall, handler: orchestratorInstallHandler },
   ];
 }

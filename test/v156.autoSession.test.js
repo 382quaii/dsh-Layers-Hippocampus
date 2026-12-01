@@ -68,11 +68,23 @@ test('neither route keys nor capabilities advertise autoNewSession', async () =>
   }
 });
 
-test('the client half no longer polls or opens conversations', () => {
+test('the client half opens a conversation ONLY on a click, never on a timer', () => {
   const source = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
-  for (const needle of [...REMOVED, 'startAutoNewSession', 'uiWorkspace']) {
+  // The v1.5.6 controller is gone for good: no auto-open, no config keys.
+  for (const needle of [...REMOVED, 'startAutoNewSession']) {
     assert.equal(source.includes(needle), false, `ui/client.js must not reference ${needle}`);
   }
+  // v1.9.15: opening a new conversation is a CLICK, so `uiWorkspace` may appear
+  // exactly once as a lookup and `startSession` exactly once as a call — both
+  // inside the one button. A second occurrence means a controller grew back.
+  assert.equal((source.match(/get\('uiWorkspace'\)/g) ?? []).length, 1, 'one click-time lookup');
+  assert.equal((source.match(/startSession\s*\(/g) ?? []).length, 1, 'one call, on the click path');
+  const start = source.indexOf('function SidebarResumeButton()');
+  assert.notEqual(start, -1, 'the resume button exists');
+  const next = source.indexOf('function ', start + 10);
+  const body = source.slice(start, next === -1 ? undefined : next);
+  assert.ok(body.includes("startSession("), 'the only call lives inside the resume button');
+  assert.equal(body.includes('setInterval'), false, 'the button must not poll-and-switch on a timer');
   // Cold-start injection switches remain, and "previous turns" now defaults ON.
   assert.ok(source.includes('context.coldStartInjectSummary'));
   assert.ok(source.includes('context.coldStartInjectRecentTurns'));

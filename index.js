@@ -86,7 +86,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.14',
+  version: '1.9.15',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -2358,12 +2358,56 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
 
   runtime.handoffView = () => {
     const handoff = memory.handoffState();
+    const summaryEventId = handoff?.summaryEventId ?? null;
     return {
       active: handoff?.active === true,
       at: handoff?.at ?? null,
-      summaryEventId: handoff?.summaryEventId ?? null,
+      summaryEventId,
       agentPreset: runtime.agentPreset ?? null,
+      // v1.9.15: the STATE MACHINE, not just the boolean. "handing off" and
+      // "handed off, not yet consumed by another conversation" are different
+      // situations for anyone who wants to continue somewhere else.
+      state: handoff?.state ?? null,
+      nextSessionRequired: handoff?.nextSessionRequired === true,
+      sessionId: handoff?.sessionId ?? null,
+      consumedAt: handoff?.consumedAt ?? null,
+      consumedBy: handoff?.consumedBy ?? null,
+      resumeAvailable: typeof summaryEventId === 'string' && summaryEventId.length > 0,
     };
+  };
+
+  /**
+   * v1.9.15: what the client half needs to continue a handed-off conversation in a
+   * NEW session — the deliberate half of the v1.5.6 controller that v1.6.3 deleted.
+   *
+   * The client cannot assemble a prompt and must not re-derive the summary, so the
+   * Host answers both questions here:
+   *
+   *   - `coldStartWillInject`: the normal case (the Host half injects `[Cold-Start
+   *     Summary]` + `[Previous Context Tail]` into the new conversation on its own).
+   *     When it is true `prompt` is deliberately null: seeding the draft as well
+   *     would put the same summary into a brand-new context twice.
+   *   - `prompt`: a ready-to-send continuation, returned ONLY when cold start is
+   *     off (`context.coldStartInjectSummary: false`). The button then still opens a
+   *     conversation that knows where it came from instead of a blank one.
+   */
+  runtime.handoffResume = () => {
+    const view = runtime.handoffView();
+    const coldStartWillInject = runtime.config?.context?.coldStartInjectSummary !== false;
+    if (!view.resumeAvailable) return { ...view, coldStartWillInject: false, prompt: null };
+    if (coldStartWillInject) return { ...view, coldStartWillInject: true, prompt: null };
+    const summary = runtime.latestHandoffSummary();
+    const text = typeof summary?.text === 'string' ? summary.text.trim().slice(0, 2000) : '';
+    const tail = (Array.isArray(summary?.tailTurns) ? summary.tailTurns : [])
+      .filter((turn) => turn && typeof turn.text === 'string' && turn.text.trim().length > 0)
+      .slice(-3);
+    const lines = ['（交接续接）上一个会话已交接，请从这里继续。'];
+    if (text) lines.push('', '【交接摘要】', text);
+    for (const turn of tail) {
+      const role = turn.role === 'assistant' ? '助手' : '用户';
+      lines.push('', `【上一轮 · ${role}】`, String(turn.text).trim().slice(0, 300));
+    }
+    return { ...view, coldStartWillInject: false, prompt: lines.join('\n') };
   };
 
   /**

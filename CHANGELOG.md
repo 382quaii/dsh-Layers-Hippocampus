@@ -4,6 +4,31 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.15] — 2026-12-01
+
+**交接之后「继续」变回一个人能按的按钮，而不是一个会自己换会话的定时器。**
+
+1.5.6 的自动开新会话在 1.6.3 被整条删掉（它在对话中间触发，把人甩进一个空白第二会话）；
+从那以后交接只做一件事：在 prompt 尾部写 `[交接标记]`，让模型提醒你去新建。这一版补回
+「续接」这一半——**点击才发生**，不做轮询切换。
+
+- **Host — 读模型**：`GET /api/hippocampus/handoff` 返回 `runtime.handoffResume()`
+  （`active` / `state` / `nextSessionRequired` / `summaryEventId` / `agentPreset` /
+  `resumeAvailable` / `coldStartWillInject` / `prompt`）。路由只有几百字节：侧边栏轮询它，
+  `/stats` 那份面板负载太重，不该被一个 99% 时间关着的按钮拖着跑。
+- **Host — 摘要只出现一次**：`coldStartWillInject` 为真时 `prompt` 恒为 `null`——
+  冷启动本来就会把 `[Cold-Start Summary]` + 最近几轮原话注进新会话，草稿再塞一遍就是
+  在全新上下文里重复计费。只有 `context.coldStartInjectSummary: false` 时才返回带摘要
+  与前 3 轮原话的 `prompt`，保证按钮点开的新会话不是空白。
+- **Client — 一颗按钮**：`sidebar.footer.action` 的「记忆」旁新增「续接」，仅当
+  `resumeAvailable` 且（`active` 或 `nextSessionRequired`）且交接时刻在 72h 内才渲染
+  （`resumeWanted()`，纯函数、有测试）。点击调用宿主自己的
+  `uiWorkspace.startSession(undefined, { agentPreset, prompt? })`——和「+」按钮同一条路径。
+  `/handoff` 每 20s 拉一次，页面关掉就自然停。
+- **Locked**：客户端全文件只剩 **一处** `get('uiWorkspace')` 与 **一处** `startSession(`，
+  都在按钮的点击路径上；`startAutoNewSession`、`autoNewSession*` 三个键依然不得回归。
+  `test/v1915.resume.test.js` 6 例；全套 **743/743**（110 文件）。
+
 ## [1.9.14] — 2026-12-01
 
 **标签栏不再是「另一份标签列表」：它就是面板那个标签视图的索引。**

@@ -314,9 +314,24 @@ test('registerMemoryRoutes registers the full route table and disposes it, or re
     MEMORY_API.spaces,
     MEMORY_API.layers,
     MEMORY_API.sessionReset,
+    MEMORY_API.handoff,
     MEMORY_API.orchestratorInstall,
   ]);
-  assert.deepEqual(registered.map((route) => route.kind), ['exact', 'exact', 'exact', 'exact', 'exact', 'exact', 'exact', 'exact', 'exact', 'exact', 'exact', 'exact']);
+  assert.deepEqual(registered.map((route) => route.kind), [
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+    'exact',
+  ]);
   result.dispose();
   assert.deepEqual(
     disposed.sort(),
@@ -324,6 +339,7 @@ test('registerMemoryRoutes registers the full route table and disposes it, or re
       MEMORY_API.config,
       MEMORY_API.graph,
       MEMORY_API.activity,
+      MEMORY_API.handoff,
       MEMORY_API.layers,
       MEMORY_API.stores,
       MEMORY_API.memories,
