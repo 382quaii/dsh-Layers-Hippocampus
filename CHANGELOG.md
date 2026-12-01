@@ -4,6 +4,34 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.8] — 2026-12-01
+
+**交接六路径收拢为一个协调器：一次事件只蒸馏一次。**
+
+改造前：`recordToolCall`、`_maybeAutoHandoff`、once-fold、硬停、fail-fast、`/memory handoff`
+六条路径各自直接调用 `checkHandoff()`，只有 `_maybeAutoHandoff` 带并发保护。同一 tick 内两次
+触发 = 两次 `_distillHandoffTail`、两次 `clearHandoff()` + 原子写、最多两次阻塞蒸馏 ——
+2026-12-01 那次「没崩溃却不回话」在结构上由它解释。
+
+- **Added — `src/handoff/coordinator.js`**：`request()`（可 await）与 `offer()`（工具边界，
+  busy 即丢）。准入顺序 R1 单飞 → R2 时间防抖（默认 `0`，关闭）→ R3 阈值 → R4 再交接增量 →
+  R5 压力带去重。默认 `maxPending: 0`（纯合并，不再排第二次蒸馏）；`maxPending: 1` 可选一深
+  队列，latest-wins。
+- **Added — 按路径预算**：请求路径 `1500ms`、fail-fast `800ms`、命令 `10000ms`。超时后调用方
+  拿到 `budget-exceeded` 并放行请求，蒸馏继续在后台跑完，marker 留给下一轮。这是「不回话」
+  的直接解药：**provider 调用不再等一次蒸馏**。
+- **Changed — `force` 语义收窄**：`'none' | 'early' | 'manual'`。`'early'` 只绕过阈值，
+  **不再**绕过再交接增量（活的 marker 不会被强制调用重新蒸馏）；只有人类敲的
+  `/memory handoff` 用 `'manual'`。布尔 `force: true` 仍被接受，但降级为 `'early'`。
+- **Changed — 引擎侧 `_maybeAutoHandoff` 委托**：宿主装配了协调器就交给它；`_handoffInFlight`
+  只留给没有宿主的独立嵌入者（引擎测试夹具）。
+- **Tests — `test/v198.coordinator.test.js`（15 例）**：六触发一蒸馏、`offer()` 丢弃、
+  预算早退且后台继续、阈值/增量/`manual` 三档语义、legacy 布尔降级、时间防抖、
+  压力带去重、失败即值不抛、watchdog 释放锁、脏 policy 回退默认、`maxPending` 队列。
+- **Tests — `test/v198.source.scan.test.js`（5 例）**：裸 `checkHandoff` 只允许引擎兜底与
+  `index.js` 装配各 1 处；协调器不得 import 引擎或 Node 内置模块；`index.js` 不得出现布尔
+  force；`_handoffInFlight` 只能留在引擎；每个调用点必须带 `source` 标签。
+
 ## [1.9.7] — 2026-12-01
 
 **85% 以上「每个请求都强制交接一次」——这看起来不像交接，像 agent 不回话了。**

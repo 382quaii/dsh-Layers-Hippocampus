@@ -46,6 +46,7 @@ import { DreamTimer } from './src/dreamTimer.js';
 import { probeCompression, resolveEngine } from './src/compression.js';
 import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
 import { FOLD_HARD_STOP_RATIO, foldBlocked } from './src/context/windowGuard.js';
+import { createHandoffCoordinator, FORCE, HANDOFF_STATUS } from './src/handoff/coordinator.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -82,7 +83,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.7',
+  version: '1.9.8',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -442,6 +443,46 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
   };
   runtimeRef = runtime;
 
+  /**
+   * v1.9.8 — the ONE handoff entry point (see src/handoff/coordinator.js).
+   *
+   * Six paths used to call `memory.checkHandoff()` directly and only one of them had a
+   * guard, so two distillations could run for one event. Every path below now goes
+   * through `runtime.handoff`; the engine keeps only the execution.
+   *
+   * `probe`/`run` read `runtime.memory` at CALL time, so the bootstrap retry that
+   * rebuilds the facade does not need a new coordinator.
+   */
+  runtime.handoff = createHandoffCoordinator({
+    clock: { now: () => (Number.isFinite(runtime.memory?.clock?.now?.()) ? runtime.memory.clock.now() : Date.now()) },
+    logger: ctx?.logger ?? null,
+    // Live policy: a config patch must take effect without a restart. Unknown or
+    // non-numeric keys are filtered by the coordinator, so an absent section is fine.
+    policy: () => runtime.config?.handoff ?? {},
+    probe: () => {
+      const mem = runtime.memory;
+      if (!mem) return null;
+      const usage = mem.sessionUsage();
+      const native = mem.context.nativeState({ sessionTokens: usage.tokens });
+      return {
+        sessionId: usage.sessionId ?? null,
+        projectedRatio: native.projectedRatio,
+        rolloverDue: native.rolloverDue === true,
+        hardExceeded: native.hardExceeded === true,
+        marker: mem.handoffState(),
+      };
+    },
+    // The ONLY bare checkHandoff call outside the engine. `'early'`/`'manual'` were
+    // already validated against the re-handoff delta by the coordinator, so the engine
+    // boolean (which bypasses every gate) is only set for those two verbs.
+    run: ({ force }) =>
+      runtime.memory.checkHandoff({
+        now: runtime.memory.clock.now(),
+        force: force === FORCE.EARLY || force === FORCE.MANUAL,
+      }),
+  });
+  memory.setHandoffCoordinator?.(runtime.handoff);
+
   /** Rebind the rings to the current dataDir / persistence flag (cosmetic state). */
   runtime.resetActivityStores = () => {
     activityStores.clear();
@@ -559,15 +600,13 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // v1.5.0: every tool boundary is a natural pseudo-turn. Evaluate the rollover
     // costlessly; only a due handoff performs I/O, and it must never surface as a
     // tool failure (fire-and-forget).
+    //
+    // v1.9.8: the evaluation itself moved into the coordinator. `offer()` reads the
+    // live probe, applies every gate, and DROPS when a run is already in flight — so
+    // ten tool calls in one turn cost ten cheap decisions, not ten distillations.
     if (runtime.phase === 'ready') {
       try {
-        const usage = memory.sessionUsage();
-        const native = memory.context.nativeState({ sessionTokens: usage.tokens });
-        if (native.rolloverDue || native.forceEvictionDue) {
-          memory
-            .checkHandoff()
-            .catch((error) => ctx?.logger?.warn?.(`hippocampus: handoff failed: ${asMemoryError(error).code}`));
-        }
+        runtime.handoff.offer({ source: 'tool-boundary' });
       } catch {
         /* accounting failure must never break a tool result */
       }
@@ -1457,26 +1496,32 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // session's single chance to shrink (caught by v195's "cannot be consumed" test).
     if (onceFoldDue && foldGate.allowed) {
       if (sessionKey !== null) runtime.onceFoldedSessions.add(sessionKey);
-      try {
-        const handed = await memory.checkHandoff({ now: memory.clock.now(), force: true });
-        runtime.lastOnceFoldHandoff = {
-          at: memory.clock.now(),
-          ratio: gateRatio,
-          onceFoldAt,
-          folded: runtime.lastSmartPrune?.folded ?? 0,
-          handoffActive: handed?.handoff?.active === true,
-          degraded: handed?.handoff?.degraded === true,
-        };
-      } catch (error) {
-        runtime.lastOnceFoldHandoff = {
-          at: memory.clock.now(),
-          ratio: gateRatio,
-          onceFoldAt,
-          folded: runtime.lastSmartPrune?.folded ?? 0,
-          handoffActive: false,
-          error: asMemoryError(error).code,
-        };
-      }
+      // v1.9.8: through the coordinator, with the REQUEST-path budget. If distillation
+      // outlives it, this request goes out anyway and the marker lands for the next
+      // turn — blocking the provider call is what used to read as "no reply".
+      const outcome = await runtime.handoff.request({
+        source: 'once-fold',
+        force: FORCE.EARLY,
+        budgetMs: runtime.handoff.policy().requestBudgetMs,
+        context: {
+          sessionId: sessionKey,
+          projectedRatio: gateRatio,
+          rolloverDue: true,
+          marker: memory.handoffState(),
+        },
+      });
+      const handed = outcome.result ?? null;
+      const record = {
+        at: memory.clock.now(),
+        ratio: gateRatio,
+        onceFoldAt,
+        folded: runtime.lastSmartPrune?.folded ?? 0,
+        handoffActive: handed?.handoff?.active === true,
+        degraded: handed?.handoff?.degraded === true,
+        status: outcome.status,
+      };
+      if (outcome.error) record.error = outcome.error.code;
+      runtime.lastOnceFoldHandoff = record;
     }
 
     // ---- 2.7 forced handoff at the folding hard stop (v1.9.4) -------------
@@ -1495,23 +1540,30 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     const forceDue = gateRatio >= lastForcedRatio + FORCED_HANDOFF_DELTA;
     if (!foldGate.allowed && forceDue) {
       runtime.lastForcedRatio = gateRatio;
-      try {
-        const forced = await memory.checkHandoff({ now: memory.clock.now(), force: true });
-        runtime.lastForcedHandoff = {
-          at: memory.clock.now(),
-          ratio: gateRatio,
-          active: forced?.handoff?.active === true,
-          degraded: forced?.handoff?.degraded === true,
-          reason: forced?.forced === true ? 'hard-stop' : 'already-handled',
-        };
-      } catch (error) {
-        runtime.lastForcedHandoff = {
-          at: memory.clock.now(),
-          ratio: gateRatio,
-          active: false,
-          error: asMemoryError(error).code,
-        };
-      }
+      // v1.9.8: `'early'` bypasses the THRESHOLD only. The coordinator still applies
+      // the re-handoff delta, so a forced call cannot re-distil a live marker.
+      const outcome = await runtime.handoff.request({
+        source: 'hard-stop',
+        force: FORCE.EARLY,
+        budgetMs: runtime.handoff.policy().requestBudgetMs,
+        context: {
+          sessionId: sessionKey,
+          projectedRatio: gateRatio,
+          rolloverDue: true,
+          marker: memory.handoffState(),
+        },
+      });
+      const forced = outcome.result ?? null;
+      const record = {
+        at: memory.clock.now(),
+        ratio: gateRatio,
+        active: forced?.handoff?.active === true,
+        degraded: forced?.handoff?.degraded === true,
+        reason: forced?.forced === true ? 'hard-stop' : 'already-handled',
+        status: outcome.status,
+      };
+      if (outcome.error) record.error = outcome.error.code;
+      runtime.lastForcedHandoff = record;
     }
 
     // ---- 3. fail fast on a request that CANNOT fit -------------------------
@@ -1520,7 +1572,22 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // distilled tail for the next one instead of repeating the same failure.
     let handoff = null;
     try {
-      handoff = await memory.checkHandoff({ now: memory.clock.now() });
+      // v1.9.8: the fail-fast path has its OWN budget — the request is already known
+      // not to fit, so waiting the full request budget would only delay the error by
+      // another 700ms. The run itself keeps going in the background.
+      const outcome = await runtime.handoff.request({
+        source: 'fail-fast',
+        force: FORCE.NONE,
+        budgetMs: runtime.handoff.policy().failFastBudgetMs,
+        context: {
+          sessionId: sessionKey,
+          projectedRatio: gateRatio,
+          rolloverDue: true,
+          hardExceeded: true,
+          marker: memory.handoffState(),
+        },
+      });
+      handoff = outcome.result ?? null;
     } catch {
       /* the fail-fast below is the contract; a failed handoff only degrades recovery */
     }
@@ -2357,6 +2424,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     }
     memory = new Memory({ dataDir: next.dataDir, policy: nextOptions.policy, config: nextOptions.config, clock, activity: activityFor(null), ...multiSpaceExtras() });
     runtime.memory = memory;
+    // v1.9.8: a rebuilt facade must keep the same gate, or `_maybeAutoHandoff` would
+    // silently fall back to its own lock after a bootstrap retry / migration reload.
+    memory.setHandoffCoordinator?.(runtime.handoff);
     runtime.config = next;
     runtime.rawConfig = merged;
     // The rings are bound to physical dirs; after the swap they must follow the new
@@ -2429,6 +2499,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     }
     memory = new Memory({ dataDir: config.dataDir, policy: options.policy, config: options.config, clock, activity: runtime.activity, ...multiSpaceExtras() });
     runtime.memory = memory;
+    // v1.9.8: a rebuilt facade must keep the same gate, or `_maybeAutoHandoff` would
+    // silently fall back to its own lock after a bootstrap retry / migration reload.
+    memory.setHandoffCoordinator?.(runtime.handoff);
     memory.setHandoffPresetProvider?.(() => runtime.agentPreset);
     emit({ type: 'retry', phase: runtime.phase });
     queueMicrotask(() => {
@@ -3921,7 +3994,23 @@ export async function apply(ctx, rawConfig = {}) {
         let result = null;
         let error = null;
         try {
-          result = await runtime.memory.checkHandoff({ now: runtime.memory.clock.now(), force: true });
+          // v1.9.8: `'manual'` is the ONLY verb that skips the re-handoff delta, and a
+          // human typed it. Single-flight still applies — a command must never start a
+          // second distillation next to a running one.
+          const outcome = await runtime.handoff.request({
+            source: 'command',
+            force: FORCE.MANUAL,
+            budgetMs: runtime.handoff.policy().commandBudgetMs,
+          });
+          result = outcome.result ?? null;
+          if (!result) {
+            return ok(
+              `[Handoff 强制检测]\n结果: ${outcome.status}` +
+                (outcome.status === HANDOFF_STATUS.BUDGET_EXCEEDED
+                  ? '（等待超时，蒸馏仍在后台进行；先用 /memory status 看 lastResult）'
+                  : '（本次未执行蒸馏）'),
+            );
+          }
         } catch (caught) {
           error = caught;
         }

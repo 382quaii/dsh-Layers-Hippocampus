@@ -547,6 +547,14 @@ export class Memory {
     /** Tags whose oversized hint has already been shown: the next recall is "insist". */
     this._oversizedHintTags = new Set();
     this._handoffInFlight = false;
+    /**
+     * v1.9.8: the host-owned single-flight gate (src/handoff/coordinator.js).
+     *
+     * Null in the engine-only fixture (tests that construct `Memory` directly keep the
+     * old standalone behaviour). The plugin wires it in `setHandoffCoordinator()`, and
+     * `_maybeAutoHandoff()` then routes through it instead of racing its own flag.
+     */
+    this._handoffCoordinator = null;
     this.maintenance.onPublished = () => {
       this._semanticCache = null;
     };
@@ -2413,15 +2421,52 @@ export class Memory {
   }
 
   /**
+   * v1.9.8: wire the host-owned single-flight gate. See `src/handoff/coordinator.js`.
+   * Nullable on purpose — an embedder that uses `Memory` on its own keeps the
+   * standalone path below.
+   */
+  setHandoffCoordinator(coordinator) {
+    this._handoffCoordinator = coordinator ?? null;
+    return this;
+  }
+
+  /**
    * Fire-and-forget handoff trigger used by the session/event listener and by tool
    * calls. It never throws into the host's event bus and has an OUTER watchdog as
    * well as checkHandoff's internal one: even if checkHandoff itself hangs, the
    * in-flight flag is released so the next session/turn can proceed.
+   *
+   * v1.9.8: when the host wired a coordinator, this DELEGATES instead of running its
+   * own distillation. `_handoffInFlight` survives only for the standalone path, which
+   * is why the source scan allows it exactly here.
    */
   _maybeAutoHandoff() {
     if (this._closed || this._handoffInFlight) return;
     const state = this.context.nativeState({ sessionTokens: this.sessionUsage().tokens });
     if (!state.rolloverDue && !state.forceEvictionDue) return;
+    if (this._handoffCoordinator) {
+      try {
+        const usage = this.sessionUsage();
+        this._handoffCoordinator
+          .request({
+            source: 'auto',
+            force: 'none',
+            context: {
+              sessionId: usage.sessionId ?? null,
+              projectedRatio: state.projectedRatio,
+              rolloverDue: true,
+              hardExceeded: state.hardExceeded === true,
+              marker: this.handoffState(),
+            },
+          })
+          .catch(() => {
+            /* a failed handoff must never break session capture */
+          });
+      } catch {
+        /* the coordinator is best-effort */
+      }
+      return;
+    }
     this._handoffInFlight = true;
     const watchdog = new Promise((resolve) => {
       const timer = setTimeout(
