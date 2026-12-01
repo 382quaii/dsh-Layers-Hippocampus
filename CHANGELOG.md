@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.14] — 2026-12-01
+
+**标签栏不再是「另一份标签列表」：它就是面板那个标签视图的索引。**
+
+1.9.13 的标签栏只是并列的计数列表，点一下只会高亮自己 —— 和插件里真正的标签视图
+（`TagSearch` + `KnowledgeGraph`）没有任何关系，所以看起来「和原先不一样」。核查结论：
+
+- `git log -S 'sidebar.panellist'`：这个座位自 1.0.0（2026-10-29）起就只挂 `MemoryIcon`，
+  **从来没有过侧边标签列表**；
+- 插件里真实存在的标签视图只有一处：面板里的 `TagSearch` + 知识图谱（`filterGraphByQuery`）。
+
+- **Changed — 标签栏驱动同一个视图**：点击标签写 `tagFocusStore` 并 `announce('tag-focus')`，
+  `MemoryPanel` 订阅后把自己的 `searchInput/searchQuery` 设成该标签 —— 图谱按标签过滤、
+  检索行同步显示「检索：<tag>（命中 N 个标签）」。与 `spaceStore` 同一套模块 store + bus，
+  不依赖两个组件在 React 树里的相对位置。
+- **Tests**：UI 契约 38 例仍全绿（挂载座位、入口/浮层 store、`edit()` 绑定等）。
+
 ## [1.9.13] — 2026-12-01
 
 **把过去四版的机器交给操作者：7 个旋钮真的可写，标签视图回到侧边。**

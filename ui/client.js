@@ -70,6 +70,14 @@
        * so they cannot share React state.
        */
       const bus = new EventTarget();
+      /**
+       * v1.9.14: the tag rail lives in the drawer's head, the tag GRAPH lives inside the
+       * panel. They are siblings in the DOM today, but the rail must still drive the
+       * panel's own search — otherwise it is a second, decorative tag list ("it looks
+       * nothing like the original"). One module store + the bus, same pattern as
+       * `spaceStore`, keeps the two independent of React tree shape.
+       */
+      const tagFocusStore = { tag: null };
       const announce = (type) => {
         try {
           bus.dispatchEvent(new Event(type));
@@ -85,8 +93,7 @@
       // module-level store + the bus is the single source of truth. Every read
       // hook appends `?space=<id>` and the backend routes the request to that
       // physical store (routing isolation), so no view can blend two spaces.
-      const spaceStore = { current: 'default' };
-      const DEFAULT_SPACE_ID = 'default';
+      const spaceStore = { current: 'default' };      const DEFAULT_SPACE_ID = 'default';
       function getActiveSpace() {
         return spaceStore.current || DEFAULT_SPACE_ID;
       }
@@ -943,8 +950,7 @@
       }
 
       function TagRail(props) {
-        const { enabled, spaceId = null, onPick = null, pick = null } = props || {};
-        const [tags, setTags] = React.useState([]);
+        const { enabled, spaceId = null, onPick = null, pick = null } = props || {};        const [tags, setTags] = React.useState([]);
         const [error, setError] = React.useState(null);
         React.useEffect(() => {
           if (!enabled) return undefined;
@@ -1123,7 +1129,17 @@
             h(
               'div',
               { style: { flex: 1, minHeight: 0, display: 'flex' } },
-              h(TagRail, { enabled: rail, pick, onPick: setPick }),
+              h(TagRail, {
+                enabled: rail,
+                pick,
+                onPick: (tag) => {
+                  setPick(tag);
+                  // Drive the panel's own search: the rail is an INDEX into the real tag
+                  // view (graph + query), never a parallel one.
+                  tagFocusStore.tag = tag;
+                  announce('tag-focus');
+                },
+              }),
               h(
                 'div',
                 { style: { flex: 1, minWidth: 0, overflow: 'auto' } },
@@ -2698,6 +2714,17 @@
         // same order on every render (ready -> pending -> ready must not shift them).
         const [searchInput, setSearchInput] = React.useState('');
         const [searchQuery, setSearchQuery] = React.useState('');
+        // v1.9.14: the drawer's tag rail drives THIS panel's search + graph filter.
+        // Without this the rail is a second, decorative tag list.
+        React.useEffect(() => {
+          const onFocus = () => {
+            const tag = tagFocusStore.tag;
+            setSearchInput(typeof tag === 'string' ? tag : '');
+            setSearchQuery(typeof tag === 'string' ? tag : '');
+          };
+          bus.addEventListener('tag-focus', onFocus);
+          return () => bus.removeEventListener('tag-focus', onFocus);
+        }, []);
         // Space-isolated memory list + selection for the regulated transfer flow.
         // Capability handshake (old host vs new client): only fetch /memories when
         // the host advertises it; otherwise show a version hint, never a 404.
