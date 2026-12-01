@@ -4,6 +4,29 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.6] — 2026-12-01
+
+**折叠指针被当成了「人说的话」，这才是「反复缩小」与「交接摘要只剩三行通知」的共同根因。**
+
+现场证据（`state/handoff.json`，2026-12-01 12:48）：`tailTurns` 三条全是
+`[System: 此段包含1 轮…已折叠。原文 ID: raw:turn_14_user]`，没有一句真实对话。
+
+- **Fixed — 指针挤占保护窗口（`src/context/smartPrune.js`）**。折叠产物是以 `user/message` 类型
+  写回表面的，而 `planSmartPrune` 用「从后往前数 N 个 user/message」定位保护窗口——
+  于是「最近 3 轮」变成了**三个指针**，真正的最近消息落到保护窗口**之前**，下一轮就被折掉，
+  折完又多一个指针……**自我强化**。这正是「反复缩小」停不下来的机制。
+  新增 `isFoldPointer()`：数保护窗口与挑选候选时都跳过指针。
+- **Fixed — 交接摘要被指针污染（`src/memory.js`）**。`_recordRecentTurn` 无条件记录 surface 文本，
+  折叠后记下的就是通知本身。现在以 `FOLD_MARKER` 开头的文本不入 tail，
+  所以交接标记带的是「最后真正说了什么」，而不是三条「此段已折叠」。
+- **Tests — 6 个新用例（`test/v196.pointer.tail.test.js`）**：尾部三个指针不再遮住真实最近三轮、
+  指针自身不会被再折、`_recordRecentTurn` 拒绝指针、空白仍被丢弃、
+  **同样的表面两次规划结果一致**（不漂移＝不失控）、只有指针在尾部时最新的真实轮次也不会被折。
+
+> 说明：2026-12-01 那次 DSH 进程退出的**直接原因没有证据**——系统里没有崩溃转储，
+> Windows 应用日志只有 SideBySide 配置警告，Electron 侧也没有 error 记录。
+> 上面修的是在事故现场**确证存在**的两个 bug（指针挤占保护窗口是自我强化的折叠循环），
+> 不宣称它们就是进程退出的原因。
 ## [1.9.5] — 2026-11-30
 
 **恢复「到点真的缩小上下文」，但只允许缩一次。**

@@ -85,7 +85,7 @@ function textOfBlocks(content) {
   return total;
 }
 
-function messageOf(session, seq) {
+/** * v1.9.6: is this message already a FOLD POINTER rather than something a person said? * * This matters more than it looks. A pointer is written back as `user/message`, so * every later pass counted it as a user turn: the three most recent "user turns" * became three POINTERS, `protectedFrom` slid past the real messages, and the next * fold ate them -- which produced another pointer, and so on. That self-reinforcing * loop is what made folding look like it never stopped, and it is why the handoff * marker's `tailTurns` ended up carrying nothing but "此段已折叠" notices. */function isFoldPointer(message) {  const content = message?.content;  if (!Array.isArray(content)) return false;  return content.some(    (block) => block && typeof block.text === 'string' && block.text.startsWith(FOLD_MARKER),  );}function messageOf(session, seq) {
   try {
     const event = typeof session?.eventAt === 'function' ? session.eventAt(seq) : null;
     if (!event) return null;
@@ -120,7 +120,9 @@ export function planSmartPrune(session, options = {}) {
     for (let index = nodes.length - 1; index >= 0; index -= 1) {
       const node = messageOf(session, nodes[index]);
       if (!node) continue;
-      if (node.event?.type === 'user/message') {
+      // A fold pointer is not a turn a person took: counting it here slides the
+      // protected window past the real messages and folds them next time.
+      if (node.event?.type === 'user/message' && !isFoldPointer(node.message)) {
         seen += 1;
         if (seen >= keepRecentTurns) {
           protectedFrom = index;
@@ -167,9 +169,7 @@ export function planSmartPrune(session, options = {}) {
       continue;
     }
     const chars = textOfBlocks(message.content);
-    const alreadyMicro = message.content.some(
-      (block) => block && typeof block.text === 'string' && block.text.startsWith(FOLD_MARKER),
-    );
+    const alreadyMicro = isFoldPointer(message);
     if (alreadyMicro) {
       closeRun();
       continue;

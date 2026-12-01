@@ -54,6 +54,7 @@ import { SemanticStore } from './semantic/semanticStore.js';
 import { TempSemanticStore } from './semantic/tempSemantic.js';
 import { ContextEngine } from './context/contextEngine.js';
 import { HANDOFF_CLEAR_RATIO, relievedDecision, rehandoffDecision } from './context/windowGuard.js';
+import { FOLD_MARKER } from './context/smartPrune.js';
 import { DEFAULT_SPACE_ID, SpaceRouter, normaliseSpaceId, validateNewSpaceId } from './spaces/singleSpace.js';
 import { nextRun, parseCron } from './cron.js';
 
@@ -1948,6 +1949,11 @@ export class Memory {
   _recordRecentTurn(role, text) {
     const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
     if (clean.length === 0) return;
+    // v1.9.6: a fold pointer is OUR bookkeeping, not something a person said. Recording
+    // it made the handoff marker's `tailTurns` carry lines like "此段包含 1 轮…已折叠"
+    // instead of the last things actually said, so the next conversation started with
+    // three notices and no context. Caught in the field on 2026-12-01.
+    if (clean.startsWith(FOLD_MARKER)) return;
     this._recentTurns.push({
       role: role === 'assistant' ? 'assistant' : 'user',
       text: clean.slice(0, RECENT_TURN_MAX_CHARS),
