@@ -46,6 +46,8 @@ import { DreamTimer } from './src/dreamTimer.js';
 import { probeCompression, resolveEngine } from './src/compression.js';
 import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
 import { FOLD_HARD_STOP_RATIO, foldBlocked } from './src/context/windowGuard.js';
+// v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
+const FORCED_HANDOFF_DELTA = 0.05;
 
 // v1.7.4: how long a host-measured pressure reading may be reused while deciding
 // whether a handoff marker still tells the truth. Requests are seconds apart, so five
@@ -80,7 +82,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.6',
+  version: '1.9.7',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1482,7 +1484,17 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // is at 85% of its window: hand off NOW instead of waiting for the 60% trigger,
     // which folding may have made unreachable. `force` bypasses the threshold gates;
     // a failure here is reported, never thrown (a handoff must not fail a request).
-    if (!foldGate.allowed) {
+    //
+    // v1.9.7: AND IT MUST NOT REPEAT ON EVERY REQUEST. `force` bypasses the
+    // re-handoff delta, so `!foldGate.allowed` (true for EVERY request at >=85%)
+    // meant a fresh distillation -- up to HANDOFF_TIMEOUT_MS of blocking LLM work --
+    // on every single turn. From the outside that reads as "the agent stopped
+    // answering", not as a handoff. Reuse the same 5-point delta the unforced path
+    // uses: hand off once, then again only after pressure really grows.
+    const lastForcedRatio = Number.isFinite(runtime.lastForcedRatio) ? runtime.lastForcedRatio : 0;
+    const forceDue = gateRatio >= lastForcedRatio + FORCED_HANDOFF_DELTA;
+    if (!foldGate.allowed && forceDue) {
+      runtime.lastForcedRatio = gateRatio;
       try {
         const forced = await memory.checkHandoff({ now: memory.clock.now(), force: true });
         runtime.lastForcedHandoff = {

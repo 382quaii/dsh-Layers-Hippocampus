@@ -4,6 +4,24 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.7] — 2026-12-01
+
+**85% 以上「每个请求都强制交接一次」——这看起来不像交接，像 agent 不回话了。**
+
+- **Fixed — 强制交接没有防抖（`index.js`）**。`force: true`（1.9.4 引入）故意绕过再交接增量门，
+  而触发条件 `!foldGate.allowed` 在 85% 以上**对每个请求都为真**。两者相乘的结果是：
+  越过 85% 之后，**每一轮**都要同步做一次交接蒸馏（最多 `HANDOFF_TIMEOUT_MS` = 5 秒的阻塞 LLM 调用）。
+  用户看到的现象不是「发生了一次交接」，而是「它不回了」。
+  现在强制分支复用未强制分支同一条纪律：**再交接需要压力再涨 5 个百分点**
+  （`FORCED_HANDOFF_DELTA = 0.05`，记在 `runtime.lastForcedRatio`）。
+- **Tests — 3 个新用例（`test/v197.forced.debounce.test.js`）**：
+  86% 连续两次请求只蒸馏一次；压力再涨 3 个百分点仍不重复、涨 6 个百分点才再交接；
+  50% 时强制分支完全不走、也不消耗增量预算。
+
+> **证据边界**：这条修复来自读代码确认的真实缺陷（每请求一次阻塞蒸馏），
+> 但**不能证明**它就是 2026-12-01「进程没崩却不回话」的原因——
+> 那次没有崩溃转储，也没有 agent-loop 级别的日志。当时代谢占用在 65% 附近，
+> 尚未越过 85% 的触发线。把它当「已确证缺陷的修复」，不当「事故定论」。
 ## [1.9.6] — 2026-12-01
 
 **折叠指针被当成了「人说的话」，这才是「反复缩小」与「交接摘要只剩三行通知」的共同根因。**
