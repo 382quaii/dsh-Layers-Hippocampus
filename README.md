@@ -206,6 +206,44 @@ const summary = ctx.get('hippocampus').getLatestHandoffSummary();
 
 该接口纯读：不装配 prompt、不消费交接标记、无副作用。
 
+### 交接协调、折叠归属与可见性（1.9.8 – 1.9.11）
+
+三段硬约束，把「交接」从后台动作变成有契约的组件。
+
+**① 单飞协调器（1.9.8）** — `src/handoff/coordinator.js`
+
+六条路径（工具边界 / 自动 / 一次性折叠 / 硬停 / fail-fast / `/memory handoff`）全部改走
+协调器：同一时刻只允许一次蒸馏，后来的请求**合并**而不是排队（默认 `handoff.maxPending: 0`；
+设 `1` 才开一深队列）。`force` 收窄成三档 —— `none` 走全部闸门、`early` **只**绕阈值
+（再交接的 5 点增量仍然生效）、`manual` 仅人类命令可跳过增量。按路径分预算：
+请求 1500ms / fail-fast 800ms / 命令 10000ms —— **provider 调用不再等蒸馏**，超时即放行，
+蒸馏在后台写完 marker 留给下一轮。源码扫描测试禁止任何新的裸 `checkHandoff()` 调用。
+
+**② 折叠归属（1.9.9）** — `context.ownership` = `auto`（默认）/ `lone` / `shared`
+
+`auto` 下只要探测到别的组件在折叠（`dsh-context-fold` 的 pruner 启用、或宿主 compaction
+启用），海马体**让出** `smartPrune` + `liveCompact`（让出 = 完全不调用，不是折得更轻），
+但**绝不交出交接**。只探测到宿主 `tool-result-pruner` 时仅让出 `liveCompact`。让出期间
+一次性折叠额度不消费，切回 `lone` 立刻生效。探测不到 loader（老宿主）时保持原行为并上报
+`probe-unavailable`（只在**探测到**外部折叠者时让出）。状态行显示 `fold=on` /
+`fold=off(<reason>)`。
+
+**③ 可见性与契约（1.9.10 / 1.9.11）**
+
+- marker 升到 `schema: 2`：`nextSessionRequired`（只有蒸馏成功才 `true`）、`handoffEpoch`、
+  `reason`、`visibleNotice`。v1 marker 逐字段兜底，`undefined` 不会被读成 `true`。
+- 通知走 `agent.inject()` —— DSH 唯一合法的可见通道（插件不能写 `system/message`）。
+  文案固定 `[系统通知]` 前缀、120 字符上限，`memory:policy` 常驻一条禁止模型复述。
+- **1.9.11 起按 driver 状态选通道**：`running` → `inject()`（下一个 step 边界领取）；
+  `idle` → `steer()`（空闲 driver 只会被 `followup`/`steer` 唤醒，注入会永远挂起）。
+  消息体是 `UserMessage`（`{id, role:'user', content:[{type:'text',text}], source:{kind:'user'}}`），
+  不是字符串、也不是 `ContentBlock[]`。
+- `visibleNotice` 记录三件**独立**的事：`injectThrew` + `error`（调用本身是否抛错）、
+  `channel`（实际走的通道）、`claimed`（`null` = 写盘时尚未观测；`agent/inbox/claimed`
+  到达后由 `updateHandoffVisibleNotice()` 补成 `true`）。
+- 宿主缺 `commands` 服务时不再静默跳过：warn（点明「/memory 会被当普通文本发给模型」）
+  + `commandsAvailable=false` + `[Task State]` 的 `cmd=off` + 面板 `commands.available`。
+
 ### 打破线性增长：压缩 / 编码 / 语义三层
 
 append-only 日志天然是 O(n)，只压不改斜率。三层各自掰弯一段曲线：

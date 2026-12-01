@@ -4,6 +4,43 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.11] — 2026-12-01
+
+**按装好的 Agent 契约重做通知：一个 UserMessage、按状态选通道、把「抛错」和「被领取」拆开。**
+
+1.9.10 的通知有三个缺陷，全部来自猜测而非证据：
+
+1. `inject()` 传了字符串，失败后又退化成 `ContentBlock[]` —— 那是 LLM 层的形状，不是 Agent 层的；
+2. `inject` 不唤醒 driver：**空闲的 driver 永远不领取**注入内容（要先 `followup`/`steer` 唤醒），
+   而「注入了」被当成了「送达了」；
+3. 两种完全不同的结局（调用抛错 / 调用成功但没人领取）被压成同一个 `channel: 'none'`。
+
+装好的契约（`@deepseek-ai/dsh-agent/src/runtime-types.ts`）：
+
+```
+inject(message: UserMessage): void   // 单个 message 对象；不唤醒 driver
+steer(message: UserMessage): void    // 空闲时启动一个 turn
+followup(message: UserMessage): void // 排队成独立 turn 并唤醒
+```
+
+- **Added — `src/handoff/notice.js`**：`buildNoticeMessage()` 构造 Agent 唯一接受的形状
+  （`{id, role:'user', content:[{type:'text',text}], source:{kind:'user'}}`，与
+  `dsh-interaction-hub` 喂给 `followup()` 的完全一致）；`deliverNotice()` 按状态选通道 ——
+  **running → inject**、**idle → steer（空闲 driver 才会真的启动一轮把它领走）**、
+  状态未知 → inject（不凭猜测召一轮）。首选通道抛错才降级到另一个，并把
+  `injectThrew` 与真实 error 单独报出来。
+- **Added — `agent/inbox/claimed` 监听**（`hostBridge`）：被领取的消息**不会**再以
+  `user/message` 出现，所以监听 `user/message` 永远看不到它。marker 的 `visibleNotice.payload`
+  现在含 `injectThrew` / `error` / `claimed(null=尚未观测)` / `claimedAt` / `messageId`，
+  领取事件到达后用 `memory.updateHandoffVisibleNotice()` 回来把 `claimed` 补成 `true`。
+- **Tests — `test/v1101.notice.test.js`（9 例）**：消息形状、running/idle 通道选择、
+  空闲但无 `steer` 时仍注入、抛错与降级、无方法不是抛错、marker 记录 + 补丁、
+  `claimed` 端到端、没有通知的 marker 不会被补出字段。
+
+> **证据边界**：`inject` 的签名与「空闲不唤醒」来自安装版本的源码文档注释，不是公开资料的转述；
+> 真实宿主里第一次交接后看 `handoff.json.visibleNotice`：`injectThrew:false` + `claimed:true`
+> 才算闭环，`claimed:null` 表示到写盘那一刻还没被领取（正常，下一次 step 边界才领取）。
+
 ## [1.9.10] — 2026-12-01
 
 **交接不再无声：marker 写下契约，人真的会被告知，命令失效会喊出来。**

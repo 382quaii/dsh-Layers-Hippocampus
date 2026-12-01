@@ -47,6 +47,7 @@ import { probeCompression, resolveEngine } from './src/compression.js';
 import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
 import { FOLD_HARD_STOP_RATIO, foldBlocked } from './src/context/windowGuard.js';
 import { createHandoffCoordinator, FORCE, HANDOFF_STATUS } from './src/handoff/coordinator.js';
+import { deliverNotice } from './src/handoff/notice.js';
 import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
 import { probeContextPeers } from './src/context/peerProbe.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
@@ -85,7 +86,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.10',
+  version: '1.9.11',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -460,21 +461,53 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
    */
   const NOTICE_PREFIX = '[系统通知]';
   const NOTICE_MAX_CHARS = 120;
+  /**
+   * v1.9.11: notices in flight, keyed by message id, so `agent/inbox/claimed` can turn
+   * "we called inject()" into "the driver actually took it".
+   */
+  runtime.noticeClaims = new Map();
+  const rememberNotice = (messageId, entry) => {
+    if (!messageId) return;
+    runtime.noticeClaims.set(messageId, entry);
+    // Bounded: a long-lived process must not accumulate one entry per handoff forever.
+    if (runtime.noticeClaims.size > 32) {
+      const oldest = runtime.noticeClaims.keys().next().value;
+      runtime.noticeClaims.delete(oldest);
+    }
+  };
+  runtime.markNoticeClaimed = (messageId, at = null) => {
+    const entry = runtime.noticeClaims.get(messageId);
+    if (!entry) return null;
+    entry.claimed = true;
+    entry.claimedAt = at ?? (runtime.memory?.clock?.now?.() ?? Date.now());
+    const notice = runtime.lastHandoffNotice;
+    if (notice && notice.messageId === messageId) {
+      notice.claimed = true;
+      notice.claimedAt = entry.claimedAt;
+    }
+    // The marker is the durable record; patch it in place so a later reader is not told
+    // "unknown" about something that already happened. Only OUR notice may patch it —
+    // the id is the proof.
+    try {
+      const marker = runtime.memory?.handoffState?.();
+      if (marker?.visibleNotice?.messageId === messageId) {
+        runtime.memory.updateHandoffVisibleNotice?.({ claimed: true, claimedAt: entry.claimedAt });
+      }
+    } catch {
+      /* the panel still reports the in-memory truth */
+    }
+    return entry;
+  };
   runtime.injectNotice = (agent, text) => {
     const body = `${NOTICE_PREFIX} ${String(text ?? '').replace(/\s+/g, ' ').trim()}`.slice(0, NOTICE_MAX_CHARS);
-    if (typeof agent?.inject !== 'function') return { sent: false, channel: 'none', text: body };
-    try {
-      agent.inject(body);
-      return { sent: true, channel: 'inject', text: body };
-    } catch {
-      try {
-        agent.inject([{ type: 'text', text: body }]);
-        return { sent: true, channel: 'inject', text: body };
-      } catch (error) {
-        runtime.logger?.warn?.(`hippocampus/notice: inject failed: ${error?.message ?? error}`);
-        return { sent: false, channel: 'none', text: body };
-      }
-    }
+    const now = runtime.memory?.clock?.now?.() ?? Date.now();
+    // v1.9.11: the shape and the delivery rule come from the installed Agent contract,
+    // not from a guess (see src/handoff/notice.js).
+    const delivered = deliverNotice(agent, body, { now });
+    const outcome = { ...delivered, text: body };
+    if (outcome.sent) rememberNotice(outcome.messageId, { at: now, channel: outcome.channel, claimed: false, claimedAt: null });
+    if (!outcome.sent && outcome.error) runtime.logger?.warn?.(`hippocampus/notice: ${outcome.error}`);
+    return outcome;
   };
   runtime.notifyHandoff = ({ phase, source = 'handoff', agent = null, error = null } = {}) => {
     const text =
@@ -2798,6 +2831,12 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     onAgentPresetSelected: (sessionId, agentPreset) => {
       runtime.agentPreset = agentPreset;
       runtime.agentPresetSessionId = sessionId ?? null;
+    },
+    // v1.9.11: the ONLY proof that a notice was read. See HOST_EVENT_NAMES.inboxClaimed.
+    onNoticeClaimed: (payload) => {
+      const messageId = payload?.message?.id ?? null;
+      if (!messageId) return;
+      runtime.markNoticeClaimed(String(messageId));
     },
     onAgentCreated: async (payload) => {
       // v1.6.3: arm a cold-start injection for the new agent. The host reports

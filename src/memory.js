@@ -2045,6 +2045,28 @@ export class Memory {
   }
 
   /**
+   * v1.9.11: patch the delivered-notice outcome inside the durable marker.
+   *
+   * The claim arrives AFTER the marker is written (the driver takes the message at its
+   * next step boundary), so "was this ever read?" cannot be answered at write time.
+   * Rather than leave a permanently unknown field, the claim patches it in place.
+   * Best-effort: a failed patch only costs the panel one stale field.
+   */
+  updateHandoffVisibleNotice(patch = {}) {
+    const marker = this.handoffState();
+    if (!marker || marker.active !== true || !marker.visibleNotice) return null;
+    const next = { ...marker, visibleNotice: { ...marker.visibleNotice, ...patch } };
+    try {
+      ensureDir(this.paths.state);
+      writeJsonAtomic(this.handoffPath(), next);
+      this._markBriefingDirty();
+      return next;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * v1.7.4: keep an ACTIVE marker honest — it must EXPIRE with the pressure that
    * wrote it.
    *
@@ -2354,8 +2376,20 @@ export class Memory {
       visibleNotice:
         visibleNotice && typeof visibleNotice === 'object'
           ? {
+              // v1.9.11: three INDEPENDENT facts. Conflating them is what made 1.9.10
+              // report `channel:'none'` for a call that had actually succeeded.
               sent: visibleNotice.sent === true,
               channel: String(visibleNotice.channel ?? 'none').slice(0, 16),
+              injectThrew: visibleNotice.injectThrew === true,
+              error: typeof visibleNotice.error === 'string' ? visibleNotice.error.slice(0, 200) : null,
+              // null = not observed (yet). The claim arrives at the next step boundary,
+              // which is after this marker is written; `updateHandoffVisibleNotice()`
+              // patches it when it does.
+              claimed: visibleNotice.claimed === true ? true : null,
+              claimedAt: Number(visibleNotice.claimedAt) || null,
+              // v1.9.11: the inbox message id is the ONLY way to match a later
+              // `agent/inbox/claimed` back to this marker.
+              messageId: typeof visibleNotice.messageId === 'string' ? visibleNotice.messageId.slice(0, 80) : null,
               at: Number(visibleNotice.at) || now,
             }
           : null,

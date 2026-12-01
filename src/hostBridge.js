@@ -32,6 +32,13 @@ export const HOST_EVENT_NAMES = Object.freeze({
   sessionCreated: 'session/created',
   agentDisposed: 'agent/disposed',
   agentPresetSelected: 'agent-preset/selected',
+  /**
+   * v1.9.11: the only honest proof that an injected notice was READ. The installed
+   * contract says an injected message is claimed at the next step boundary and is NOT
+   * re-emitted as a user/message, so watching `user/message` can never see it.
+   * (`@deepseek-ai/dsh-agent/src/runtime-types.ts`, "agent/inbox/claimed".)
+   */
+  inboxClaimed: 'agent/inbox/claimed',
 });
 
 export const DEFAULT_COMPENSATE_AFTER_HOURS = 24;
@@ -57,11 +64,13 @@ export class HostBridge {
     onDream = null,
     onAgentCreated = null,
     onAgentPresetSelected = null,
+    onNoticeClaimed = null,
     env = process.env,
   } = {}) {
     this.bus = bus;
     this.clock = clock;
     this.logger = logger;
+    this.onNoticeClaimed = onNoticeClaimed;
     this.getConfig = getConfig;
     this.getLastDreamAt = getLastDreamAt;
     this.onDream = typeof onDream === 'function' ? onDream : null;
@@ -122,22 +131,34 @@ export class HostBridge {
       }
     };
     const onDisposed = () => {};
+    // v1.9.11: an injected notice is CLAIMED here, never re-emitted as user/message.
+    const onClaimed = (payload) => {
+      this.stats.noticeClaims = (this.stats.noticeClaims ?? 0) + 1;
+      this.stats.lastNoticeClaimAt = this.clock();
+      try {
+        this.onNoticeClaimed?.(payload);
+      } catch (error) {
+        this.logger?.warn?.(`hippocampus: notice claim handler failed: ${error?.message ?? error}`);
+      }
+    };
     bus.on(HOST_EVENT_NAMES.agentCreated, onStart);
     bus.on(HOST_EVENT_NAMES.sessionCreated, onStart);
     bus.on(HOST_EVENT_NAMES.agentPresetSelected, onPreset);
     bus.on(HOST_EVENT_NAMES.agentDisposed, onDisposed);
-    this._bound = { bus, onStart, onPreset, onDisposed };
+    bus.on(HOST_EVENT_NAMES.inboxClaimed, onClaimed);
+    this._bound = { bus, onStart, onPreset, onDisposed, onClaimed };
     return () => this.detach();
   }
 
   detach() {
     if (!this._bound) return;
-    const { bus, onStart, onPreset, onDisposed } = this._bound;
+    const { bus, onStart, onPreset, onDisposed, onClaimed } = this._bound;
     try {
       bus.off?.(HOST_EVENT_NAMES.agentCreated, onStart);
       bus.off?.(HOST_EVENT_NAMES.sessionCreated, onStart);
       bus.off?.(HOST_EVENT_NAMES.agentPresetSelected, onPreset);
       bus.off?.(HOST_EVENT_NAMES.agentDisposed, onDisposed);
+      bus.off?.(HOST_EVENT_NAMES.inboxClaimed, onClaimed);
     } catch {
       /* a dying bus must not throw during disposal */
     }

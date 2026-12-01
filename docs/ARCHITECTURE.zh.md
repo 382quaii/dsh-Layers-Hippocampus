@@ -408,6 +408,69 @@ append-only 且逐条存原文 ⇒ 增长 O(n)；Zstd 只改变斜率。三层�
 - `status:handoff` 摘要在普通 recall 中按 **2% 权重**排序、永不进入普通记忆列表；真实事实优先。
 - 逃生舱：`resetSessionState()`、`memory_admin action=reset_session`、`POST /api/hippocampus/session/reset`、设置页按钮；脏数据由 `repairHandoffSummaries()` / `scripts/repair-handoff.mjs` 默认 dry-run 后进入两阶段待删队列。
 
+## 交接协调器 / 折叠归属 / 可见性（1.9.8 – 1.9.11）
+
+这三版只在回答一个问题：**「它不回话了」到底是什么**。1.6.x 把它们当成崩溃和死锁修，1.9.8–1.9.11
+把「谁在交接、谁在折叠、有没有告诉人」拆成三个可观测的组件。
+
+### 1.9.8 — 单飞协调器（`src/handoff/coordinator.js`）
+
+六条触发路径（`recordToolCall` / `_maybeAutoHandoff` / once-fold / 硬停 / fail-fast / 命令）
+原本各自直接调用 `checkHandoff()`，只有 `_maybeAutoHandoff` 带并发保护：同一 tick 两次触发 =
+两次 `_distillHandoffTail`、两次 `clearHandoff()` + 原子写、最多两次阻塞蒸馏。
+
+- 准入顺序：R1 单飞 → R2 墙钟防抖（默认 `0`，关闭）→ R3 阈值 → R4 再交接增量 → R5 压力带去重。
+  默认 `maxPending: 0` = 纯合并（排第二次蒸馏正是要消除的重复劳动）。
+- `force` 三档：`none` / `early`（只绕阈值，仍受 R4 约束）/ `manual`（人类命令）。布尔
+  `force:true` 被降级为 `early`。
+- 按路径预算：请求 1500ms、fail-fast 800ms、命令 10000ms；超时后调用方拿到
+  `budget-exceeded` 并放行，蒸馏继续在后台跑，`onSettle` 仍会触发。
+- 引擎侧：`Memory.setHandoffCoordinator()` 注入；`_maybeAutoHandoff` 有协调器就委托，
+  `_handoffInFlight` 只留给无宿主的独立嵌入者。
+- 源码锁（`test/v198.source.scan.test.js`）：裸 `.checkHandoff(` 只允许 `index.js` 装配 1 处 +
+  `src/memory.js` 兜底 1 处；协调器不得 import 引擎或 Node 内置模块；每个调用点必须带 `source`。
+
+### 1.9.9 — 折叠归属（`src/context/peerProbe.js` + `src/context/ownership.js`）
+
+本机四个组件改写同一 surface（海马体、`dsh-context-fold`、宿主 `tool-result-pruner`、
+`compaction-basic`），各有阈值。任意一方折叠后，其余各方的压力比描述的是不存在的表面。
+
+- 探测：`configEditor.entries()`（行 id/name/disabled/config）+ 服务存在性
+  （`toolResultPruner`、`compaction`）。`disabled`、`mode:'off'`、`pruner.enabled:false` 都不算折叠者；
+  抛错一律降级成 `probed:false`。
+- 仲裁（纯函数）：`auto` 探测到外部折叠者 → `smartPrune`/`liveCompact` 全关、交接保留；
+  仅宿主 pruner → 只关 `liveCompact`；宿主 compaction → 两者全关；`probed:false` → 保持原行为并
+  上报 `probe-unavailable`（让出只在**探测到**时发生）。`lone` / `shared` 是逃生舱。
+- **让出 = 不调用**：`onceFoldDue`、`liveCompact`、`pruneAllowed` 三处前置 ownership 门；
+  让出期间一次性额度不消费。
+- 可见性：`[Task State]` 的 `fold=on` / `fold=off(<reason>)`、面板 `panel.ownership`、
+  `/memory status` 的「折叠归属」行、维护 tick 重探。
+
+### 1.9.10 / 1.9.11 — 契约与可见性（marker v2 + `src/handoff/notice.js`）
+
+- **marker v2**（`state/handoff.json`，`schema: 2`）：`nextSessionRequired`（蒸馏失败必须 false）、
+  `handoffEpoch`（`session:压力带`，与 R5 同源）、`reason`、`visibleNotice`。`handoffState()`
+  对 v1 逐字段兜底。
+- **通道**：插件不能写 `system/message`（未知类型需 `ignorable:true`，live `append()` 设不了）。
+  唯一合法通道是 Agent 的 inbox 方法。1.9.10 传字符串 / `ContentBlock[]` 是错的 —— 装好的契约是
+  `inject(message: UserMessage)`，且**空闲 driver 不领取**。1.9.11 因此按状态选通道：
+  running → `inject()`；idle → `steer()`；未知 → `inject()`（不凭猜测召一轮）。
+- **三信号分离**：`injectThrew`+`error`（调用是否抛错）、`channel`（实际通道）、
+  `claimed`（`null` = 未观测；`agent/inbox/claimed` 到达后用 `updateHandoffVisibleNotice()`
+  回填 `true`）。被领取的消息不会以 `user/message` 出现，所以监听 `user/message` 永远看不到它。
+- **命令降级**（C4）：缺 `commands` 服务 → warn + `commandsAvailable=false` + `cmd=off` +
+  面板 `commands.available`。
+
+### 测试分布
+
+| 文件 | 例数 | 钉住 |
+|---|---|---|
+| `test/v198.coordinator.test.js` | 15 | 六触发一蒸馏、预算早退、force 三档、watchdog |
+| `test/v198.source.scan.test.js` | 5 | 调用点/依赖/源码形状 |
+| `test/v199.ownership.test.js` | 16 | 仲裁矩阵、探测、让出=零调用、额度不消费 |
+| `test/v1100.visibility.test.js` | 9 | marker v2 三态、通知先于蒸馏、命令降级 |
+| `test/v1101.notice.test.js` | 9 | UserMessage 形状、running/idle 通道、抛错与领取分离 |
+
 ## 上下文窗口分页（模块 3，引擎驱动）
 
 "上下文太长就自己精简"是**请求**，模型会漂移；测量 token 再按确定性分数淘汰**无法漂移**。
