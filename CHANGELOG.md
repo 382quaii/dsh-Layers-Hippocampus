@@ -4,6 +4,33 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.9] — 2026-12-01
+
+**谁是折叠的唯一负责人：探测到外部折叠者就让出，但绝不让出交接。**
+
+本机同时有 `dsh-context-fold`、宿主 `tool-result-pruner`、`compaction-basic` 与海马体四方
+改写同一个 context surface，各有各自的阈值。任何一方折叠后，其余各方的压力比描述的都是一个
+已经不存在的表面 —— 这正是「到 90% 也不交接」的机制。
+
+- **Added — `src/context/peerProbe.js`**：读 loader（`configEditor.entries()`）与宿主服务
+  （`toolResultPruner`、`compaction`），报告 `foreignFolders` / `hostPruner` /
+  `hostCompaction` / `probed`。禁用行、`mode: off`、`pruner.enabled: false` 都不算折叠者。
+  任一环节抛错只降级为 `probed: false`，绝不抛给调用方。
+- **Added — `src/context/ownership.js`（纯函数仲裁）**：`auto`（默认）/ `lone` / `shared`。
+  `auto` 下：探测到外部折叠者 → `smartPrune` 与 `liveCompact` 全关、**交接保留**；
+  仅宿主 pruner → 只关 `liveCompact`（它只重写单个超大工具结果，不折轮次）；
+  宿主 compaction 启用 → 两者全关；探测不可用 → **保持原行为并报告 `probe-unavailable`**
+  （只在「探测到」时让出，避免在没有 `configEditor` 的宿主上静默丢掉折叠）。
+- **Changed — 让出 = 不调用**：`onceFoldDue`、`liveCompact`、`smartPrune` 三处全部前置
+  `ownership` 门；让出时**一次性折叠额度不被消费**，切回 `lone` 可立刻生效。
+- **Changed — 可见性**：`[Task State]` 增加 `fold=on` / `fold=off(<reason>)`；状态面板与
+  `/memory status` 增加「折叠归属」一行；维护 tick 重新探测。
+- **Config — `context.ownership`**：`auto|lone|shared`，从 RAW 配置读取（resolved 配置只保留
+  已知键，未知嵌套键被忽略而不报错）。
+- **Tests — `test/v199.ownership.test.js`（16 例）**：仲裁矩阵 7 例、loader 探测 3 例、
+  以及 6 例集成断言 —— 让出时零折叠调用、额度不消费、peer 消失后恢复折叠、`lone` 强行折叠
+  并报冲突、86% 硬停时交接照常、状态行/面板暴露决策。
+
 ## [1.9.8] — 2026-12-01
 
 **交接六路径收拢为一个协调器：一次事件只蒸馏一次。**

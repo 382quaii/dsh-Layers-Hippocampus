@@ -47,6 +47,8 @@ import { probeCompression, resolveEngine } from './src/compression.js';
 import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
 import { FOLD_HARD_STOP_RATIO, foldBlocked } from './src/context/windowGuard.js';
 import { createHandoffCoordinator, FORCE, HANDOFF_STATUS } from './src/handoff/coordinator.js';
+import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
+import { probeContextPeers } from './src/context/peerProbe.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -83,7 +85,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.8',
+  version: '1.9.9',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -483,6 +485,46 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
   });
   memory.setHandoffCoordinator?.(runtime.handoff);
 
+  /**
+   * v1.9.9 — who is allowed to fold this conversation?
+   *
+   * `auto` yields folding as soon as another component is mounted and able to fold:
+   * two folders invalidate each other's pressure ratio. Yielding must mean NOT CALLING
+   * the folder (see the guardRequest gates below), never "folding more gently".
+   *
+   * The mode lives in the RAW config (`context.ownership`): the resolved config only
+   * carries keys the package knows about, while `resolveConfig` ignores an unknown
+   * nested key instead of rejecting it. Reading the raw value keeps the switch usable
+   * without a schema change, and a missing key means `auto`.
+   */
+  const OWNERSHIP_TTL_MS = 30_000;
+  runtime.refreshOwnership = () => {
+    let peers = null;
+    try {
+      peers = probeContextPeers({ ctx, logger: ctx?.logger ?? null });
+    } catch (error) {
+      // A probe that throws means "unknown", NOT "nobody else is here".
+      peers = { probed: false, foreignFolders: [], hostPruner: false, hostCompaction: 'unknown' };
+      ctx?.logger?.warn?.(`hippocampus/ownership: probe failed: ${error?.message ?? error}`);
+    }
+    let mode = OWNERSHIP_MODE.AUTO;
+    try {
+      mode = runtime.rawConfig?.context?.ownership ?? runtime.config?.context?.ownership ?? OWNERSHIP_MODE.AUTO;
+    } catch {
+      /* a broken raw config must not decide ownership */
+    }
+    const decided = decideOwnership({ mode, peers });
+    runtime.ownership = { ...decided, peers, at: runtime.memory?.clock?.now?.() ?? Date.now() };
+    return runtime.ownership;
+  };
+  runtime.ownershipOf = (force = false) => {
+    const now = runtime.memory?.clock?.now?.() ?? Date.now();
+    if (!force && runtime.ownership && now - runtime.ownership.at < OWNERSHIP_TTL_MS) return runtime.ownership;
+    return runtime.refreshOwnership();
+  };
+  // Decide once now so every caller (prompt, status, guard) sees a value, never `null`.
+  runtime.refreshOwnership();
+
   /** Rebind the rings to the current dataDir / persistence flag (cosmetic state). */
   runtime.resetActivityStores = () => {
     activityStores.clear();
@@ -734,6 +776,15 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     try {
       const lastMaintain = Number(runtime.scheduler?.lastSuccessAt) || null;
       if (lastMaintain) fields.maintained = `maintained ${Math.max(0, Math.round((now - lastMaintain) / 60000))}m ago`;
+    } catch {
+      /* ignore */
+    }
+    try {
+      // v1.9.9: folding ownership is a fact about THIS turn's behaviour, so it belongs
+      // in the one line that answers "where am I now". A yielded fold that nobody can
+      // see is indistinguishable from a broken one.
+      const ownership = runtime.ownershipOf?.();
+      if (ownership) fields.fold = ownership.smartPrune === 'on' ? 'fold=on' : `fold=off(${ownership.reason})`;
     } catch {
       /* ignore */
     }
@@ -1372,6 +1423,15 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // outright and the handoff is forced — enforced BEFORE any folder runs, because
     // those folders are what would otherwise keep the ratio down.
     const gateRatio = Number.isFinite(state.projectedRatio) ? state.projectedRatio : 0;
+    // ---- v1.9.9 ownership gate (C1) ---------------------------------------
+    // Exactly ONE component may fold this surface. When another component is mounted
+    // and able to fold, folding is REFUSED here — not made gentler. A second folder
+    // resets the very ratio the handoff decision below is computed from, which is how
+    // a conversation reaches 90% and still never hands over. The handoff is never
+    // yielded: that is the half this plugin keeps.
+    const ownership = runtime.ownershipOf();
+    const foldOwned = ownership.smartPrune === 'on';
+    const liveCompactOwned = ownership.liveCompact === 'on';
     // ---- 0.1 the ONE-SHOT fold (v1.9.5) ------------------------------------
     // Folding exists so a conversation can actually get smaller — but folding on
     // every request is the "context drops from 10% to 7% over and over" bug that
@@ -1383,6 +1443,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     const sessionKey = session?.id ?? memory.sessionUsage()?.sessionId ?? null;
     if (!runtime.onceFoldedSessions) runtime.onceFoldedSessions = new Set();
     const onceFoldDue =
+      foldOwned &&
       onceFoldAt > 0 &&
       Number.isFinite(gateRatio) &&
       gateRatio >= onceFoldAt &&
@@ -1400,7 +1461,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     }
 
     const liveConfig = runtime.config?.context?.liveCompact ?? {};
-    if (liveConfig.enabled !== false && session && foldGate.allowed) {
+    if (liveCompactOwned && liveConfig.enabled !== false && session && foldGate.allowed) {
       try {
         runtime.lastLiveCompact = {
           source: 'hippocampus',
@@ -1419,7 +1480,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     }
 
     const pruneThreshold = Number.isFinite(pruneConfig.threshold) ? pruneConfig.threshold : 0.85;
-    const pruneAllowed = foldGate.allowed && (state.projectedRatio >= pruneThreshold || onceFoldDue);
+    const pruneAllowed = foldOwned && foldGate.allowed && (state.projectedRatio >= pruneThreshold || onceFoldDue);
     if (pruneConfig.enabled !== false && session && pruneAllowed) {
       try {
         runtime.lastSmartPrune = {
@@ -1625,6 +1686,14 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     runtime.maintenanceInFlight = true;
     runtime.maintenanceSource = source;
     runtime.touch();
+    // v1.9.9: the maintenance tick is the routine re-probe of who else is folding. A
+    // profile can lose context-fold (or gain host compaction) between two startups, and
+    // a stale ownership decision would keep yielding folding for the whole process.
+    try {
+      runtime.refreshOwnership();
+    } catch {
+      /* a failed probe keeps the previous decision and the conservative default */
+    }
     try {
       const report = await memory.maintain({ reason: source });
       // v1.5.5: the offline Dream leg runs AFTER the read model has converged and
@@ -1774,8 +1843,16 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
   };
 
   runtime.status = async () => {
-    if (runtime.phase === 'ready') return memory.status();
-    throw runtime.notReady('status');
+    if (runtime.phase !== 'ready') throw runtime.notReady('status');
+    const panel = { ...(await memory.status()) };
+    // v1.9.9: "who is folding" is the first question a surprising ratio raises, and a
+    // silent yield is indistinguishable from a broken fold. The panel answers it.
+    try {
+      panel.ownership = runtime.ownershipOf(true);
+    } catch {
+      /* the panel must survive a failed probe */
+    }
+    return panel;
   };
 
   runtime.start = () => {
@@ -3966,6 +4043,19 @@ export async function apply(ctx, rawConfig = {}) {
           .map((entry) => entry.tag)
           .filter(Boolean);
         const feedbackStatus = runtime.hintFeedbackView();
+        // v1.9.9: the yield must be readable, not inferred from a ratio that stopped
+        // falling. `probe-unavailable` in particular means "we did not look".
+        const ownership = (() => {
+          try {
+            return runtime.ownershipOf?.() ?? null;
+          } catch {
+            return null;
+          }
+        })();
+        const ownershipLine = ownership
+          ? `折叠归属：smartPrune=${ownership.smartPrune} liveCompact=${ownership.liveCompact} handoff=${ownership.handoff} · ${ownership.reason}` +
+            (ownership.foreignFolders?.length ? `（探测到：${ownership.foreignFolders.join('、')}）` : '')
+          : '折叠归属：未知';
         return ok(
           [
             // v1.9.4: the one-liner comes FIRST — it is what a person opens this for.
@@ -3979,7 +4069,7 @@ export async function apply(ctx, rawConfig = {}) {
             // v1.7.1: the hint loop is visible, not a mystery. A silenced tag is
             // the engine's own decision and the operator must be able to see why.
             `H提示反馈：追踪 ${feedbackStatus.tracked} 个标签，单向静默 ${feedbackStatus.silenced} 个${feedbackStatus.silencedTags.length ? `（${feedbackStatus.silencedTags.join('、')}）` : ''}`,
-            // v1.7.0 (M5): usage EVIDENCE, computed from in-process counters only.
+            ownershipLine,            // v1.7.0 (M5): usage EVIDENCE, computed from in-process counters only.
             `工具使用（本进程）：${toolUsageLine()}`,
           ].join('\n'),
         );
