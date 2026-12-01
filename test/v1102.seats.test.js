@@ -38,7 +38,7 @@ const source = fs.readFileSync(CLIENT, 'utf8');
 
 function mountedSeats(text) {
   const seats = new Set();
-  const pattern = /mount\('([^']+)'/g;
+  const pattern = /(?:mountDirect|mount)\('([^']+)'/g;
   let match = pattern.exec(text);
   while (match !== null) {
     seats.add(match[1]);
@@ -57,11 +57,11 @@ test('v1101 the sidebar entry is a PAIR: one id, one icon, one main panel', () =
   assert.match(source, /const MEMORY_PANEL_ID = '([^']+)'/);
   const id = /const MEMORY_PANEL_ID = '([^']+)'/.exec(source)[1];
   assert.ok(
-    new RegExp(`mount\\('main', \\{ key: MEMORY_PANEL_ID \\}`).test(source),
+    new RegExp(`mountDirect\\('main', \\{ key: MEMORY_PANEL_ID \\}`).test(source),
     'the main panel must be registered under MEMORY_PANEL_ID',
   );
   assert.ok(
-    new RegExp(`mount\\(\\s*'sidebar\\.panellist',\\s*\\{ id: MEMORY_PANEL_ID`).test(source),
+    new RegExp(`mountDirect\\('sidebar\\.panellist', \\{ id: MEMORY_PANEL_ID`).test(source),
     'the icon must be registered under the SAME id as the main panel',
   );
   assert.ok(id.length > 0);
@@ -81,10 +81,15 @@ test('v1101 every mounted component is actually defined in the bundle', () => {
 });
 
 test('v1101 the fallback entry hides itself only on PROOF that the icon rendered', () => {
-  // The icon flips the store from its own mount effect; the inject callback alone
-  // proves only that the seat EXISTS, not that the shell rendered it.
-  assert.match(source, /function MemoryPanelIcon[\s\S]{0,400}markPanelSeat\(\)/);
-  assert.match(source, /React\.useEffect\(\(\) => \{\s*markPanelSeat\(\);\s*\}, \[\]\)/);
+  // The icon flips the store from its own body; the inject callback alone proves
+  // only that the seat EXISTS, not that the shell rendered it. It must stay
+  // HOOK-FREE: this shell may call a slot renderer as a plain function, and a hook
+  // there throws "Invalid hook call" — the blank-tile bug of the first 1.9.16 build.
+  const iconStart = source.indexOf('function MemoryPanelIcon');
+  assert.notEqual(iconStart, -1);
+  const iconBody = source.slice(iconStart, source.indexOf('function ', iconStart + 10));
+  assert.match(iconBody, /markPanelSeat\(\)/);
+  assert.equal(/React\.useEffect|React\.useState|useRef\(/.test(iconBody), false, 'the icon must not use hooks');
   // And the footer entry is what remains when that proof never arrives.
   assert.match(source, /function SidebarMemoryAction\(\)[\s\S]{0,300}const seat = usePanelSeat\(\);\s*if \(seat\) return null;/);
 });

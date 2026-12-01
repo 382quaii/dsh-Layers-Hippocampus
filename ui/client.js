@@ -852,7 +852,7 @@
             height: size,
             viewBox: '0 0 24 24',
             fill: 'none',
-            stroke: active ? palette.accent : 'currentColor',
+            stroke: active ? palette.accent : palette.text,
             strokeWidth: 1.8,
             strokeLinecap: 'round',
             strokeLinejoin: 'round',
@@ -886,15 +886,28 @@
       /** Flipped by MemoryPanelIcon on mount: proof that the real icon rendered. */
       const panelSeatStore = { supported: false, listeners: new Set() };
 
+      /**
+       * Flip the store, then notify AFTER the current render pass.
+       *
+       * The callback is reachable from a slot renderer, and a synchronous setState
+       * on another component during render is exactly the warning React logs.
+       */
       function markPanelSeat() {
         if (panelSeatStore.supported) return;
         panelSeatStore.supported = true;
-        for (const listener of panelSeatStore.listeners) {
-          try {
-            listener();
-          } catch (error) {
-            report('panel seat listener', error);
+        const notify = () => {
+          for (const listener of panelSeatStore.listeners) {
+            try {
+              listener();
+            } catch (error) {
+              report('panel seat listener', error);
+            }
           }
+        };
+        try {
+          queueMicrotask(notify);
+        } catch (error) {
+          setTimeout(notify, 0);
         }
       }
 
@@ -913,11 +926,17 @@
         return h('div', { style: { height: '100%', minHeight: 0, overflow: 'auto' } }, h(MemoryPanel));
       }
 
-      /** The `sidebar.panellist` half: one icon, plus the proof it rendered. */
+      /**
+       * The `sidebar.panellist` half.
+       *
+       * HOOK-FREE on purpose. This shell may invoke a slot renderer as a plain
+       * function (dsh-market's own icon is hook-free too); a hook there throws
+       * "Invalid hook call", the tile renders empty, and nothing downstream ever
+       * learns the seat worked — which is precisely how 1.9.16 first shipped a
+       * blank icon plus a footer button that refused to hide.
+       */
       function MemoryPanelIcon(owner = {}) {
-        React.useEffect(() => {
-          markPanelSeat();
-        }, []);
+        markPanelSeat();
         return h(MemoryIcon, {
           size: owner && owner.size ? owner.size : 16,
           active: owner ? owner.active === true : false,
@@ -5649,6 +5668,22 @@ h(
             }
           };
 
+          // v1.9.16: the PAIR is registered DIRECTLY, exactly like dsh-market.
+          // `slots.inject(name, cb)` runs `cb` when the slot exists and treats its
+          // RETURN VALUE as the inject effect's cleanup — so the registration dies
+          // the first time the shell re-instantiates the factory that declares the
+          // seat. Live evidence: this shell reported the `main` occupant as
+          // `active:false` (disposed) right after the icon was clicked, and the
+          // panel stayed blank.
+          const mountDirect = (name, options, component) => {
+            try {
+              if (typeof slots.register !== 'function') return;
+              slots.register({ name, ...options }, component);
+            } catch (error) {
+              report(`register ${name}`, error);
+            }
+          };
+
           // Every seat below was verified live through
           // `cordis_inspect_query(client, Slots, listSubTree)` — and the list is
           // pinned by `test/v1102.seats.test.js`, because a seat name is an open
@@ -5659,8 +5694,8 @@ h(
           //   sidebar.footer.action           fallback entry (hides once the icon renders)
           //   shell.overlay                   the fallback sheet that entry opens
           //   settings.section                the settings page
-          mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
-          mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
+          mountDirect('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
+          mountDirect('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
           mount('sidebar.footer.action', { id: 'hippocampus-resume', order: 31, label: '续接' }, SidebarResumeButton);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
           mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);

@@ -108,10 +108,10 @@ function strictSlots() {
         }
       },
       register(options, component) {
-        if (activeScope !== options.name) {
-          throw new Error(`slot '${options.name}' registered outside its inject scope`);
-        }
-        registrations.push({ options, component });
+        // v1.9.16: the real service accepts a DIRECT registration (dsh-market's
+        // `main` + `sidebar.panellist` pair proves it), so this double accepts it
+        // too and records the scope for the assertion that follows.
+        registrations.push({ options, component, scope: activeScope });
         return () => {};
       },
     },
@@ -135,11 +135,10 @@ test('v1.5.0 bundle still activates: one factory, inject slots, six registration
 
   const host = strictSlots();
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
-  // v1.9.16: the pair (main panel + its sidebar icon) comes first, then the
-  // fallback footer entry, the resume button, the sheet and the settings page.
+  // v1.9.16: the pair (main + sidebar.panellist) registers DIRECTLY — an
+  // inject-wrapped registration is disposed when the shell re-instantiates the
+  // factory that declares the seat. The fallbacks still go through inject.
   assert.deepEqual(host.injected, [
-    'main',
-    'sidebar.panellist',
     'sidebar.footer.action',
     'sidebar.footer.action',
     'shell.overlay',

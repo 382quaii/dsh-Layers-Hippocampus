@@ -88,12 +88,11 @@ function strictSlots() {
         }
       },
       register(options, component) {
-        // Mirrors the real service: a registration outside its inject scope is
-        // exactly the mistake that made the entry fail to activate.
-        if (activeScope !== options.name) {
-          throw new Error(`slot '${options.name}' registered outside its inject scope`);
-        }
-        registrations.push({ options, component });
+        // The real service accepts a direct registration (dsh-market registers its
+        // `main` + `sidebar.panellist` pair outside `inject` and both stay live), so
+        // this double accepts it too — but `injected` still records every `inject`
+        // call, which is what the fallback seats are asserted against.
+        registrations.push({ options, component, scope: activeScope });
         return () => {};
       },
     },
@@ -126,14 +125,16 @@ test('apply registers the six slots through inject, never raw register', () => {
 
   const host = strictSlots();
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
+  // v1.9.16: the pair (main + sidebar.panellist) is registered DIRECTLY, because an
+  // inject-wrapped registration is disposed when the shell re-instantiates the
+  // factory that declares the seat; the fallbacks still go through inject.
   assert.deepEqual(host.injected, [
-    'main',
-    'sidebar.panellist',
     'sidebar.footer.action',
     'sidebar.footer.action',
     'shell.overlay',
     'settings.section',
   ]);
+  assert.equal(host.registrations.filter((entry) => entry.scope === null).length, 2);
 
   const byName = (name) => host.registrations.filter((entry) => entry.options.name === name).map((entry) => entry.options);
   // v1.9.16: the real entry is the PAIR — a `main` panel keyed by the panel id and
@@ -392,6 +393,6 @@ test('the manifest points ./client at a real file and declares a web client', ()
   assert.equal(manifest.dsh.client.platform, 'web');
   assert.equal(manifest.dsh.client.immediately, undefined, 'the UI must not be boot-critical');
   assert.equal(manifest.name, 'dsh-layers-hippocampus');
-  assert.equal(manifest.version, '1.9.16');
+  assert.equal(manifest.version, '1.9.17');
   assert.ok(manifest.dsh.client.inject === undefined || Array.isArray(manifest.dsh.client.inject));
 });

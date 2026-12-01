@@ -4,6 +4,29 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.17] — 2026-12-01
+
+**1.9.16 的两个实测错误：入口注册被 `inject` 回收了，图标里不能有 hook。**
+
+装上 1.9.16 后从实时槽位树读到的现象：`sidebar.panellist` 里 `hippocampus-panel` 是
+`active:true`（图标出现），但 `main` 里同一个 key 是 **`active:false`**（面板空白），并且
+`markPanelSeat()` 从未执行（footer 的「记忆」没隐藏）。两条根因：
+
+1. **不要把注册写在 `slots.inject()` 的回调里**：注入回调的**返回值被当作 inject 效果的
+   cleanup**——而声明这两个座位的 factory 会重新实例化（点一下图标就会），于是注册在第一次
+   重建时被 dispose，留下 `active:false` 的墓碑。dsh-market 的 `main` + `panellist` 也是
+   **直接 register**，所以它的两个占用者一直 `active:true`。
+   现在 `mountDirect()` 直接注册这对；`mount()`（inject 包装）只用于 footer/overlay/settings
+   这些列表座位，那里 inject 正是"座位在才注册"的正确语义。
+2. **槽位渲染函数可能是被直接调用的函数，不是 React 组件**：`MemoryPanelIcon` 原来用
+   `React.useEffect` 做握手，直接调用时抛 "Invalid hook call" → 图标空白、`markPanelSeat()`
+   永不触发。现在图标 **零 hook**：在函数体里 `markPanelSeat()`，并把通知
+   `queueMicrotask` 延后一拍，避免在别人的 render 里 setState。
+
+- 测试跟进：`strictSlots` 的替身允许直接注册并记录 scope（并断言"只有这对是直接注册"）；
+  `v1102.seats` 的成对断言改认 `mountDirect`，降级断言新增"图标必须零 hook"。
+  全套 **744/744**。
+
 ## [1.9.16] — 2026-12-01
 
 **纠正一个错误诊断：`sidebar.panellist` 一直都在；缺的是「图标 + main 面板」这对，不是座位。**
