@@ -134,15 +134,20 @@ test('apply registers the six slots through inject, never raw register', () => {
     'shell.overlay',
     'settings.section',
   ]);
-  assert.equal(host.registrations.filter((entry) => entry.scope === null).length, 2);
+  assert.equal(host.registrations.filter((entry) => entry.scope === null).length, 4);
+  assert.equal(host.registrations.length, 8);
 
   const byName = (name) => host.registrations.filter((entry) => entry.options.name === name).map((entry) => entry.options);
   // v1.9.16: the real entry is the PAIR — a `main` panel keyed by the panel id and
   // the sidebar icon registered under the SAME id. (v1.9.12 wrongly concluded this
   // seat did not exist and kept only the footer fallback.)
-  assert.deepEqual(byName('main'), [{ name: 'main', key: 'hippocampus-panel' }]);
+  assert.deepEqual(byName('main'), [
+    { name: 'main', key: 'hippocampus-panel' },
+    { name: 'main', key: 'hp-diag' },
+  ]);
   assert.deepEqual(byName('sidebar.panellist'), [
     { name: 'sidebar.panellist', id: 'hippocampus-panel', order: 60, label: '海马体记忆' },
+    { name: 'sidebar.panellist', id: 'hp-diag', order: 61, label: '海马体诊断' },
   ]);
   const footer = byName('sidebar.footer.action');
   assert.deepEqual(footer, [
@@ -183,6 +188,8 @@ test('a throwing register is contained and the other slots still mount', () => {
     },
   });
   assert.deepEqual(registered, [
+    'main',
+    'sidebar.panellist',
     'main',
     'sidebar.panellist',
     'sidebar.footer.action',
@@ -393,6 +400,6 @@ test('the manifest points ./client at a real file and declares a web client', ()
   assert.equal(manifest.dsh.client.platform, 'web');
   assert.equal(manifest.dsh.client.immediately, undefined, 'the UI must not be boot-critical');
   assert.equal(manifest.name, 'dsh-layers-hippocampus');
-  assert.equal(manifest.version, '1.9.17');
+  assert.equal(manifest.version, '1.9.18');
   assert.ok(manifest.dsh.client.inject === undefined || Array.isArray(manifest.dsh.client.inject));
 });

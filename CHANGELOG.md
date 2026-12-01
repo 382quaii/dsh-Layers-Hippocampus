@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.18] — 2026-12-01
+
+**诊断版：图标为什么是空白方块，主面板为什么 `active:false`。**
+
+- **Fixed — SVG 上的 `stroke` 不能写 `var(--dsh-*)`**：`stroke` 是 presentation
+  attribute，不做 CSS 变量替换，`stroke="var(--dsh-text-primary, currentColor)"` 是**非法
+  颜色** → 线条按默认 `none` 渲染 = 空白方块。现在改为 `style={{ stroke: … }}`（style 里
+  `var()` 才会解析）。footer 按钮里的那颗图标同样是空白的，只是没人注意。
+- **Diagnostic — 孪生入口 `hp-diag`**：同一套代码用另一个 id 再注册一对
+  （`main` key + `sidebar.panellist` id），面板顶部加一条粉色 banner，图标换成粉色 `H`。
+  用途：区分"是我们的注册有问题"还是"是这个 id/状态有问题"。确认后即删。
+
 ## [1.9.17] — 2026-12-01
 
 **1.9.16 的两个实测错误：入口注册被 `inject` 回收了，图标里不能有 hook。**

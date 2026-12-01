@@ -852,7 +852,10 @@
             height: size,
             viewBox: '0 0 24 24',
             fill: 'none',
-            stroke: active ? palette.accent : palette.text,
+            // v1.9.18: `stroke` must be a STYLE, not an attribute: an SVG presentation
+            // attribute does not resolve `var(--dsh-*)`, so `stroke="var(--…)"` is an
+            // invalid colour and the glyph renders invisible (the blank tile).
+            style: { stroke: active ? palette.accent : 'currentColor' },
             strokeWidth: 1.8,
             strokeLinecap: 'round',
             strokeLinejoin: 'round',
@@ -923,7 +926,48 @@
 
       /** The `main` half of the pair: the panel a sidebar icon dispatches. */
       function MemoryPanelHost() {
-        return h('div', { style: { height: '100%', minHeight: 0, overflow: 'auto' } }, h(MemoryPanel));
+        return h(
+          'div',
+          { style: { height: '100%', minHeight: 0, overflow: 'auto' } },
+          // v1.9.18 diagnostic banner — removed once the pair is proven live.
+          h(
+            'div',
+            {
+              style: {
+                background: '#ff0060',
+                color: '#fff',
+                padding: '6px 10px',
+                fontSize: 12,
+                fontWeight: 600,
+                fontFamily: 'ui-monospace, monospace',
+              },
+            },
+            'HIPPOCAMPUS PANEL · diagnostic',
+          ),
+          h(MemoryPanel),
+        );
+      }
+
+      /** v1.9.18 diagnostic twin: an unmistakable tile, to prove the shell calls us. */
+      function DiagnosticIcon() {
+        return h(
+          'span',
+          {
+            style: {
+              display: 'inline-flex',
+              width: 16,
+              height: 16,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 4,
+              background: '#ff0060',
+              color: '#fff',
+              fontSize: 11,
+              fontWeight: 700,
+            },
+          },
+          'H',
+        );
       }
 
       /**
@@ -5696,6 +5740,11 @@ h(
           //   settings.section                the settings page
           mountDirect('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
           mountDirect('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
+          // v1.9.18 diagnostic twin under a different id — same code path. If THIS
+          // one is active:true and the real id is not, the id/state is the variable;
+          // if both are inactive, it is our registration, not the key.
+          mountDirect('main', { key: 'hp-diag' }, MemoryPanelHost);
+          mountDirect('sidebar.panellist', { id: 'hp-diag', order: 61, label: '海马体诊断' }, DiagnosticIcon);
           mount('sidebar.footer.action', { id: 'hippocampus-resume', order: 31, label: '续接' }, SidebarResumeButton);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
           mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);
