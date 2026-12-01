@@ -971,67 +971,7 @@
         return h(
           'div',
           { style: { height: '100%', minHeight: 0, overflow: 'auto' } },
-          // v1.9.18 diagnostic banner — removed once the pair is proven live.
-          h(
-            'div',
-            {
-              style: {
-                background: '#ff0060',
-                color: '#fff',
-                padding: '6px 10px',
-                fontSize: 12,
-                fontWeight: 600,
-                fontFamily: 'ui-monospace, monospace',
-              },
-            },
-            'HIPPOCAMPUS PANEL · diagnostic',
-          ),
           PanelErrorBoundary ? h(PanelErrorBoundary, null, h(MemoryPanel)) : h(MemoryPanel),
-        );
-      }
-
-      /**
-       * v1.9.19 diagnostic twin panel: hosting ONLY, no MemoryPanel.
-       *
-       * If this stays on screen the shell hosts plugin panels fine and the crash is
-       * inside MemoryPanel; if it vanishes too, the shell refuses the panel.
-       */
-      function DiagnosticPanel() {
-        return h(
-          'div',
-          {
-            style: {
-              padding: 24,
-              background: '#ff0060',
-              color: '#fff',
-              fontFamily: 'ui-monospace, monospace',
-              fontSize: 14,
-            },
-          },
-          h('div', { style: { fontWeight: 700, marginBottom: 8 } }, 'HP-DIAG PANEL'),
-          h('div', null, 'shell hosting works · 这个面板若停留在此，说明 main 派发正常'),
-        );
-      }
-
-      /** v1.9.18 diagnostic twin: an unmistakable tile, to prove the shell calls us. */
-      function DiagnosticIcon() {
-        return h(
-          'span',
-          {
-            style: {
-              display: 'inline-flex',
-              width: 16,
-              height: 16,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 4,
-              background: '#ff0060',
-              color: '#fff',
-              fontSize: 11,
-              fontWeight: 700,
-            },
-          },
-          'H',
         );
       }
 
@@ -3019,6 +2959,15 @@
         // v1.6.1: archive month details are collapsed by default (the summary cards
         // above already answer "how many / how much"); expanding is opt-in.
         const [archiveOpen, setArchiveOpen] = React.useState(false);
+        // v1.9.0 layered view. v1.9.20 HOISTED above the phase early returns: it used
+        // to be called after them, so the pending render ran N hooks and the ready
+        // render ran N+2 — React error #310 ("rendered more hooks than during the
+        // previous render"), the owner unmounted the panel, and the main column went
+        // blank with no message. `enabled` keeps it idle on a host without layers.
+        const layerState = useLayers({
+          enabled: payload?.capabilities?.layers === true,
+          sessionId: payload?.panel?.session?.sessionId ?? null,
+        });
 
         if (state.state === 'migrating') {
           return h('div', { style: { padding: 16 } }, h(MigrationCard, { migration: payload?.migration ?? state.migration }));
@@ -3041,13 +2990,6 @@
         const tagTreeInfo = panel.tagTree || {};
         const rawInfo = panel.raw || {};
         const session = panel.session || null;
-        // v1.9.0: poll the layered view only when this host advertises it. The hook
-        // is called unconditionally (hooks cannot be conditional) but `enabled`
-        // keeps it idle on an old host.
-        const layerState = useLayers({
-          enabled: payload?.capabilities?.layers === true,
-          sessionId: session?.sessionId ?? null,
-        });
         const spaces = panel.spaces || null;
         const spaceIds = spaceList || (spaces && Array.isArray(spaces.ids) ? spaces.ids : [activeSpace]);
         const currentSpace = (spaces && spaces.current) || activeSpace;
@@ -5805,11 +5747,6 @@ h(
           //   settings.section                the settings page
           mountDirect('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
           mountDirect('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
-          // v1.9.18 diagnostic twin under a different id — same code path. If THIS
-          // one is active:true and the real id is not, the id/state is the variable;
-          // if both are inactive, it is our registration, not the key.
-          mountDirect('main', { key: 'hp-diag' }, DiagnosticPanel);
-          mountDirect('sidebar.panellist', { id: 'hp-diag', order: 61, label: '海马体诊断' }, DiagnosticIcon);
           mount('sidebar.footer.action', { id: 'hippocampus-resume', order: 31, label: '续接' }, SidebarResumeButton);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
           mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);

@@ -144,7 +144,7 @@ test('v1.5.0 bundle still activates: one factory, inject slots, six registration
     'shell.overlay',
     'settings.section',
   ]);
-  assert.equal(host.registrations.length, 8);
+  assert.equal(host.registrations.length, 6);
 });
 
 test('the factory stays inert when react is missing', () => {

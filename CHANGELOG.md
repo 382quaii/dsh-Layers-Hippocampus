@@ -4,6 +4,29 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.20] — 2026-12-01
+
+**真正的根因：`useLayers` 在提前 return 之后才调用 → React #310 → 宿主卸载面板。**
+
+1.9.19 的错误边界把真话打了出来：
+
+```
+Error: Minified React error #310
+  at useLayers (client.js)
+  at MemoryPanel (client.js)
+```
+
+#310 = "Rendered more hooks than during the previous render"。`useLayers` 原来写在
+`if (state.state === 'migrating') return …` / `if (!ready) return …` **之后**：pending 渲染跑
+N 个 hook，ready 渲染跑 N+2 个，React 直接抛错，宿主把抛错的占用者卸载 —— 于是中栏空白、
+界面上一句话都没有。前面三版把它当成"座位/注册"问题，其实面板内容第一次进入 ready 就炸了。
+
+- **Fixed**：`useLayers` 提到两个提前 return 之前，入参直接从 `payload` 取。
+- **Kept**：`PanelErrorBoundary` 留在面板外——以后任何渲染抛错都会显示错误，而不是静默卸载。
+- **Removed**：1.9.18/1.9.19 的诊断件（粉色孪生入口、粉色 banner、静态诊断页），它们完成使命了。
+- **Tests**：新增 `test/v1920.hookorder.test.js`——扫描**每个组件**"提前 return 之后是否还有
+  hook"，并锁死 `useLayers` 必须在 `migrating` return 之前。全套 **746/746**。
+
 ## [1.9.19] — 2026-12-01
 
 **面板"闪一下就没"＝渲染抛错被宿主卸载；这一版把错误显示出来。**
