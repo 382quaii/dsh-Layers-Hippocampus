@@ -4,6 +4,30 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.12] — 2026-12-01
+
+**侧边栏为什么是空的：挂到了一个不存在的座位。**
+
+面板一直挂在 `sidebar.panellist` 上。当前 DSH 的槽位树（client `Slots.listSubTree`
+实测）里**没有这个座位**：槽位名是开放字符串，注册会被接受，但永远不渲染 —— 于是面板
+入口彻底消失，而控制台只有一行不显眼的 register 报错。同一时期 `main` 那个 keyed 座位
+也因为「没有侧边入口去 dispatch 它」而不可达。
+
+- **Changed — 换到真实存在的座位**：`sidebar.footer.action`（设置旁边的一个动作）+ 
+  `shell.overlay`（整帧浮层）。点击侧边栏「记忆」打开右侧抽屉，Esc 与遮罩都能关闭。
+  两个座位是不同组件，共享状态用一个模块级 store（`memoryPanelStore`），不靠 prop 传递。
+- **Changed — 设置页第一屏回答「现在是什么状态」**：新增只读状态卡 —— 引擎/事件数/活跃标签、
+  上下文占用（已用+预留/窗口/百分比）、**交接状态**（已交接建议新建对话 / 已消费 / 无）、
+  **折叠归属**（由海马体折叠 / 已让出(原因)）、**/memory 命令可用性**（不可用会红字说明会失效）。
+  数据取自面板同一个 `/stats` 载荷，两个界面不可能给出不一致的答案。
+- **Tests — `test/v1102.seats.test.js`（4 例）**：挂载点集合必须等于实测存在的座位白名单、
+  死座位 `sidebar.panellist` 与不可达的 `main` 不得回归、每个挂载组件必须在包里定义、
+  入口与浮层通过同一个 store 连通且 Esc 可关闭。
+
+> 说明：设置页的**可写项**这一版没有扩张 —— 1.9.8–1.9.11 新增的 `context.ownership`、
+> `handoff.*`、`smartPrune.onceFoldAt` 等旋钮仍只能改配置文件，因为写入路径要经过
+> `src/webRoutes.js` 的白名单校验，属于下一批（需要同时改白名单 + draft + 表单 + 校验）。
+
 ## [1.9.11] — 2026-12-01
 
 **按装好的 Agent 契约重做通知：一个 UserMessage、按状态选通道、把「抛错」和「被领取」拆开。**

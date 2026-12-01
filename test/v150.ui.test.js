@@ -135,7 +135,7 @@ test('v1.5.0 bundle still activates: one factory, inject slots, three registrati
 
   const host = strictSlots();
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
-  assert.deepEqual(host.injected, ['sidebar.panellist', 'main', 'settings.section']);
+  assert.deepEqual(host.injected, ['sidebar.footer.action', 'shell.overlay', 'settings.section']);
   assert.equal(host.registrations.length, 3);
 });
 

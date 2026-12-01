@@ -126,11 +126,13 @@ test('apply registers the three slots through inject, never raw register', () =>
 
   const host = strictSlots();
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
-  assert.deepEqual(host.injected, ['sidebar.panellist', 'main', 'settings.section']);
+  assert.deepEqual(host.injected, ['sidebar.footer.action', 'shell.overlay', 'settings.section']);
 
   const byName = Object.fromEntries(host.registrations.map((entry) => [entry.options.name, entry.options]));
-  assert.deepEqual(byName['sidebar.panellist'], { name: 'sidebar.panellist', id: 'hippocampus-panel', order: 60, label: '海马体记忆' });
-  assert.deepEqual(byName.main, { name: 'main', key: 'hippocampus-panel' });
+  // v1.9.12: `sidebar.panellist` is not a seat in this DSH; the entry moved to the
+  // existing `sidebar.footer.action` and the panel to the frame-wide `shell.overlay`.
+  assert.deepEqual(byName['sidebar.footer.action'], { name: 'sidebar.footer.action', id: 'hippocampus-open', order: 30, label: '海马体记忆' });
+  assert.deepEqual(byName['shell.overlay'], { name: 'shell.overlay', id: 'hippocampus-overlay', order: 30, label: '海马体记忆' });
   assert.deepEqual(byName['settings.section'], { name: 'settings.section', id: 'hippocampus-settings', order: 25, label: '海马体记忆' });
   for (const entry of host.registrations) assert.equal(typeof entry.component, 'function');
 });
@@ -153,32 +155,23 @@ test('a throwing register is contained and the other slots still mount', () => {
         return callback();
       },
       register(options) {
-        if (options.name === 'main') throw new Error('boom');
+        if (options.name === 'shell.overlay') throw new Error('boom');
         registered.push(options.name);
         return () => {};
       },
     },
   });
-  assert.deepEqual(registered, ['sidebar.panellist', 'settings.section']);
-  assert.ok(warnings.some((line) => line.includes('main')), 'the failure is reported, not rethrown');
+  assert.deepEqual(registered, ['sidebar.footer.action', 'settings.section']);
+  assert.ok(warnings.some((line) => line.includes('shell.overlay')), 'the failure is reported, not rethrown');
 });
 
 test('the sidebar icon renders an svg with painter props only', () => {
   const { makeModule } = loadBundle();
   const module = makeModule();
-  let icon = null;
-  module.apply({
-    slots: {
-      inject(_name, callback) {
-        return callback();
-      },
-      register(options, component) {
-        if (options.id === 'hippocampus-panel' && options.name === 'sidebar.panellist') icon = component;
-        return () => {};
-      },
-    },
-  });
-  const element = icon({ size: 16, active: true });
+  // v1.9.12: the icon is exported for contract tests instead of being fished out of a
+  // slot registration (the seat it used to live in no longer exists).
+  assert.equal(typeof module.MemoryIcon, 'function');
+  const element = module.MemoryIcon({ size: 16, active: true });
   assert.equal(element.type, 'svg');
   assert.equal(element.props.width, 16);
 });
@@ -373,6 +366,6 @@ test('the manifest points ./client at a real file and declares a web client', ()
   assert.equal(manifest.dsh.client.platform, 'web');
   assert.equal(manifest.dsh.client.immediately, undefined, 'the UI must not be boot-critical');
   assert.equal(manifest.name, 'dsh-layers-hippocampus');
-  assert.equal(manifest.version, '1.9.11');
+  assert.equal(manifest.version, '1.9.12');
   assert.ok(manifest.dsh.client.inject === undefined || Array.isArray(manifest.dsh.client.inject));
 });

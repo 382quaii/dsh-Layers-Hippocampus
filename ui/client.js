@@ -856,6 +856,147 @@
         );
       }
 
+      // ---- v1.9.12 sidebar seat ----------------------------------------------
+      //
+      // The sidebar entry used to mount into `sidebar.panellist`, a seat this DSH no
+      // longer has: the registration was accepted (the name is an open string), the slot
+      // never rendered, and the ONLY way into the memory panel disappeared. The live slot
+      // tree offers two seats that do render:
+      //   - `sidebar.footer.action` (root, list) — one action beside Settings;
+      //   - `shell.overlay`          (root, list) — a frame-wide floating layer.
+      // They are separate components, so the open state lives in a tiny module store
+      // instead of forcing one component to own both seats.
+      const memoryPanelStore = { open: false, listeners: new Set() };
+
+      function setMemoryPanelOpen(next) {
+        const value = next === true;
+        if (memoryPanelStore.open === value) return;
+        memoryPanelStore.open = value;
+        for (const listener of memoryPanelStore.listeners) {
+          try {
+            listener(value);
+          } catch (error) {
+            report('memory panel listener', error);
+          }
+        }
+      }
+
+      function useMemoryPanelOpen() {
+        const [open, setOpen] = React.useState(memoryPanelStore.open);
+        React.useEffect(() => {
+          const listener = () => setOpen(memoryPanelStore.open);
+          memoryPanelStore.listeners.add(listener);
+          return () => memoryPanelStore.listeners.delete(listener);
+        }, []);
+        return open;
+      }
+
+      /** The sidebar-foot action: the one always-reachable entry to the panel. */
+      function SidebarMemoryAction() {
+        const open = useMemoryPanelOpen();
+        return h(
+          'button',
+          {
+            type: 'button',
+            title: '海马体记忆：打开面板（Esc 关闭）',
+            'aria-label': '海马体记忆',
+            'aria-expanded': open ? 'true' : 'false',
+            onClick: () => setMemoryPanelOpen(!memoryPanelStore.open),
+            style: {
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 9px',
+              background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
+              border: 'none',
+              borderRadius: 8,
+              color: palette.text,
+              cursor: 'pointer',
+              font: 'inherit',
+            },
+          },
+          h(MemoryIcon, { size: 16, active: open }),
+          h('span', { style: { fontSize: 12 } }, '记忆'),
+        );
+      }
+
+      /**
+       * The panel itself, as a right-hand sheet inside `shell.overlay`.
+       * Esc and the backdrop both close it; focus stays inside the sheet while open.
+       */
+      function MemoryOverlay() {
+        const open = useMemoryPanelOpen();
+        React.useEffect(() => {
+          if (!open || typeof window === 'undefined') return undefined;
+          const onKey = (event) => {
+            if (event && event.key === 'Escape') setMemoryPanelOpen(false);
+          };
+          window.addEventListener('keydown', onKey);
+          return () => window.removeEventListener('keydown', onKey);
+        }, [open]);
+        if (!open) return null;
+        return h(
+          'div',
+          { style: { position: 'fixed', inset: 0, zIndex: 3000, display: 'flex', justifyContent: 'flex-end' } },
+          h('div', {
+            onClick: () => setMemoryPanelOpen(false),
+            'aria-hidden': 'true',
+            style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.36)' },
+          }),
+          h(
+            'div',
+            {
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': '海马体记忆',
+              style: {
+                position: 'relative',
+                width: 'min(960px, 96vw)',
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                background: 'var(--dsh-surface, #1b1b1f)',
+                color: palette.text,
+                borderLeft: `1px solid ${palette.border}`,
+                boxShadow: '-8px 0 24px rgba(0,0,0,0.35)',
+              },
+            },
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '10px 14px',
+                  borderBottom: `1px solid ${palette.border}`,
+                },
+              },
+              h('strong', { style: { fontSize: 14 } }, '海马体记忆'),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => setMemoryPanelOpen(false),
+                  style: {
+                    padding: '4px 10px',
+                    background: 'transparent',
+                    border: `1px solid ${palette.border}`,
+                    borderRadius: 8,
+                    color: palette.text,
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  },
+                },
+                '关闭',
+              ),
+            ),
+            h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, h(MemoryPanel)),
+          ),
+        );
+      }
+
       // ---- storage ring ------------------------------------------------------
 
       /**
@@ -4789,6 +4930,59 @@
           { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 980 } },
 h('div', { style: { fontSize: 16, fontWeight: 600 } }, '海马体记忆'),
 h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast 校验，越界会被拒绝），并在可持久化时写回 Loader 配置。'),
+          // v1.9.12: 「现在是什么状态」 before 「改什么」. Every field below is READ-ONLY and
+          // comes from the same /stats payload the panel uses, so the two surfaces cannot
+          // disagree. The four facts that were invisible during the 2026-12-01 incident
+          // (工作模式 / 交接 / 折叠归属 / 命令可用性) are now on screen.
+          (() => {
+            const panel = statsPayload && statsPayload.panel ? statsPayload.panel : null;
+            const session = panel && panel.session ? panel.session : null;
+            const global = panel && panel.global ? panel.global : null;
+            const own = panel && panel.ownership ? panel.ownership : null;
+            const commands = panel && panel.commands ? panel.commands : null;
+            const phaseText = state.state === 'ready' ? '就绪' : String(state.state || '未知');
+            const pct = session && Number.isFinite(session.ratio) ? `${Math.round(session.ratio * 100)}%` : '—';
+            const handoffText = !session
+              ? '未知'
+              : session.handoffActive
+                ? '已交接：建议新建对话续接'
+                : session.handoffState === 'consumed'
+                  ? '已消费（当前会话可继续）'
+                  : '无';
+            const foldText = !own ? '未知' : own.smartPrune === 'on' ? '由海马体折叠' : `已让出（${own.reason}）`;
+            const cmdText = !commands ? '未知' : commands.available ? '可用' : '不可用：/memory 会失效';
+            const row = (label, value, tone) =>
+              h(
+                'div',
+                { style: { display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 12, lineHeight: '20px' } },
+                h('span', { style: { color: palette.muted, minWidth: 76 } }, label),
+                h('span', { style: { color: tone || palette.text } }, value),
+              );
+            return h(
+              'div',
+              { style: { ...cardStyle, display: 'flex', flexDirection: 'column', gap: 2 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 } },
+                h('strong', { style: { fontSize: 13 } }, '当前状态'),
+                h('div', { style: { display: 'flex', gap: 8 } },
+                  h('button', {
+                    type: 'button',
+                    style: smallButtonStyle,
+                    onClick: () => {
+                      announce('config-changed');
+                      setMemoryPanelOpen(true);
+                    },
+                  }, '打开面板'),
+                ),
+              ),
+              row('引擎', `${phaseText}${global ? ` · ${fmtNumber(global.events)} 条事件 · ${fmtNumber(global.activeTags)} 个活跃标签` : ''}`),
+              row('上下文', session
+                ? `已用 ${fmtNumber(session.tokens)} + 预留 ${fmtNumber(session.reservedTokens)} / 窗口 ${fmtNumber(session.nativeTokenLimit)}（${pct}）`
+                : '未知'),
+              row('交接', handoffText, session && session.handoffActive ? palette.warn : null),
+              row('折叠归属', foldText, own && own.smartPrune !== 'on' ? palette.warn : null),
+              row('命令', cmdText, commands && !commands.available ? palette.danger : null),
+            );
+          })(),
           // v1.6.3: 视图切换。简洁模式只显示四块，隐藏项不参与保存、文件里保持原值。
 h(
             'div',
@@ -4975,6 +5169,9 @@ h(
         // Exported for the bundle-contract tests: the pure retry decision is the
         // piece the P0 fix depends on, so it must be testable without a browser.
         retryPolicy: decideRetry,
+        // v1.9.12: the icon is painted by the sidebar action and by the panel header, so
+        // it is exported rather than fished out of a slot registration in tests.
+        MemoryIcon,
         // Pure geometry for the history view: testable without a DOM.
         ghostGraphParts,
         // v1.7.4 graph geometry: layout world, force model, overlap separation and
@@ -5014,8 +5211,15 @@ h(
             }
           };
 
-          mount('sidebar.panellist', { id: 'hippocampus-panel', order: 60, label: '海马体记忆' }, MemoryIcon);
-          mount('main', { key: 'hippocampus-panel' }, MemoryPanel);
+          // v1.9.12: only seats that EXIST in this DSH slot tree. Verified live through
+          // `cordis_inspect_query(client, Slots, listSubTree)`:
+          //   sidebar.footer.action (root, list) — the entry beside Settings
+          //   shell.overlay         (root, list) — the frame-wide sheet the entry opens
+          //   settings.section      (list)       — the settings page
+          // The previous `sidebar.panellist` seat does not exist here; the registration
+          // was accepted, nothing rendered, and the panel became unreachable.
+          mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
+          mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);
           mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings);
         },
       };
