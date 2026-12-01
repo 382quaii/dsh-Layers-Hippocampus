@@ -4,6 +4,30 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.16] — 2026-12-01
+
+**纠正一个错误诊断：`sidebar.panellist` 一直都在；缺的是「图标 + main 面板」这对，不是座位。**
+
+1.9.12 的判断是「这个 DSH 没有 `sidebar.panellist` 座位，注册被接受但永远不渲染」，于是把入口
+搬到 `sidebar.footer.action`。用 `cordis_inspect_query(client, Slots, listSubTree)` 复核：
+那个座位**渲染着**，且有 8 个 active 占用者（dsh-market ×2、workspace-control ×4、
+dsh-context、rice-guard）。真正的契约是：`sidebar.panellist` 的 **id 是面板图标**，它去
+dispatch **同 id 的 `main` 面板**——dsh-market 就是这么成对注册的
+（`main` key = `SIDEBAR_PANEL_ID` + `panellist` id = `SIDEBAR_PANEL_ID`），并且另带多个
+备用座位，所以宿主一变它是「降级」，我们是「整块消失」。
+
+- **Added — 成对入口**：`main` key `hippocampus-panel`（`MemoryPanelHost`，整页可滚动）+
+  `sidebar.panellist` id `hippocampus-panel`（`MemoryPanelIcon`）。同一个常量
+  `MEMORY_PANEL_ID` 喂两处，测试锁死「一个 id、两半都注册」。
+- **Changed — 降级而不是消失**：图标真的渲染后（`MemoryPanelIcon` 的 mount effect 调
+  `markPanelSeat()`）footer 的「记忆」入口自动隐藏；在那之前它一直在。所以「侧边栏又空了」
+  这种事故最多降级成「入口挪到下方」，不会再无声消失。
+- **Removed — 错误认知派生的无用断言与注释**：`v1102.seats` 里「死座位必须保持死亡」
+  「不得 mount('main')」两条断言被删除（它们正是按错误结论写的）；客户端两处注释里
+  「这个 DSH 没有 panellist 座位 / 左侧栏 host 不了列表」的表述改成真实契约描述。
+- **Tests**：`v1102.seats` 重写为 5 条（座位白名单、成对不变量、组件存在、降级证明、浮层
+  同 store）；`clientSlot`/`v150.ui` 的注册数 3 → 6，并按 id 逐条断言。全套 **744/744**。
+
 ## [1.9.15] — 2026-12-01
 
 **交接之后「继续」变回一个人能按的按钮，而不是一个会自己换会话的定时器。**

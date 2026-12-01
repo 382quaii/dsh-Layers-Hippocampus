@@ -865,16 +865,67 @@
         );
       }
 
-      // ---- v1.9.12 sidebar seat ----------------------------------------------
+      // ---- sidebar entry: the PAIR, and the fallback ---------------------------
       //
-      // The sidebar entry used to mount into `sidebar.panellist`, a seat this DSH no
-      // longer has: the registration was accepted (the name is an open string), the slot
-      // never rendered, and the ONLY way into the memory panel disappeared. The live slot
-      // tree offers two seats that do render:
-      //   - `sidebar.footer.action` (root, list) — one action beside Settings;
-      //   - `shell.overlay`          (root, list) — a frame-wide floating layer.
-      // They are separate components, so the open state lives in a tiny module store
-      // instead of forcing one component to own both seats.
+      // CORRECTION (v1.9.16). v1.9.12 concluded that `sidebar.panellist` "does not
+      // exist in this DSH" and moved the entry to `sidebar.footer.action`. The live
+      // slot tree says otherwise: that seat is rendered and has eight active
+      // occupants (dsh-market ×2, workspace-control ×4, dsh-context, rice-guard).
+      //
+      // What was actually missing is the CONTRACT: a `sidebar.panellist` id is a
+      // panel ICON that addresses the `main` slot with the SAME id — the PAIR is the
+      // feature, one half alone is "an icon that does nothing". dsh-market registers
+      // exactly that pair (`main` key SIDEBAR_PANEL_ID + `panellist` id
+      // SIDEBAR_PANEL_ID) inside `slots.inject`, and additionally holds fallback
+      // seats, so a host without the seat degrades instead of going dark.
+      //
+      // This file therefore mounts the pair (icon + main panel) AND keeps the footer
+      // entry as a fallback that hides itself the moment the icon actually renders.
+      const MEMORY_PANEL_ID = 'hippocampus-panel';
+
+      /** Flipped by MemoryPanelIcon on mount: proof that the real icon rendered. */
+      const panelSeatStore = { supported: false, listeners: new Set() };
+
+      function markPanelSeat() {
+        if (panelSeatStore.supported) return;
+        panelSeatStore.supported = true;
+        for (const listener of panelSeatStore.listeners) {
+          try {
+            listener();
+          } catch (error) {
+            report('panel seat listener', error);
+          }
+        }
+      }
+
+      function usePanelSeat() {
+        const [supported, setSupported] = React.useState(panelSeatStore.supported);
+        React.useEffect(() => {
+          const listener = () => setSupported(panelSeatStore.supported);
+          panelSeatStore.listeners.add(listener);
+          return () => panelSeatStore.listeners.delete(listener);
+        }, []);
+        return supported;
+      }
+
+      /** The `main` half of the pair: the panel a sidebar icon dispatches. */
+      function MemoryPanelHost() {
+        return h('div', { style: { height: '100%', minHeight: 0, overflow: 'auto' } }, h(MemoryPanel));
+      }
+
+      /** The `sidebar.panellist` half: one icon, plus the proof it rendered. */
+      function MemoryPanelIcon(owner = {}) {
+        React.useEffect(() => {
+          markPanelSeat();
+        }, []);
+        return h(MemoryIcon, {
+          size: owner && owner.size ? owner.size : 16,
+          active: owner ? owner.active === true : false,
+        });
+      }
+
+      // The fallback: a footer action (hidden once the real icon renders) and the
+      // sheet it opens. Two components share one open state through this store.
       const memoryPanelStore = { open: false, listeners: new Set() };
 
       function setMemoryPanelOpen(next) {
@@ -900,38 +951,34 @@
         return open;
       }
 
-      /** The sidebar-foot action: the one always-reachable entry to the panel. */
+      /** The FALLBACK entry: hidden while the real sidebar icon renders. */
       function SidebarMemoryAction() {
         const open = useMemoryPanelOpen();
+        const seat = usePanelSeat();
+        if (seat) return null;
         return h(
-          React.Fragment,
-          null,
-          h(SidebarResumeButton, { key: 'resume' }),
-          h(
-            'button',
-            {
-              key: 'memory',
-              type: 'button',
-              title: '海马体记忆：打开面板（Esc 关闭）',
-              'aria-label': '海马体记忆',
-              'aria-expanded': open ? 'true' : 'false',
-              onClick: () => setMemoryPanelOpen(!memoryPanelStore.open),
-              style: {
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '5px 9px',
-                background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
-                border: 'none',
-                borderRadius: 8,
-                color: palette.text,
-                cursor: 'pointer',
-                font: 'inherit',
-              },
+          'button',
+          {
+            type: 'button',
+            title: '海马体记忆：打开面板（Esc 关闭）',
+            'aria-label': '海马体记忆',
+            'aria-expanded': open ? 'true' : 'false',
+            onClick: () => setMemoryPanelOpen(!memoryPanelStore.open),
+            style: {
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 9px',
+              background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
+              border: 'none',
+              borderRadius: 8,
+              color: palette.text,
+              cursor: 'pointer',
+              font: 'inherit',
             },
-            h(MemoryIcon, { size: 16, active: open }),
-            h('span', { style: { fontSize: 12 } }, '记忆'),
-          ),
+          },
+          h(MemoryIcon, { size: 16, active: open }),
+          h('span', { style: { fontSize: 12 } }, '记忆'),
         );
       }
 
@@ -942,9 +989,8 @@
       // person into an empty second conversation). This is the deliberate half: one
       // button, visible only while a handoff summary is worth continuing, and the
       // click does exactly what the "+" button does — the Host's own
-      // `uiWorkspace.startSession` action (see SidebarResumeButton below).
-      // the Host's own new-conversation action. No polling controller, no timer that
-      // switches the screen under you.
+      // `uiWorkspace.startSession`. No polling controller, no timer that switches
+      // the screen under you.
       const RESUME_POLL_MS = 20000;
       /** A marker older than this is no longer "continue where you left off". */
       const RESUME_WINDOW_MS = 72 * 60 * 60 * 1000;
@@ -1036,10 +1082,11 @@
 
       // ---- v1.9.13 tag rail ---------------------------------------------------
       //
-      // The left sidebar cannot host a list in this DSH (there is no panellist seat),
-      // so the tag view lives INSIDE the memory sheet as a collapsible rail. It is a
-      // real browser: counts come from the same /memories projection the panel uses,
-      // and clicking a tag narrows the list. The preference persists per browser.
+      // The rail lives INSIDE the memory panel because `sidebar.panellist` is an
+      // ICON rail (one icon per panel id), not a list host: the shell renders the
+      // icon there and the content in the `main` panel. The rail is a real browser —
+      // counts come from the same /memories projection the panel uses, and clicking
+      // a tag narrows the list. The preference persists per browser.
       const TAG_RAIL_KEY = 'hippocampus:tag-rail';
       function readTagRail() {
         try {
@@ -5580,10 +5627,17 @@ h(
           }
           if (!slots || typeof slots.inject !== 'function' || typeof slots.register !== 'function') return;
 
-          const mount = (name, options, component) => {
+          const mount = (name, options, component, onInjected = null) => {
             try {
               slots.inject(name, () => {
                 try {
+                  if (typeof onInjected === 'function') {
+                    try {
+                      onInjected();
+                    } catch (error) {
+                      report(`inject hook ${name}`, error);
+                    }
+                  }
                   return slots.register({ name, ...options }, component);
                 } catch (error) {
                   report(`register ${name}`, error);
@@ -5595,13 +5649,19 @@ h(
             }
           };
 
-          // v1.9.12: only seats that EXIST in this DSH slot tree. Verified live through
-          // `cordis_inspect_query(client, Slots, listSubTree)`:
-          //   sidebar.footer.action (root, list) — the entry beside Settings
-          //   shell.overlay         (root, list) — the frame-wide sheet the entry opens
-          //   settings.section      (list)       — the settings page
-          // The previous `sidebar.panellist` seat does not exist here; the registration
-          // was accepted, nothing rendered, and the panel became unreachable.
+          // Every seat below was verified live through
+          // `cordis_inspect_query(client, Slots, listSubTree)` — and the list is
+          // pinned by `test/v1102.seats.test.js`, because a seat name is an open
+          // string: a wrong one registers, renders nothing, and fails in silence.
+          //
+          //   sidebar.panellist  + main        the real entry: an icon PAIRED with a
+          //                                    main panel under the same id
+          //   sidebar.footer.action           fallback entry (hides once the icon renders)
+          //   shell.overlay                   the fallback sheet that entry opens
+          //   settings.section                the settings page
+          mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
+          mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
+          mount('sidebar.footer.action', { id: 'hippocampus-resume', order: 31, label: '续接' }, SidebarResumeButton);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
           mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);
           mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings);

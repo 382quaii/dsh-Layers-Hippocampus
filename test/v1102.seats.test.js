@@ -1,13 +1,19 @@
 /**
  * v1.9.12 — slot seats must exist, and that has to be enforceable without a browser.
  *
- * The sidebar entry mounted into `sidebar.panellist`. This DSH has no such seat: the
- * registration was accepted (slot names are open strings), nothing ever rendered, and
- * the memory panel became unreachable — a whole feature silently missing for weeks.
+ * v1.9.12 mounted the panel into `sidebar.panellist` and concluded from an empty
+ * screen that the seat was gone, then moved the entry to `sidebar.footer.action`.
+ * v1.9.16 corrects the record: the seat EXISTS and renders (eight active occupants:
+ * dsh-market ×2, workspace-control ×4, dsh-context, rice-guard). What the entry was
+ * missing is the PAIR — a `sidebar.panellist` id is a panel icon that addresses the
+ * `main` slot with the SAME id. That is the contract dsh-market follows, and one
+ * half alone is an icon that dispatches nothing.
  *
- * `cordis_inspect_query(client, Slots, listSubTree)` is the authority for which seats
- * exist. This test pins the list so adding a seat requires updating BOTH places, and a
- * removed seat fails here instead of in production.
+ * `cordis_inspect_query(client, Slots, listSubTree)` is the authority for which
+ * seats exist. This test pins the mounted set so a new seat must be verified in
+ * BOTH places, and locks the pair invariant plus the fallback discipline: if the
+ * real icon ever stops rendering, the footer entry is what keeps the panel
+ * reachable — the failure mode that cost weeks of "the sidebar is empty".
  */
 
 import assert from 'node:assert/strict';
@@ -20,7 +26,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLIENT = path.join(ROOT, 'ui', 'client.js');
 
 /** Seats verified live in this DSH slot tree (client Slots listSubTree). */
-const LIVE_SEATS = ['sidebar.footer.action', 'shell.overlay', 'settings.section'];
+const LIVE_SEATS = [
+  'main',
+  'settings.section',
+  'shell.overlay',
+  'sidebar.footer.action',
+  'sidebar.panellist',
+];
 
 const source = fs.readFileSync(CLIENT, 'utf8');
 
@@ -39,20 +51,45 @@ test('v1101 the client mounts ONLY into seats this DSH actually renders', () => 
   assert.deepEqual(mountedSeats(source), [...LIVE_SEATS].sort());
 });
 
-test('v1101 the dead seat is gone and stays gone', () => {
-  assert.equal(source.includes("mount('sidebar.panellist'"), false);
-  assert.equal(LIVE_SEATS.includes('sidebar.panellist'), false);
-  // The old panel entry lived here; a comment may mention it, a mount may not.
-  assert.equal(/mount\('main'/.test(source), false, 'the keyed `main` seat was unreachable without a sidebar entry');
+test('v1101 the sidebar entry is a PAIR: one id, one icon, one main panel', () => {
+  // One constant, used by both halves. Two literals would drift the moment one is
+  // edited, and the drift is invisible: the icon renders and clicking it is a no-op.
+  assert.match(source, /const MEMORY_PANEL_ID = '([^']+)'/);
+  const id = /const MEMORY_PANEL_ID = '([^']+)'/.exec(source)[1];
+  assert.ok(
+    new RegExp(`mount\\('main', \\{ key: MEMORY_PANEL_ID \\}`).test(source),
+    'the main panel must be registered under MEMORY_PANEL_ID',
+  );
+  assert.ok(
+    new RegExp(`mount\\(\\s*'sidebar\\.panellist',\\s*\\{ id: MEMORY_PANEL_ID`).test(source),
+    'the icon must be registered under the SAME id as the main panel',
+  );
+  assert.ok(id.length > 0);
 });
 
 test('v1101 every mounted component is actually defined in the bundle', () => {
-  for (const name of ['SidebarMemoryAction', 'MemoryOverlay', 'MemorySettings']) {
+  for (const name of [
+    'SidebarMemoryAction',
+    'SidebarResumeButton',
+    'MemoryOverlay',
+    'MemorySettings',
+    'MemoryPanelHost',
+    'MemoryPanelIcon',
+  ]) {
     assert.match(source, new RegExp(`function ${name}\\b`), `${name} must be defined`);
   }
 });
 
-test('v1101 the overlay is reachable from the entry (one store, not two components owning state)', () => {
+test('v1101 the fallback entry hides itself only on PROOF that the icon rendered', () => {
+  // The icon flips the store from its own mount effect; the inject callback alone
+  // proves only that the seat EXISTS, not that the shell rendered it.
+  assert.match(source, /function MemoryPanelIcon[\s\S]{0,400}markPanelSeat\(\)/);
+  assert.match(source, /React\.useEffect\(\(\) => \{\s*markPanelSeat\(\);\s*\}, \[\]\)/);
+  // And the footer entry is what remains when that proof never arrives.
+  assert.match(source, /function SidebarMemoryAction\(\)[\s\S]{0,300}const seat = usePanelSeat\(\);\s*if \(seat\) return null;/);
+});
+
+test('v1101 the overlay is reachable from the fallback entry (one store, not two components owning state)', () => {
   assert.match(source, /const memoryPanelStore = \{ open: false, listeners: new Set\(\) \}/);
   // The entry opens it, the sheet closes it, and Esc closes it.
   assert.match(source, /setMemoryPanelOpen\(!memoryPanelStore\.open\)/);

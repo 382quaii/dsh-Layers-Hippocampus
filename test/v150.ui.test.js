@@ -122,7 +122,7 @@ function strictSlots() {
 // 1. Bundle activation + exported helpers.
 // ---------------------------------------------------------------------------
 
-test('v1.5.0 bundle still activates: one factory, inject slots, three registrations', () => {
+test('v1.5.0 bundle still activates: one factory, inject slots, six registrations', () => {
   const { captured } = loadBundle();
   assert.equal(captured.id, 'dsh-layers-hippocampus');
   assert.equal(typeof captured.factory, 'function');
@@ -135,8 +135,17 @@ test('v1.5.0 bundle still activates: one factory, inject slots, three registrati
 
   const host = strictSlots();
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
-  assert.deepEqual(host.injected, ['sidebar.footer.action', 'shell.overlay', 'settings.section']);
-  assert.equal(host.registrations.length, 3);
+  // v1.9.16: the pair (main panel + its sidebar icon) comes first, then the
+  // fallback footer entry, the resume button, the sheet and the settings page.
+  assert.deepEqual(host.injected, [
+    'main',
+    'sidebar.panellist',
+    'sidebar.footer.action',
+    'sidebar.footer.action',
+    'shell.overlay',
+    'settings.section',
+  ]);
+  assert.equal(host.registrations.length, 6);
 });
 
 test('the factory stays inert when react is missing', () => {
@@ -374,7 +383,7 @@ test('the transfer flow requires a second explicit confirmation before the POST 
     assert.ok(source.includes(marker), `transfer confirmation must contain ${marker}`);
   }
   // Step 2 is the only branch that can call submit(); step 1 only advances.
-  const component = source.slice(source.indexOf('function CrossSpaceTransferUI'), source.indexOf('function MemoryPanel'));
+  const component = source.slice(source.indexOf('function CrossSpaceTransferUI'), source.indexOf('function MemoryPanel()'));
   const submitCalls = component.match(/onClick: submit/g) ?? [];
   assert.equal(submitCalls.length, 1, 'the POST handler is wired to exactly one button');
   assert.ok(component.indexOf('onClick: submit') > component.indexOf('step === 1'), 'submit only renders in the second step');

@@ -119,21 +119,41 @@ test('the factory survives a missing react module', () => {
   assert.doesNotThrow(() => module.apply({}));
 });
 
-test('apply registers the three slots through inject, never raw register', () => {
+test('apply registers the six slots through inject, never raw register', () => {
   const { makeModule } = loadBundle();
   const module = makeModule();
   assert.deepEqual(module.inject, ['slots']);
 
   const host = strictSlots();
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
-  assert.deepEqual(host.injected, ['sidebar.footer.action', 'shell.overlay', 'settings.section']);
+  assert.deepEqual(host.injected, [
+    'main',
+    'sidebar.panellist',
+    'sidebar.footer.action',
+    'sidebar.footer.action',
+    'shell.overlay',
+    'settings.section',
+  ]);
 
-  const byName = Object.fromEntries(host.registrations.map((entry) => [entry.options.name, entry.options]));
-  // v1.9.12: `sidebar.panellist` is not a seat in this DSH; the entry moved to the
-  // existing `sidebar.footer.action` and the panel to the frame-wide `shell.overlay`.
-  assert.deepEqual(byName['sidebar.footer.action'], { name: 'sidebar.footer.action', id: 'hippocampus-open', order: 30, label: '海马体记忆' });
-  assert.deepEqual(byName['shell.overlay'], { name: 'shell.overlay', id: 'hippocampus-overlay', order: 30, label: '海马体记忆' });
-  assert.deepEqual(byName['settings.section'], { name: 'settings.section', id: 'hippocampus-settings', order: 25, label: '海马体记忆' });
+  const byName = (name) => host.registrations.filter((entry) => entry.options.name === name).map((entry) => entry.options);
+  // v1.9.16: the real entry is the PAIR — a `main` panel keyed by the panel id and
+  // the sidebar icon registered under the SAME id. (v1.9.12 wrongly concluded this
+  // seat did not exist and kept only the footer fallback.)
+  assert.deepEqual(byName('main'), [{ name: 'main', key: 'hippocampus-panel' }]);
+  assert.deepEqual(byName('sidebar.panellist'), [
+    { name: 'sidebar.panellist', id: 'hippocampus-panel', order: 60, label: '海马体记忆' },
+  ]);
+  const footer = byName('sidebar.footer.action');
+  assert.deepEqual(footer, [
+    { name: 'sidebar.footer.action', id: 'hippocampus-resume', order: 31, label: '续接' },
+    { name: 'sidebar.footer.action', id: 'hippocampus-open', order: 30, label: '海马体记忆' },
+  ]);
+  assert.deepEqual(byName('shell.overlay'), [
+    { name: 'shell.overlay', id: 'hippocampus-overlay', order: 30, label: '海马体记忆' },
+  ]);
+  assert.deepEqual(byName('settings.section'), [
+    { name: 'settings.section', id: 'hippocampus-settings', order: 25, label: '海马体记忆' },
+  ]);
   for (const entry of host.registrations) assert.equal(typeof entry.component, 'function');
 });
 
@@ -161,7 +181,13 @@ test('a throwing register is contained and the other slots still mount', () => {
       },
     },
   });
-  assert.deepEqual(registered, ['sidebar.footer.action', 'settings.section']);
+  assert.deepEqual(registered, [
+    'main',
+    'sidebar.panellist',
+    'sidebar.footer.action',
+    'sidebar.footer.action',
+    'settings.section',
+  ]);
   assert.ok(warnings.some((line) => line.includes('shell.overlay')), 'the failure is reported, not rethrown');
 });
 
@@ -366,6 +392,6 @@ test('the manifest points ./client at a real file and declares a web client', ()
   assert.equal(manifest.dsh.client.platform, 'web');
   assert.equal(manifest.dsh.client.immediately, undefined, 'the UI must not be boot-critical');
   assert.equal(manifest.name, 'dsh-layers-hippocampus');
-  assert.equal(manifest.version, '1.9.15');
+  assert.equal(manifest.version, '1.9.16');
   assert.ok(manifest.dsh.client.inject === undefined || Array.isArray(manifest.dsh.client.inject));
 });
