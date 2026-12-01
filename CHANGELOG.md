@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.19] — 2026-12-01
+
+**面板"闪一下就没"＝渲染抛错被宿主卸载；这一版把错误显示出来。**
+
+用户实测把范围缩到很小：两颗图标都渲染（说明宿主确实调用我们的图标函数），点任意一颗都能
+看到面板顶部的粉色 banner 闪一帧，然后面板消失。这不是座位问题，是**第一次/第二次渲染抛错后
+宿主把占用者卸载**——所以中栏回到空白，且界面上一句话都没有。
+
+- **Added — `PanelErrorBoundary`**：抛错时在面板位置画出错误名、消息与 stack 前 1200 字
+  （class 组件惰性构造，测试替身没有 `React.Component` 时退化为直接渲染，bundle 不会加载失败）。
+- **Changed — 诊断页变纯静态**：`hp-diag` 的 `main` 现在渲染只有一块粉色文字的
+  `DiagnosticPanel`。它若留在屏幕上，说明宿主托管没问题、崩在 `MemoryPanel` 里；它若也消失，
+  说明这个 shell 不接受插件托管的主面板，入口要改走右栏（`sidebar.right.pane.tab`）。
+
 ## [1.9.18] — 2026-12-01
 
 **诊断版：图标为什么是空白方块，主面板为什么 `active:false`。**

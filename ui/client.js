@@ -924,6 +924,48 @@
         return supported;
       }
 
+      /**
+       * v1.9.19: an error boundary around the panel.
+       *
+       * "The panel appears and vanishes in the same frame" is not a styling bug: the
+       * owner unmounts the occupant as soon as our render throws, so the previous
+       * build showed a flash of banner and then a blank main column with no message
+       * anywhere. A boundary turns that into visible text.
+       *
+       * Built lazily because a test double may not implement React.Component.
+       */
+      const PanelErrorBoundary = (() => {
+        if (!React || typeof React.Component !== 'function') return null;
+        return class PanelErrorBoundary extends React.Component {
+          constructor(props) {
+            super(props);
+            this.state = { error: null };
+          }
+
+          static getDerivedStateFromError(error) {
+            return { error };
+          }
+
+          componentDidCatch(error) {
+            report('memory panel render', error);
+          }
+
+          render() {
+            if (this.state.error) {
+              const error = this.state.error;
+              return h(
+                'div',
+                { style: { padding: 16, fontFamily: 'ui-monospace, monospace', fontSize: 12, color: '#d9534f' } },
+                h('div', { style: { fontWeight: 700, marginBottom: 6 } }, '海马体面板渲染失败'),
+                h('div', null, `${(error && error.name) || 'Error'}: ${(error && error.message) || String(error)}`),
+                h('pre', { style: { marginTop: 8, whiteSpace: 'pre-wrap', opacity: 0.75 } }, String((error && error.stack) || '').slice(0, 1200)),
+              );
+            }
+            return this.props.children;
+          }
+        };
+      })();
+
       /** The `main` half of the pair: the panel a sidebar icon dispatches. */
       function MemoryPanelHost() {
         return h(
@@ -944,7 +986,30 @@
             },
             'HIPPOCAMPUS PANEL · diagnostic',
           ),
-          h(MemoryPanel),
+          PanelErrorBoundary ? h(PanelErrorBoundary, null, h(MemoryPanel)) : h(MemoryPanel),
+        );
+      }
+
+      /**
+       * v1.9.19 diagnostic twin panel: hosting ONLY, no MemoryPanel.
+       *
+       * If this stays on screen the shell hosts plugin panels fine and the crash is
+       * inside MemoryPanel; if it vanishes too, the shell refuses the panel.
+       */
+      function DiagnosticPanel() {
+        return h(
+          'div',
+          {
+            style: {
+              padding: 24,
+              background: '#ff0060',
+              color: '#fff',
+              fontFamily: 'ui-monospace, monospace',
+              fontSize: 14,
+            },
+          },
+          h('div', { style: { fontWeight: 700, marginBottom: 8 } }, 'HP-DIAG PANEL'),
+          h('div', null, 'shell hosting works · 这个面板若停留在此，说明 main 派发正常'),
         );
       }
 
@@ -5743,7 +5808,7 @@ h(
           // v1.9.18 diagnostic twin under a different id — same code path. If THIS
           // one is active:true and the real id is not, the id/state is the variable;
           // if both are inactive, it is our registration, not the key.
-          mountDirect('main', { key: 'hp-diag' }, MemoryPanelHost);
+          mountDirect('main', { key: 'hp-diag' }, DiagnosticPanel);
           mountDirect('sidebar.panellist', { id: 'hp-diag', order: 61, label: '海马体诊断' }, DiagnosticIcon);
           mount('sidebar.footer.action', { id: 'hippocampus-resume', order: 31, label: '续接' }, SidebarResumeButton);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
