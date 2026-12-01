@@ -114,7 +114,7 @@ function normalizeForce(force) {
  * @param {() => object|null} [deps.probe]    current pressure/marker snapshot
  * @param {(input: { force: string, reason: string, runId: number, context: object|null }) => Promise<object>} deps.run
  */
-export function createHandoffCoordinator({ clock, logger = null, policy = () => ({}), probe = null, run } = {}) {
+export function createHandoffCoordinator({ clock, logger = null, policy = () => ({}), probe = null, run, onStart = null, onSettle = null } = {}) {
   if (typeof run !== 'function') throw new TypeError('createHandoffCoordinator requires a run() executor');
 
   const now = () => {
@@ -143,6 +143,22 @@ export function createHandoffCoordinator({ clock, logger = null, policy = () => 
       logger?.warn?.(`hippocampus: handoff ${message}`);
     } catch {
       /* logging must never break the queue */
+    }
+  };
+
+  /**
+   * v1.9.10: the two visibility seams. `onStart` fires SYNCHRONOUSLY before the runner
+   * is invoked (so a notice explaining "this may take a moment" is already in the
+   * conversation before the blocking part), and `onSettle` fires when the run really
+   * finishes — including after the caller's budget expired, which is the only way the
+   * person can still learn that the memory was written. Both are best-effort.
+   */
+  const fireHook = (hook, payload) => {
+    if (typeof hook !== 'function') return;
+    try {
+      hook(payload);
+    } catch (error) {
+      warn(`hook failed: ${error?.message ?? error}`);
     }
   };
 
@@ -253,6 +269,9 @@ export function createHandoffCoordinator({ clock, logger = null, policy = () => 
     }
     lastStartedAt = startedAt;
 
+    // v1.9.10: the notice must exist BEFORE the blocking distillation starts.
+    fireHook(onStart, { source: request.source, context, force: request.force, runId });
+
     const execute = Promise.resolve().then(() =>
       run({ force: request.force, reason: request.source, runId, context }),
     );
@@ -267,6 +286,7 @@ export function createHandoffCoordinator({ clock, logger = null, policy = () => 
         releaseRun(runId);
         const outcome = buildOutcome({ status: HANDOFF_STATUS.WATCHDOG, runId, source: request.source, decision, waitedMs: now() - startedAt });
         lastResult = outcome;
+        fireHook(onSettle, { source: request.source, context, outcome });
         pumpPending();
       }, activePolicy.maxRunMs);
       watchdog.unref?.();
@@ -285,6 +305,7 @@ export function createHandoffCoordinator({ clock, logger = null, policy = () => 
           waitedMs: now() - startedAt,
         });
         lastResult = outcome;
+        fireHook(onSettle, { source: request.source, context, outcome });
         pumpPending();
         return outcome;
       },
@@ -301,6 +322,7 @@ export function createHandoffCoordinator({ clock, logger = null, policy = () => 
         });
         lastResult = outcome;
         warn(`failed (${request.source}): ${outcome.error.code}`);
+        fireHook(onSettle, { source: request.source, context, outcome });
         pumpPending();
         return outcome;
       },

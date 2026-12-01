@@ -4,6 +4,31 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.10] — 2026-12-01
+
+**交接不再无声：marker 写下契约，人真的会被告知，命令失效会喊出来。**
+
+2026-12-01 那次事故被误判了四次（崩溃、死锁、网络、hub），因为交接是**不可见**的：唯一
+可观测的现象是「它不回话了」。这一版把三件事变成持久事实。
+
+- **Added — marker v2（`schema: 2`）**：新增 `nextSessionRequired`（成功交接才为 true，
+  摘要失败的降级 marker 一律 false —— 没摘要就不能声称已交接）、`handoffEpoch`
+  （`session:压力带`，与协调器去重同源）、`reason`、`visibleNotice`（是否真的通知到、
+  走的哪个通道）。`handoffState()` 对 v1 marker 逐字段兜底，`undefined` 不会被当成 true。
+- **Added — L2 可见性**：`agent.inject()`（DSH 唯一合法的可见通道，记成 `agent/inbox/spliced`）。
+  触发**前**发一条「正在固化记忆」、结束时发「已固化，请新建对话续接」/「固化失败，可继续对话」；
+  文案硬编码 `[系统通知]` 前缀、120 字符上限，`memory:policy` 加一条常驻规则禁止模型复述它。
+  协调器新增 `onStart` / `onSettle` 两个钩子：`onStart` 在阻塞蒸馏**之前**同步触发，
+  `onSettle` 在预算超时、调用方已返回之后仍会触发。
+- **Added — 命令降级可见（C4）**：宿主缺 `commands` 服务时不再静默跳过 —— 写 warn（点明
+  「/memory 行会被当作普通文本发给模型」）、`runtime.commandsAvailable=false`、
+  `[Task State]` 出现 `cmd=off`、状态面板出现 `commands.available=false`。
+- **Prompt**：`[交接标记]` 在 `nextSessionRequired` 为真时加一句「本会话已交接，请提示用户
+  新建对话续接」。
+- **Tests — `test/v1100.visibility.test.js`（9 例）**：marker v2 成功/降级/v1 兼容三态、
+  通知先于蒸馏、marker 记录通道、无 `inject()` 降级为 `none`、policy 含禁复述规则、
+  缺 commands 的告警与 `cmd=off`、有 commands 时不误报。
+
 ## [1.9.9] — 2026-12-01
 
 **谁是折叠的唯一负责人：探测到外部折叠者就让出，但绝不让出交接。**

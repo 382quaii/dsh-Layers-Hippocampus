@@ -163,8 +163,16 @@ export const FOLD_BATCH = 5;
 export const FOLDED_TAG = 'status:folded';
 /** Tag written on a monthly memo. */
 export const MONTHLY_TAG = 'status:monthly';
-/** Snapshot shape for state/handoff.json (v1.5.0 session rollover). */
-export const HANDOFF_SCHEMA = 1;
+/**
+ * Snapshot shape for state/handoff.json (v1.5.0 session rollover).
+ *
+ * v1.9.10 -> 2: the marker now states whether the conversation is EXPECTED to move to a
+ * new session (`nextSessionRequired`), which pressure band it belongs to
+ * (`handoffEpoch`) and whether the person was actually told (`visibleNotice`). A v1
+ * marker is still readable — `handoffState()` defaults the missing fields instead of
+ * letting every caller invent a meaning for `undefined`.
+ */
+export const HANDOFF_SCHEMA = 2;
 /** Tag written on the L1.5 tail summary produced by an automatic handoff. */
 export const HANDOFF_TAG = 'status:handoff';
 /** Session-key used when the host does not publish a session id. */
@@ -2024,7 +2032,16 @@ export class Memory {
     }
     // Keep provenance even after consumption (consumedBy/consumedAt are how the
     // next boot can tell "handed off" from "never handed off").
-    return { ...marker, active: marker.active === true };
+    return {
+      ...marker,
+      active: marker.active === true,
+      // v1.9.10 (marker v2): a v1 marker carries none of these. Defaulting here keeps
+      // every reader honest — `undefined` would let a caller treat "unknown" as "true".
+      nextSessionRequired: marker.nextSessionRequired === true,
+      handoffEpoch: typeof marker.handoffEpoch === 'string' ? marker.handoffEpoch : null,
+      reason: typeof marker.reason === 'string' ? marker.reason : null,
+      visibleNotice: marker.visibleNotice && typeof marker.visibleNotice === 'object' ? marker.visibleNotice : null,
+    };
   }
 
   /**
@@ -2248,7 +2265,7 @@ export class Memory {
     };
   }
 
-  async checkHandoff({ now = this.clock.now(), distill = true, timeoutMs = HANDOFF_TIMEOUT_MS, force = false } = {}) {
+  async checkHandoff({ now = this.clock.now(), distill = true, timeoutMs = HANDOFF_TIMEOUT_MS, force = false, reason = 'threshold', visibleNotice = null } = {}) {
     this.assertOpen();
     const usage = this.sessionUsage();
     const native = this.context.nativeState({ now, sessionTokens: usage.tokens });
@@ -2323,6 +2340,25 @@ export class Memory {
       state: failure ? HANDOFF_STATES.FAILED : HANDOFF_STATES.ACTIVE,
       degraded: Boolean(failure),
       at: now,
+      // v1.9.10 (marker v2) — three facts the next conversation needs:
+      //  - `nextSessionRequired`: this handoff SUCCEEDED, so the conversation is
+      //    expected to continue in a new session. A FAILED distillation must never
+      //    claim that: the summary does not exist, so staying here is correct.
+      //  - `handoffEpoch`: session + pressure band. It is the same pair the coordinator
+      //    dedupes on, so "did this band already hand off?" has one answer everywhere.
+      //  - `visibleNotice`: whether the person was actually told (C3). A silent handoff
+      //    is indistinguishable from a hang, which is how 2026-12-01 was misdiagnosed.
+      nextSessionRequired: !failure,
+      handoffEpoch: `${usage.sessionId ?? 'ctx'}:${Math.round((Number(native.projectedRatio) || 0) * 100)}`,
+      reason: String(reason ?? 'threshold').slice(0, 40),
+      visibleNotice:
+        visibleNotice && typeof visibleNotice === 'object'
+          ? {
+              sent: visibleNotice.sent === true,
+              channel: String(visibleNotice.channel ?? 'none').slice(0, 16),
+              at: Number(visibleNotice.at) || now,
+            }
+          : null,
       // Provenance matters: a context-window fallback is not a session measurement.
       tokenSource: usage.sessionId === null ? 'context-window' : 'session',
       sessionId: usage.sessionId,

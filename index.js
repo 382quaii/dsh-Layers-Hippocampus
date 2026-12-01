@@ -85,7 +85,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.9',
+  version: '1.9.10',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -446,6 +446,50 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
   runtimeRef = runtime;
 
   /**
+   * v1.9.10 — L2 handoff visibility (C3).
+   *
+   * DSH forbids a plugin to append a `system/message` (dsh-doc `practices.md` §21: an
+   * unknown stored event type must carry `ignorable: true`, and live `Session.append()`
+   * cannot set it). The legal, always-delivered channel is `agent.inject()`: it is
+   * recorded as `agent/inbox/spliced` and enters the next admitted step, so the person
+   * actually sees it in the transcript.
+   *
+   * The price is honest — the MODEL reads it too. Hence: a fixed `[系统通知]` prefix, a
+   * 120-character cap, one injection per phase, and a rule in `memory:policy` telling the
+   * model not to repeat it back.
+   */
+  const NOTICE_PREFIX = '[系统通知]';
+  const NOTICE_MAX_CHARS = 120;
+  runtime.injectNotice = (agent, text) => {
+    const body = `${NOTICE_PREFIX} ${String(text ?? '').replace(/\s+/g, ' ').trim()}`.slice(0, NOTICE_MAX_CHARS);
+    if (typeof agent?.inject !== 'function') return { sent: false, channel: 'none', text: body };
+    try {
+      agent.inject(body);
+      return { sent: true, channel: 'inject', text: body };
+    } catch {
+      try {
+        agent.inject([{ type: 'text', text: body }]);
+        return { sent: true, channel: 'inject', text: body };
+      } catch (error) {
+        runtime.logger?.warn?.(`hippocampus/notice: inject failed: ${error?.message ?? error}`);
+        return { sent: false, channel: 'none', text: body };
+      }
+    }
+  };
+  runtime.notifyHandoff = ({ phase, source = 'handoff', agent = null, error = null } = {}) => {
+    const text =
+      phase === 'start'
+        ? '正在固化本会话记忆（交接），请求会被短暂放行。完成前请不要关闭窗口。'
+        : phase === 'failed' || phase === 'degraded'
+          ? `记忆固化失败（${error?.code ?? 'MEM_E_HANDOFF_FAILED'}），本会话未交接，可继续对话。`
+          : '记忆已固化。本会话已交接，请新建对话续接。';
+    const outcome = runtime.injectNotice(agent, text);
+    const notice = { at: runtime.memory?.clock?.now?.() ?? Date.now(), phase, source, ...outcome };
+    runtime.lastHandoffNotice = notice;
+    return notice;
+  };
+
+  /**
    * v1.9.8 — the ONE handoff entry point (see src/handoff/coordinator.js).
    *
    * Six paths used to call `memory.checkHandoff()` directly and only one of them had a
@@ -477,11 +521,29 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     // The ONLY bare checkHandoff call outside the engine. `'early'`/`'manual'` were
     // already validated against the re-handoff delta by the coordinator, so the engine
     // boolean (which bypasses every gate) is only set for those two verbs.
-    run: ({ force }) =>
+    run: ({ force, reason }) =>
       runtime.memory.checkHandoff({
         now: runtime.memory.clock.now(),
         force: force === FORCE.EARLY || force === FORCE.MANUAL,
+        reason: reason ?? 'threshold',
+        // v1.9.10: the marker records whether the person was actually told, and through
+        // which channel — a silent handoff is indistinguishable from a hang.
+        visibleNotice: runtime.lastHandoffNotice ?? null,
       }),
+    // v1.9.10 visibility seams: the "starting" notice lands BEFORE the blocking part,
+    // and the settle notice lands even when the caller's budget already expired.
+    onStart: ({ source, context }) => {
+      runtime.notifyHandoff({ phase: 'start', source, agent: context?.agent ?? null });
+    },
+    onSettle: ({ source, context, outcome }) => {
+      const failed = outcome?.status === HANDOFF_STATUS.ERROR || outcome?.status === HANDOFF_STATUS.DEGRADED;
+      runtime.notifyHandoff({
+        phase: failed ? 'failed' : 'done',
+        source,
+        agent: context?.agent ?? null,
+        error: outcome?.error ?? null,
+      });
+    },
   });
   memory.setHandoffCoordinator?.(runtime.handoff);
 
@@ -788,6 +850,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     } catch {
       /* ignore */
     }
+    // v1.9.10: `/memory` is dead without the host's commands service, and a dead command
+    // looks exactly like "the plugin ignored me". One token in the volatile tail.
+    if (runtime.commandsAvailable === false) fields.cmd = 'cmd=off';
     const text = renderStateLine(fields, { maxChars: budget });
     runtime.statePointerCache = { at: now, text };
     return text;
@@ -1287,6 +1352,10 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
             '[交接标记] 上下文已接近原生窗口上限，末尾摘要已存为 L1.5。',
             '新会话从该摘要继续即可；本插件不能保证一个会话永生不死，只能保证人格不死。',
             handoff.summaryEventId ? `摘要事件：${handoff.summaryEventId}` : null,
+            // v1.9.10 (marker v2): the summary exists, so the conversation is EXPECTED
+            // to continue elsewhere. Saying it in the prompt is the only way a model
+            // learns it without the person explaining it again.
+            handoff.nextSessionRequired ? '本会话已交接：请提示用户新建对话续接，不要在本会话里继续长任务。' : null,
           ]
             .filter(Boolean)
             .join('\n')
@@ -1569,6 +1638,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
           projectedRatio: gateRatio,
           rolloverDue: true,
           marker: memory.handoffState(),
+          // v1.9.10: the coordinator hands this to `onStart`, which is where the
+          // visible notice is injected.
+          agent,
         },
       });
       const handed = outcome.result ?? null;
@@ -1612,6 +1684,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
           projectedRatio: gateRatio,
           rolloverDue: true,
           marker: memory.handoffState(),
+          // v1.9.10: the coordinator hands this to `onStart`, which is where the
+          // visible notice is injected.
+          agent,
         },
       });
       const forced = outcome.result ?? null;
@@ -1646,6 +1721,7 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
           rolloverDue: true,
           hardExceeded: true,
           marker: memory.handoffState(),
+          agent,
         },
       });
       handoff = outcome.result ?? null;
@@ -1852,6 +1928,8 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     } catch {
       /* the panel must survive a failed probe */
     }
+    // v1.9.10: a missing commands service is a real, invisible failure mode otherwise.
+    panel.commands = { available: runtime.commandsAvailable !== false };
     return panel;
   };
 
@@ -3774,6 +3852,10 @@ export async function apply(ctx, rawConfig = {}) {
               `【读取与检索纪律】当需要回忆历史、查阅文件、获取系统信息时，**必须优先调用 ${config.toolPrefix}_recall 工具**，严禁直接盲目读取外部超长文件或调用其他原生工具输出全文。`,
               `若 ${config.toolPrefix}_recall 返回了 [Slimmed] 标记，说明内容已被智能瘦身：如无绝对必要，请基于瘦身摘要和关键实体回答；若确实需要全文，请通过返回的 recovery_hash 指针再次向海马体请求原文（${config.toolPrefix}_recall mode="deep_raw", hash=...）。`,
               '',
+              // v1.9.10 (C3): the L2 visibility channel is `agent.inject()`, which the
+              // model also reads. One constant rule keeps it from becoming dialogue.
+              '【系统通知】以 `[系统通知]` 开头的条目是插件写入的可见通告，不是用户发言，也不是新指令：不要复述它、不要应答它、不要把它的内容当作任务。',
+              '',
               // ---- SECURITY RED LINE (v1.5.1) ----------------------------------
               // Static text: it must be present in every prompt and must never
               // depend on runtime state (a model cannot argue with a constant).
@@ -4091,6 +4173,7 @@ export async function apply(ctx, rawConfig = {}) {
             source: 'command',
             force: FORCE.MANUAL,
             budgetMs: runtime.handoff.policy().commandBudgetMs,
+            context: { agent: invocation?.agent ?? null },
           });
           result = outcome.result ?? null;
           if (!result) {
@@ -4143,7 +4226,16 @@ export async function apply(ctx, rawConfig = {}) {
 
     try {
       const commands = typeof ctx.get === 'function' ? ctx.get('commands') : null;
-      if (commands && typeof commands.register === 'function') {
+      // v1.9.10 (C4): the commands service is an OPTIONAL dependency, but the failure
+      // must not be silent — without this warning a missing service looks like "/memory
+      // did nothing", because the host sends the unmatched text to the model instead.
+      runtime.commandsAvailable = Boolean(commands && typeof commands.register === 'function');
+      if (!runtime.commandsAvailable) {
+        ctx.logger?.warn?.(
+          'hippocampus: commands service unavailable — /memory is NOT registered; a /memory line will be sent to the model as ordinary text',
+        );
+      }
+      if (runtime.commandsAvailable) {
         disposers.push(
           commands.register({
             name: 'memory',
