@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.6] — 2026-12-02
+
+**P1-A（前半）：两处"进程级状态串到别的会话"的错。**
+
+- **强制交接的进度按会话记，不再按进程。** `lastForcedRatio` 是进程级变量：会话 A 在 90%
+  强制交接后，会话 B 从 88% 起步（同样已过硬停 0.85）会被 A 的进度挡住
+  （`0.88 < 0.90 + 0.05`），要再涨 7 个点才会触发——而那 7 个点里它可能直接装不下。
+  改为 `Map<sessionKey, ratio>`，有界（64）。**注意**：这条只是"该强制时能强制"，
+  若 A 的 marker 还在，B 仍会被协调器以 `already-handled` 拒掉——那是**正确**行为
+  （B 应该走 C 批的接力，而不是重新蒸馏一份）。
+- **关掉折叠就不再在 65% 强制交接。** `onceFoldDue` 原本不看
+  `context.smartPrune.enabled`：用户把折叠关了，"折一次然后交接"仍会跑。一次性交接的
+  唯一目的是配合那次折叠，折叠没了它就没有意义。
+
+### Tests
+
+`test/v2024.batch3a.test.js`（2 例）。两条都做了**抽掉实现后必红**的验证
+（`git stash push index.js` → 2/2 红 → pop 恢复）。全套 **799/799**。
+
 ## [1.10.5] — 2026-12-02
 
 **P0-9：墓碑按"年龄"裁剪，默认永不裁剪——删除是承诺，不是缓存。**

@@ -88,7 +88,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.5',
+  version: '1.10.6',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1675,7 +1675,13 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     const onceFoldAt = Number(runtime.config?.context?.smartPrune?.onceFoldAt ?? 0);
     const sessionKey = session?.id ?? memory.sessionUsage()?.sessionId ?? null;
     if (!runtime.onceFoldedSessions) runtime.onceFoldedSessions = new Set();
+    // v1.10.6 (audit P1-A): the one-shot exists to pair with ONE fold and then leave.
+    // With folding turned off there is nothing to pair with, so forcing a handoff at 65%
+    // is "the switch is off but it still folds/leaves" — the exact complaint that put
+    // this on the list.
+    const onceFoldEnabled = runtime.config?.context?.smartPrune?.enabled !== false;
     const onceFoldDue =
+      onceFoldEnabled &&
       foldOwned &&
       onceFoldAt > 0 &&
       Number.isFinite(gateRatio) &&
@@ -1861,10 +1867,21 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     // on every single turn. From the outside that reads as "the agent stopped
     // answering", not as a handoff. Reuse the same 5-point delta the unforced path
     // uses: hand off once, then again only after pressure really grows.
-    const lastForcedRatio = Number.isFinite(runtime.lastForcedRatio) ? runtime.lastForcedRatio : 0;
+    const forcedRatioKey = sessionKey ?? 'unknown';
+    if (!runtime.forcedRatioBySession) runtime.forcedRatioBySession = new Map();
+    if (runtime.forcedRatioBySession.size > 64) {
+      runtime.forcedRatioBySession.delete(runtime.forcedRatioBySession.keys().next().value);
+    }
+    // v1.10.6 (audit P1-A): per SESSION, not per process. A conversation that starts
+    // after another one forced at 90% must be judged on its own progress — a process-wide
+    // ratio made every new conversation "already handed off" and refused the forced
+    // handoff it needed right away.
+    const lastForcedRatio = Number.isFinite(runtime.forcedRatioBySession.get(forcedRatioKey))
+      ? runtime.forcedRatioBySession.get(forcedRatioKey)
+      : 0;
     const forceDue = gateRatio >= lastForcedRatio + FORCED_HANDOFF_DELTA;
     if (!foldGate.allowed && forceDue) {
-      runtime.lastForcedRatio = gateRatio;
+      runtime.forcedRatioBySession.set(forcedRatioKey, gateRatio);
       // v1.9.8: `'early'` bypasses the THRESHOLD only. The coordinator still applies
       // the re-handoff delta, so a forced call cannot re-distil a live marker.
       const outcome = await runtime.handoff.request({
