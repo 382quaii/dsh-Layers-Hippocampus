@@ -4,6 +4,28 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.2] — 2026-12-02
+
+**C5 第一刀：把敏感内容的三条出口拉到同一道闸门上。**
+
+现场只有一个出口真的挂着 `filterSensitive`：`_recallLocal` 的 `hits`。其余各走各的，
+其中最刺眼的是 **`deep_raw` 的 hash 通道**——它在一句敏感判断之前就 `return`，把原文直接
+递回去；而 `ToolOutputSlimmer` 生成的恢复提示恰好把模型往这条路上引。
+
+- **`restoreByHash(hash, { allowSensitive })`**：默认按 `detectSensitive` 丢弃并计数
+  （`notes: sensitive-withheld:N`），只有显式 `allow_sensitive` 才交还原文；
+  `deepRaw({hash})` 透传这个开关。**闸门放在 store 里**，任何调用方都继承。
+- **面板 `/recent`**：同样的内容不能从侧栏漏出去；返回值新增 `withheld` 计数，
+  列表不再"悄悄变短"。
+- **recall**：本来就是对的，这一版补一条回归锁（命中不含敏感事件、计数如实报告、
+  `allowSensitive` 仍然可用）。
+
+未覆盖（下一版）：`payload.semantic` / `payload.tempSemantic`、删除管线的 L3 整合。
+
+### Tests
+
+`test/v2021.batch2b.test.js`（3 例）先红后绿；全套 **789/789**。
+
 ## [1.10.1] — 2026-12-02
 
 **批次 2（前四条）：删除队列、附件指针、幂等账本、模板解析。**

@@ -1678,7 +1678,13 @@ export class Memory {
   async deepRaw(query = {}) {
     this.assertOpen();
     if (typeof query.hash === 'string' && query.hash.trim()) {
-      return this.raw.restoreByHash(query.hash);
+      // v1.10.2 (audit C5): the hash shortcut used to return BEFORE any sensitive
+      // decision, handing the plaintext back to whoever had the digest — and the
+      // slimmer's own hint points the model straight at this route. The gate now lives
+      // in the store, so every caller of restoreByHash inherits it.
+      return this.raw.restoreByHash(query.hash, {
+        allowSensitive: query.allowSensitive === true || query.allow_sensitive === true,
+      });
     }
     if ((this.config?.raw?.captureRatio ?? 1) === 0) {
       const warning = '[系统提示：黑匣子留存已关闭，无法查阅原话]';
@@ -2748,11 +2754,18 @@ export class Memory {
 
   _recentMemoriesLocal(limit, spaceId) {
     const view = this.indexManager.snapshot();
-    const events = (view?.events ?? [])
+    const candidates = (view?.events ?? [])
       // v1.5.4: internal handoff summaries never appear in the normal memory list.
       .filter((event) => !(event.tags ?? []).some((tag) => (tag.tag ?? tag) === HANDOFF_TAG))
       .slice()
-      .sort((a, b) => b.anchorTime - a.anchorTime || a.eventId.localeCompare(b.eventId))
+      .sort((a, b) => b.anchorTime - a.anchorTime || a.eventId.localeCompare(b.eventId));
+    // v1.10.2 (audit C5): the panel is a READ EXIT like any other. It used to render
+    // whatever the index held, so a credential stored as a normal memory was still
+    // visible in the sidebar after being withheld from every recall.
+    const visible = filterSensitive(candidates);
+    const hidden = new Set(visible.list.map((event) => event.eventId));
+    const events = candidates
+      .filter((event) => hidden.has(event.eventId))
       .slice(0, limit)
       .map((event) => ({
         eventId: event.eventId,
@@ -2762,7 +2775,7 @@ export class Memory {
         tags: (event.tags ?? []).map((tag) => tag.tag ?? tag),
         snippet: snippet(event.content, 240),
       }));
-    return { spaceId, count: events.length, events };
+    return { spaceId, count: events.length, events, withheld: visible.withheld };
   }
 
   async maintain({ reason = 'manual' } = {}) {

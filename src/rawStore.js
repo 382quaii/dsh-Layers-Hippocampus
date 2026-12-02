@@ -809,7 +809,14 @@ export class RawStore {
     };
   }
 
-  async restoreByHash(hash) {
+  /**
+   * v1.10.2 (audit C5): restore one turn by content hash.
+   *
+   * `allowSensitive` mirrors the scan path. Without it the sensitive turns are DROPPED
+   * and counted — the hash route used to be the one door in the wall, and the slimmer's
+   * recovery hint points straight at it.
+   */
+  async restoreByHash(hash, { allowSensitive = false } = {}) {
     await this.flush();
     const wanted = String(hash).replace(/^hash_/, '');
     const tombstones = this._loadTombstones();
@@ -861,7 +868,26 @@ export class RawStore {
         /* a corrupt archive must not fail hash restore of plaintext shards */
       }
     }
-    return { mode: 'deep_raw', hits: hits.slice(0, 5), truncated: hits.length > 5, notes: hits.length === 0 ? ['hash not found'] : [], restored: hits.length > 0 };
+    const visible = [];
+    let withheld = 0;
+    for (const hit of hits) {
+      if (allowSensitive !== true && detectSensitive(hit.content).length > 0) {
+        withheld += 1;
+        continue;
+      }
+      visible.push(hit);
+    }
+    const notes = [];
+    if (visible.length === 0) notes.push(withheld > 0 ? `sensitive-withheld:${withheld}` : 'hash not found');
+    else if (withheld > 0) notes.push(`sensitive-withheld:${withheld}`);
+    return {
+      mode: 'deep_raw',
+      hits: visible.slice(0, 5),
+      truncated: visible.length > 5,
+      notes,
+      restored: visible.length > 0,
+      ...(withheld > 0 ? { withheld } : {}),
+    };
   }
 
   /**
