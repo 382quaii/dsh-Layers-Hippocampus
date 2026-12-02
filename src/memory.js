@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assertClock, SystemClock } from './clock.js';
 import { DeletePipeline } from './deletePipeline.js';
-import { MemoryError, ErrorCodes, invalidInput } from './errors.js';
+import { MemoryError, ErrorCodes, asMemoryError, invalidInput } from './errors.js';
 import { buildAliasMap, hashPolicy, normaliseTagToken, resolvePolicy } from './policy.js';
 import { controlIdFor } from './identity.js';
 import { makeForget, makeReinforce, makeRestore } from './log/records.js';
@@ -873,6 +873,16 @@ export class Memory {
       event_time: eventTime ?? happenedAt,
       ...(media ? { media } : {}),
     };
+    // v1.10.1 (audit P0-3): `media` was validated and then dropped — buildEpisode only
+    // persists content/salience/tags/meta, so the attachment pointer vanished while the
+    // caller was told `appended`. meta is already durable and free-form, so the pointer
+    // lives there; no schema change, and a re-read can still find the file.
+    if (media) {
+      payload.meta = {
+        ...(payload.meta && typeof payload.meta === 'object' ? payload.meta : {}),
+        media: { url: media.url, type: media.type },
+      };
+    }
     const plan = ingestEpisode({
       payload,
       clock: this.clock,
@@ -960,7 +970,17 @@ export class Memory {
     if (ready.length === 0) return results;
 
     const records = ready.map((entry) => entry.plan.record);
-    await this.logStore.append(records);
+    try {
+      await this.logStore.append(records);
+    } catch (error) {
+      // v1.10.1 (audit P0-5): the ledger registered these keys during STAGE, before the
+      // append. Without this release a failed write leaves a ghost idempotency entry and
+      // every retry is answered `duplicate` for a memory that was never written.
+      for (const { plan } of ready) {
+        if (plan.dedupeKey) this.ledger.release(plan.dedupeKey, plan.eventId);
+      }
+      throw error;
+    }
     this.ledger.schedulePersist();
     await this.indexManager.applyRecords(records);
     this._markBriefingDirty();
@@ -2828,20 +2848,35 @@ export class Memory {
     try {
       const due = this.pendingDeletes.due(this.clock.now());
       const promoted = [];
+      const failed = [];
+      // v1.10.1 (audit P0-8): PER ITEM isolation. The loop used to be wrapped in one
+      // try/catch, so a single NOT_FOUND (the usual symptom of a duplicate request
+      // already purged) aborted every earlier AND later item: the failed entry was
+      // never removed, stayed due forever and silently blocked deletions from then on.
       for (const item of due) {
-        const snapshot = await this.logStore.snapshot();
-        const hashes = item.eventIds
-          .map((id) => sha256(snapshot.records.find((record) => record.event_id === id)?.content ?? ''))
-          .filter(Boolean);
-        await this.deletePipeline.request({ eventIds: item.eventIds, mode: item.mode, reason: item.reason });
-        if (item.mode === 'purge') {
-        const turnIds = await this.raw.turnIdsForHashes(hashes);
-        await this.raw.tombstone({ hashes, turnIds, at: this.clock.now() });
+        try {
+          const snapshot = await this.logStore.snapshot();
+          const hashes = item.eventIds
+            .map((id) => sha256(snapshot.records.find((record) => record.event_id === id)?.content ?? ''))
+            .filter(Boolean);
+          await this.deletePipeline.request({ eventIds: item.eventIds, mode: item.mode, reason: item.reason });
+          if (item.mode === 'purge') {
+            const turnIds = await this.raw.turnIdsForHashes(hashes);
+            await this.raw.tombstone({ hashes, turnIds, at: this.clock.now() });
+          }
+          this.pendingDeletes.remove(item.id);
+          promoted.push({ id: item.id, events: item.eventIds.length });
+        } catch (error) {
+          // Stays queued: a later pass retries it, and the report names the reason.
+          failed.push({
+            id: item.id,
+            events: item.eventIds.length,
+            error: error?.code ?? asMemoryError(error).code,
+            message: String(error?.message ?? error).slice(0, 200),
+          });
+        }
       }
-        this.pendingDeletes.remove(item.id);
-        promoted.push({ id: item.id, events: item.eventIds.length });
-      }
-      report.pendingDeletes = { promoted };
+      report.pendingDeletes = { promoted, failed };
       if (promoted.length > 0) {
         // Purge rewrites the log, so the index must be rebuilt before anything
         // else in this maintenance pass reads it.

@@ -21,6 +21,7 @@
  */
 
 import { buildIndex } from './buildIndex.js';
+import { resolveTemplates } from './templates.js';
 import { MemoryError, ErrorCodes } from '../errors.js';
 
 const MAX_CATCHUP_PASSES = 3;
@@ -267,8 +268,17 @@ export class IndexManager {
   }
 
   _swap(view) {
+    // v1.10.1 (audit P0-7): `dedupeTemplates()` replaces repeated long bodies with a
+    // `contentRef` + `content: ''` to save disk. The disk loader resolves those refs
+    // (indexStore calls resolveTemplates); the in-memory rebuild path did not, so after
+    // ONE maintenance pass those events recalled as empty strings with a zero lexical
+    // score. Resolve HERE, on the read model, so every producer is covered.
+    const published =
+      view && view.templates && Array.isArray(view.events)
+        ? { ...view, events: resolveTemplates(view.events, view.templates) }
+        : view;
     // ONE assignment: the read path resolves `_active` once per query.
-    this._active = view;
+    this._active = published;
     this._standby = null;
     this._swaps += 1;
   }

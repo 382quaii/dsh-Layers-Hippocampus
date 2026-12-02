@@ -86,6 +86,24 @@ export class IdentityLedger {
   }
 
   /**
+   * v1.10.1 (audit P0-5): undo a `register()` whose append never landed.
+   *
+   * Registration happens while STAGING (so two concurrent identical writes cannot both
+   * be admitted), which means a failed append leaves a ghost entry: from then on every
+   * retry is answered `duplicate` for a memory that does not exist, until restart.
+   * Releases only the exact event id it registered — a newer registration wins.
+   */
+  release(key, eventId) {
+    if (!key) return false;
+    const current = this._idempotency.get(key);
+    if (current === undefined) return false;
+    if (eventId !== undefined && current !== eventId) return false;
+    this._idempotency.delete(key);
+    this._dirty = true;
+    return true;
+  }
+
+  /**
    * Persist for fast startup. The log stays the truth source, so this is a cache:
    * the hot path only SCHEDULES it (one O(n) write per interval, not per append) —
    * a crash between appends and the checkpoint costs a log rebuild, never data.

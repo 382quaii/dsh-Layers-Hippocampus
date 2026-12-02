@@ -4,6 +4,46 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.1] — 2026-12-02
+
+**批次 2（前四条）：删除队列、附件指针、幂等账本、模板解析。**
+
+### 1. `pending_delete` 会自我堵死（P0-8）
+
+`request()` 的注释写着"幂等"，实现每次 `push`。重复 `forget` 于是排了两条同样的请求：
+第一条 purge 成功后，第二条找不到 event 抛 `NOT_FOUND`，而促销循环外层只有一个
+`try/catch` —— 整轮中止，失败项永不移除，此后**队列里所有到期删除都不再执行**。
+
+- `request()` 真正幂等：同 `mode` + 同 id 集合直接返回已有条目；
+- `maintain()` 的促销改为**逐条** try/catch：失败项记录进 `report.pendingDeletes.failed`
+  并留在队列里等下一轮，健康项照常推进。
+
+### 2. `media_url` 校验完就被丢掉（P0-3）
+
+`validateMedia()` 返回 `{url,type}`，`buildEpisode()` 只持久化
+`content/salience/tags/meta` —— 于是附件指针永久消失，而调用方看到 `appended`。
+
+修法：指针落进 `meta.media`（`meta` 本来就持久化且是自由结构，无需 schema 迁移）。
+没有选择"直接拒绝"：拒绝会让"帮我记一下这张图"彻底做不到，而内容是存在的，丢的只是指针。
+
+### 3. 幂等账本的幽灵 event_id（P0-5）
+
+`ledger.register()` 在 `append` **之前**（stage 期注册是必要的：并发相同写入不能都放行）。
+一旦 append 失败，这个 payload 之后永远返回"已存在"的幽灵 id，直到重启。
+
+修法：`IdentityLedger.release(key, eventId)` + `commitMany()` 的 append 失败路径逐个释放
+（只释放自己注册的那个 event id，新注册者优先）。
+
+### 4. 重建后的索引不解析模板（P0-7）
+
+`dedupeTemplates()` 把重复长文本压成 `content: ''` + `contentRef`；磁盘加载路径会
+`resolveTemplates`，而 `IndexManager._swap()` 直接把 build 结果挂上去 —— **跑过一次维护
+之后**，这些事件召回正文变空串、词法分恒 0。现在在 `_swap` 里统一解析，所有生产者都覆盖。
+
+### Tests
+
+`test/v2020.batch2.test.js`（5 例）先红后绿；全套 **786/786**。
+
 ## [1.10.0] — 2026-12-02
 
 **批次 1「止血」：两条 P0 + 两条不变量；schema 3 → 4。**

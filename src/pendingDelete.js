@@ -42,6 +42,18 @@ export class PendingDeletes {
     const now = this.clock.now();
     const ids = [...new Set(eventIds)].sort();
     const state = this.load();
+    // v1.10.1 (audit P0-8): the docstring said idempotent, the code always pushed. A
+    // repeated `forget` therefore queued a SECOND entry for the same ids; when the
+    // first purge landed, the second threw NOT_FOUND and (before the per-item fix in
+    // Memory#maintain) stalled the whole queue.
+    const existing = state.items.find(
+      (item) =>
+        item.mode === mode &&
+        Array.isArray(item.eventIds) &&
+        item.eventIds.length === ids.length &&
+        item.eventIds.every((id, index) => id === ids[index]),
+    );
+    if (existing) return existing;
     const id = sha256(`pending|${ids.join(',')}|${now}`).slice(0, 24);
     const record = {
       id,
