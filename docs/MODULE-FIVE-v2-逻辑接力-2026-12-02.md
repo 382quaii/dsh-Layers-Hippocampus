@@ -1,6 +1,6 @@
 # 模块五 v2「逻辑接力」——定调与落地对照（2026-12-02）
 
-> 适用版本：`dsh-layers-hippocampus@1.9.25`（C 批）
+> 适用版本：`dsh-layers-hippocampus@1.9.26`（C 批 + 版本载体修复）
 > 本文只记录**模块五的最终口径**，以及模块一/二/三/四/六为什么保持原样。代码以 `git log` 为准。
 
 ## 一、两条事实（决定方案形态）
@@ -54,10 +54,11 @@
 
 - `test/v2002.cbatch.test.js`（7）：装配即投递、投递即消费、未武装也认领、本会话不自我投递、
   无摘要不接力、只改 prompt 文本、`/memory resume` 可重放。
-- `test/v2003.anchor.test.js`（7）：默认关 / 服务缺失 / 成功（同一会话重新武装）/
+- `test/v2003.anchor.test.js`（8）：默认关 / 服务缺失 / 成功（同一会话重新武装）/
   宿主拒绝 / 显式取消 / **A6 锚点失败后普通接力完好（降级是结构性的：锚点在交接完成之后、
-  回合边界上跑，失败不可能回滚已完成的交接）** / 可编辑键。
-- 全套 **775/775**。
+  回合边界上跑，失败不可能回滚已完成的交接）** / **A7 版本载体自洽（CAPABILITIES.version
+  == package.json.version，现场抓到过错位）** / 可编辑键。
+- 全套 **776/776**。
 - 真机（本机 DSH）仍待验证：`context.anchor.enabled=true` 后的一次真实交接，
   以 `/stats` 的 `anchor.status` 与 `coldStart.lastDelivery` 为准。
 

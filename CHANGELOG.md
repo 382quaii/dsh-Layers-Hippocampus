@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.26] — 2026-12-02
+
+**版本载体修复：`/stats` 不再报旧版本号。**
+
+`CAPABILITIES.version` 停在 `1.9.24`，而 1.9.25 的 `package.json` 已经是 `1.9.25`——于是
+`/stats` 对一个**已经带 anchor 代码**的插件报了旧版本，排查"现在到底跑的是哪一版"时差点
+被它带偏（现场：端口已换、anchor 配置项已存在，但 version 仍说 1.9.24）。
+
+现在统一为 1.9.26，并新增 `A7` 把 `CAPABILITIES.version` 与 `package.json` 的 version 锁成
+相等：今后任何一次版本 bump 漏改常量都会红。全套 **776/776**。
+
 ## [1.9.25] — 2026-12-02
 
 **C 批：模块五 v2「逻辑接力」——消费即投递，锚点交给宿主 compaction。**

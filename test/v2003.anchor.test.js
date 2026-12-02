@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { apply, getRuntime } from '../index.js';
+import { apply, getRuntime, CAPABILITIES } from '../index.js';
 import { resolveConfig } from '../src/config.js';
 import { EDITABLE_CONFIG_KEYS } from '../src/webRoutes.js';
 import { fakeCtx, tempDir, T0 } from './helpers.js';
@@ -241,6 +241,16 @@ test('A6 a busy/failed anchor never damages the ordinary relay (fallback is stru
   } finally {
     cleanup(booted);
   }
+});
+
+/* ------------------------------------------------------------------ A7 */
+
+test('A7 the reported capability version matches the package manifest (no carrier drift)', () => {
+  // 2026-12-02 field catch: package.json said 1.9.25 while CAPABILITIES.version still
+  // said 1.9.24, so /stats reported the OLD version for a plugin that already had the
+  // new code — the exact "which build am I talking to?" question this suite exists for.
+  const manifest = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(CAPABILITIES.version, manifest.version);
 });
 
 function readMarker(dir) {
