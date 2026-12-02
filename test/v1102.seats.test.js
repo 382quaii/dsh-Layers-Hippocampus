@@ -57,13 +57,16 @@ test('v1101 the sidebar entry is a PAIR: one id, one icon, one main panel', () =
   assert.match(source, /const MEMORY_PANEL_ID = '([^']+)'/);
   const id = /const MEMORY_PANEL_ID = '([^']+)'/.exec(source)[1];
   assert.ok(
-    new RegExp(`mountDirect\\('main', \\{ key: MEMORY_PANEL_ID \\}`).test(source),
+    new RegExp(`mount\\('main', \\{ key: MEMORY_PANEL_ID \\}`).test(source),
     'the main panel must be registered under MEMORY_PANEL_ID',
   );
   assert.ok(
-    new RegExp(`mountDirect\\('sidebar\\.panellist', \\{ id: MEMORY_PANEL_ID`).test(source),
+    new RegExp(`mount\\('sidebar\\.panellist', \\{ id: MEMORY_PANEL_ID`).test(source),
     'the icon must be registered under the SAME id as the main panel',
   );
+  // v1.9.22: the pair must register THROUGH inject (deferred until the seat exists);
+  // a direct register at apply time is dropped on a cold boot.
+  assert.equal(/mountDirect\(/.test(source), false, 'no direct registration path');
   assert.ok(id.length > 0);
 });
 

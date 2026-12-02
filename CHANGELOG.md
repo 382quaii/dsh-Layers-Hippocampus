@@ -4,6 +4,24 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.22] — 2026-12-02
+
+**侧栏图标又变回按钮了：直接 `register` 在冷启动时会被丢掉。**
+
+重启 DSH 之后（新进程、新端口），实时槽位树里 `sidebar.panellist` 的 8 个占用者中**没有**
+`hippocampus-panel`，footer 的「记忆」按钮又出现了 —— 说明那对入口这次根本没注册上。
+
+原因：1.9.17 把成对注册改成了**直接 `slots.register`**（当时的依据是 `main` 占用者显示
+`active:false`，误判成 inject 包装回收了注册）。直接注册在 `apply()` 里立即执行，而声明这两个
+座位的 factory 在冷启动时还没实例化 → 注册进了一个尚不存在的座位，被静默丢弃。而
+`slots.inject(key, cb)` 的全部意义就是**等座位出现再回调**，dsh-context 与
+dsh-plugin-tool-management 都是这么写的，它们的占用者长期 `active:true`。
+
+- **Fixed**：`main` + `sidebar.panellist` 回到 `mount()`（inject 包装），删除 `mountDirect`。
+  昨天那个 `active:false` 的真因是面板抛错（#310，已在 1.9.20 修复），不是 inject。
+- **Tests**：`clientSlot`/`v150.ui` 的注入清单回到 6 条；`v1102.seats` 增加
+  「不得存在 mountDirect 直注册路径」断言。全套 **750/750**。
+
 ## [1.9.21] — 2026-12-01
 
 **宿主报了两个窗口，谁小听谁的（这次是 262,144 赢了 1,048,576）。**

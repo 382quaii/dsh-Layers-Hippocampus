@@ -135,10 +135,11 @@ test('v1.5.0 bundle still activates: one factory, inject slots, six registration
 
   const host = strictSlots();
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
-  // v1.9.16: the pair (main + sidebar.panellist) registers DIRECTLY — an
-  // inject-wrapped registration is disposed when the shell re-instantiates the
-  // factory that declares the seat. The fallbacks still go through inject.
+  // v1.9.22: every seat — including the main+panellist pair — registers through
+  // inject, which defers until the shell declares the seat.
   assert.deepEqual(host.injected, [
+    'main',
+    'sidebar.panellist',
     'sidebar.footer.action',
     'sidebar.footer.action',
     'shell.overlay',

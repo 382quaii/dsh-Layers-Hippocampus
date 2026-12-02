@@ -5719,22 +5719,15 @@ h(
             }
           };
 
-          // v1.9.16: the PAIR is registered DIRECTLY, exactly like dsh-market.
-          // `slots.inject(name, cb)` runs `cb` when the slot exists and treats its
-          // RETURN VALUE as the inject effect's cleanup — so the registration dies
-          // the first time the shell re-instantiates the factory that declares the
-          // seat. Live evidence: this shell reported the `main` occupant as
-          // `active:false` (disposed) right after the icon was clicked, and the
-          // panel stayed blank.
-          const mountDirect = (name, options, component) => {
-            try {
-              if (typeof slots.register !== 'function') return;
-              slots.register({ name, ...options }, component);
-            } catch (error) {
-              report(`register ${name}`, error);
-            }
-          };
-
+          // v1.9.22: BOTH halves go through `slots.inject`, exactly like
+          // dsh-context and dsh-plugin-tool-management. v1.9.17 switched to a direct
+          // `slots.register` because a `main` occupant came back `active:false`; that
+          // reading was a symptom of the panel THROWING (#310), not of the inject
+          // wrapper. A direct registration runs before the shell has instantiated the
+          // factory that declares these seats, so on a cold boot the entries were
+          // dropped entirely — the sidebar went back to a footer button. `inject`
+          // defers until the seat exists, which is the whole point of the API.
+          //
           // Every seat below was verified live through
           // `cordis_inspect_query(client, Slots, listSubTree)` — and the list is
           // pinned by `test/v1102.seats.test.js`, because a seat name is an open
@@ -5745,8 +5738,8 @@ h(
           //   sidebar.footer.action           fallback entry (hides once the icon renders)
           //   shell.overlay                   the fallback sheet that entry opens
           //   settings.section                the settings page
-          mountDirect('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
-          mountDirect('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
+          mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
+          mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
           mount('sidebar.footer.action', { id: 'hippocampus-resume', order: 31, label: '续接' }, SidebarResumeButton);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
           mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);
