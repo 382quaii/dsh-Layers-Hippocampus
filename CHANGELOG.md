@@ -4,6 +4,26 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.0] — 2026-12-02
+
+**P1-C：同名不同义收敛（只合并实现，不动已有数据）。**
+
+| 名字 | 之前 | 现在 |
+|---|---|---|
+| `canonicalJson` | `util.js` 只排 key；`identity.js` 还规范化标量（NFKC、`1.50→1.5`、`-0→0`、NaN 拒绝、undefined 丢弃） | **一份**，住在 `util.js`；`identity.js` 本地导入并再导出（旧 import 路径继续可用） |
+| `isPlainObject` | `config` / `dream` / `policy` 各写一遍 | **一份**，住在 `util.js` |
+| `canonicalTag` | `buildIndex` 的（带别名+实体字典）与 `pureApi` 的（小写+空格转横线）同名不同义 | `pureApi` 那个改名 `tagKey`——它只是查表用的 key，不是 canonical |
+
+**唯一会动的输入是浮点噪声**：`0.1+0.2` 之前在前者算 `0.30000000000000004`、后者算 `0.3`，
+所以同一条内容可能有两个 hash。合并后统一走后者。`hashPolicy(resolvePolicy({}))` 仍是
+`9767b691334aa9fb`（已落盘的 `policyHash` 没有移动，C2 锁住），`semanticStore` 的
+`contentHash` 对任何真实值也不变。
+
+### Tests
+
+`test/v2027.batch4a.test.js`（4 例）：两份 `canonicalJson` 字节一致、已落盘 digest 不动、
+`isPlainObject` 只剩一份、`canonicalTag` 只定义一次。全套 **808/808**。
+
 ## [1.10.9] — 2026-12-02
 
 **P1-B：表单不再对默认值有自己的意见。**

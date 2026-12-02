@@ -11,7 +11,7 @@
  * mixing units would turn a single budget into a multi-objective optimisation.
  */
 
-import { canonicalJson, clamp01, sha256 } from './util.js';
+import { canonicalJson, clamp01, isPlainObject, sha256 } from './util.js';
 import { MemoryError, ErrorCodes } from './errors.js';
 
 export const POLICY_VERSION = 1;
@@ -177,9 +177,6 @@ export const DEFAULT_POLICY = Object.freeze({
   },
 });
 
-function isPlainObject(v) {
-  return v !== null && typeof v === 'object' && !Array.isArray(v);
-}
 
 export function deepMerge(base, override) {
   if (!isPlainObject(override)) return base;

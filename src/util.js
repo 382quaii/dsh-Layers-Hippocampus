@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { invalidInput } from './errors.js';
 
 export function clamp(n, lo, hi) {
   return n < lo ? lo : n > hi ? hi : n;
@@ -37,21 +38,67 @@ export function ensureDir(dir) {
 }
 
 /**
- * Deterministic JSON: object keys sorted recursively. Used for hashing policy and
- * for writing generation manifests so two identical builds hash identically.
+ * v1.11.0 (audit P1-C): ONE canonical serialiser for the whole package.
+ *
+ * There used to be two functions with this exact name and different answers: this one
+ * only sorted keys, while `identity.js` also canonicalised scalars (NFKC strings,
+ * `1.50 -> 1.5`, `-0 -> 0`, NaN rejected, undefined dropped). The same content could
+ * therefore hash two ways depending on which module computed it.
+ *
+ * `identity` was the stricter one and is the one that guards content hashes, so its
+ * behaviour won. `policyHash` and semantic `contentHash` stay byte-identical for every
+ * realistic value — the only inputs that move are float-noise numbers (`0.1+0.2`), which
+ * is exactly the ambiguity this merges away.
  */
 export function canonicalJson(value) {
-  return JSON.stringify(sortKeys(value));
+  const canonical = canonicaliseValue(value);
+  return JSON.stringify(canonical === undefined ? null : canonical);
 }
 
-function sortKeys(value) {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (value && typeof value === 'object') {
+/** Canonicalise a JSON-ish value (strings NFKC, numbers normalised, keys sorted). */
+export function canonicaliseValue(value) {
+  if (value === null) return null;
+  const type = typeof value;
+  if (type === 'string') return canonicaliseString(value);
+  if (type === 'number') return canonicaliseNumber(value);
+  if (type === 'boolean') return value;
+  if (type === 'undefined') return undefined;
+  if (Array.isArray(value)) {
+    return value.map((item) => {
+      const canonical = canonicaliseValue(item);
+      return canonical === undefined ? null : canonical;
+    });
+  }
+  if (type === 'object') {
     const out = {};
-    for (const key of Object.keys(value).sort()) out[key] = sortKeys(value[key]);
+    for (const key of Object.keys(value).sort()) {
+      const canonical = canonicaliseValue(value[key]);
+      if (canonical !== undefined) out[key] = canonical;
+    }
     return out;
   }
-  return value;
+  throw invalidInput('value is not canonicalisable', { type });
+}
+
+export function canonicaliseString(text) {
+  return String(text).normalize('NFKC').replace(/\s+/gu, ' ').trim();
+}
+
+export function canonicaliseNumber(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw invalidInput('number must be finite', { value });
+  if (Object.is(n, -0)) return 0;
+  if (Number.isInteger(n)) return n === 0 ? 0 : n;
+  // 1.50 and 1.5 must hash alike; 0.1+0.2 noise must not leak into identity.
+  return Number(n.toFixed(12));
+}
+
+/**
+ * v1.11.0 (audit P1-C): the ONE isPlainObject. `config` / `dream` / `policy` each had
+ * their own copy; they agreed by luck, not by construction.
+ */
+export function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function sha256(text) {

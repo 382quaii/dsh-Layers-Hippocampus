@@ -31,7 +31,11 @@
  */
 
 import { MemoryError, ErrorCodes, invalidInput } from './errors.js';
-import { sha256 } from './util.js';
+// v1.11.0 (audit P1-C): ONE canonicaliser, living in util.js. Imported for local use and
+// re-exported so existing `import { canonicalJson } from './identity.js'` keeps working.
+import { canonicalJson, canonicaliseNumber, canonicaliseString, canonicaliseValue, sha256 } from './util.js';
+
+export { canonicalJson, canonicaliseNumber, canonicaliseString, canonicaliseValue };
 
 export const IDENTITY_VERSION = 2;
 export const CANON_VERSION = 1;
@@ -42,58 +46,6 @@ export const DERIVED_TIME_SPAN_MS = 400 * 86_400_000;
 
 /** Everything that counts as "the payload" for equivalence purposes. */
 const KNOWN_PAYLOAD_KEYS = ['content', 'tags', 'salience', 'meta', 'entity'];
-
-/**
- * Canonicalise a JSON-ish value.
- *
- *   strings   NFKC (ＡＢＣ -> ABC, ﬁ -> fi), collapse whitespace runs, trim
- *   numbers   1.0 -> 1, 1.50 -> 1.5, -0 -> 0; non-finite is rejected
- *   objects   keys sorted, undefined dropped
- *   arrays    order preserved (it is part of the meaning)
- */
-export function canonicaliseValue(value) {
-  if (value === null) return null;
-  const type = typeof value;
-  if (type === 'string') return canonicaliseString(value);
-  if (type === 'number') return canonicaliseNumber(value);
-  if (type === 'boolean') return value;
-  if (type === 'undefined') return undefined;
-  if (Array.isArray(value)) {
-    return value.map((item) => {
-      const canonical = canonicaliseValue(item);
-      return canonical === undefined ? null : canonical;
-    });
-  }
-  if (type === 'object') {
-    const out = {};
-    for (const key of Object.keys(value).sort()) {
-      const canonical = canonicaliseValue(value[key]);
-      if (canonical !== undefined) out[key] = canonical;
-    }
-    return out;
-  }
-  throw invalidInput('value is not canonicalisable', { type });
-}
-
-export function canonicaliseString(text) {
-  const normalized = String(text).normalize('NFKC').replace(/\s+/gu, ' ').trim();
-  return normalized;
-}
-
-export function canonicaliseNumber(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) throw invalidInput('number must be finite', { value });
-  if (Object.is(n, -0)) return 0;
-  if (Number.isInteger(n)) return n === 0 ? 0 : n;
-  // 1.50 and 1.5 must hash alike; 0.1+0.2 noise must not leak into identity.
-  return Number(n.toFixed(12));
-}
-
-/** Stable stringification: sorted keys, canonical scalars, no whitespace. */
-export function canonicalJson(value) {
-  const canonical = canonicaliseValue(value);
-  return JSON.stringify(canonical === undefined ? null : canonical);
-}
 
 /**
  * Build the canonical payload that content_hash covers.

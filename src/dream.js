@@ -20,7 +20,7 @@
  */
 
 import path from 'node:path';
-import { ensureDir, readJson, writeJsonAtomic, snippet } from './util.js';
+import { ensureDir, isPlainObject, readJson, snippet, writeJsonAtomic } from './util.js';
 import { ErrorCodes, MemoryError } from './errors.js';
 import { aliasPrompt, parseAliasReply, sanitiseAliasPairs, isEntityTag, entityWord } from './entityAlias.js';
 
@@ -58,9 +58,6 @@ export const DEFAULT_DREAM_CONFIG = Object.freeze({
   llm: Object.freeze({ useHost: true, maxTokens: 1200, baseUrl: null, model: null, apiKey: null }),
 });
 
-function isPlainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function pickString(value) {
   if (typeof value !== 'string') return null;

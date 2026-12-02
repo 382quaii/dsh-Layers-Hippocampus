@@ -17,6 +17,8 @@
  */
 
 import { MemoryError, ErrorCodes } from './errors.js';
+// v1.11.0 (audit P1-C): one isPlainObject for the whole package (see util.js).
+import { isPlainObject } from './util.js';
 // v1.10.0: the fold gate and the fold threshold must agree on ONE hard stop. Importing
 // the constant instead of re-typing 0.85 is what makes the B2 validation meaningful —
 // a second literal would drift the moment the guard changes.
@@ -448,10 +450,6 @@ export const DEFAULT_CONFIG = Object.freeze({
 
 function configError(code, message, details) {
   return new MemoryError(code, message, details);
-}
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**

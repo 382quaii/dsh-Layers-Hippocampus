@@ -111,7 +111,7 @@ function selectOccurrenceIndex(records, contentHash, eventTime) {
 }
 
 /** Case-insensitive comparison form for tags; underscores are preserved. */
-function canonicalTag(value) {
+function tagKey(value) {
   return String(value).trim().toLowerCase().replace(/\s+/g, '-');
 }
 
@@ -131,7 +131,7 @@ function matchOf({ content, tags, salience, text, queryTags }) {
   const textScore = textScoreOf(content, text);
   let tagScore = 0;
   if (queryTags.length > 0) {
-    const present = new Set(tags.map(canonicalTag));
+    const present = new Set(tags.map(tagKey));
     let matched = 0;
     for (const tag of queryTags) if (present.has(tag)) matched += 1;
     tagScore = matched / queryTags.length;
@@ -249,7 +249,7 @@ export function recall(dataDir, query = {}, filter = {}) {
   const f = filter && typeof filter === 'object' ? filter : {};
 
   const text = typeof q.text === 'string' ? q.text.trim().toLowerCase() : '';
-  const queryTags = (Array.isArray(q.tags) ? q.tags : []).map(canonicalTag).filter(Boolean);
+  const queryTags = (Array.isArray(q.tags) ? q.tags : []).map(tagKey).filter(Boolean);
   const topK = Number.isInteger(q.topK) && q.topK > 0 ? q.topK : 20;
 
   const sessionId = typeof f.sessionId === 'string' && f.sessionId.trim() ? f.sessionId : null;
