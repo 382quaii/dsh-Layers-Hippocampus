@@ -3544,7 +3544,7 @@
           enableReflection: Boolean(config.enableReflection),
           dreamIdleMinutes: Number(config.dreamIdleMinutes),
           graphMaxEdges: Number(config.graphMaxEdges),
-          graphMaxNodes: Number(config.graphMaxNodes ?? 80),
+          graphMaxNodes: Number(config.graphMaxNodes),
           // v1.7.4 graph appearance: glow + canvas. Defaults mirror config.js.
           ui: {
             graphGlowEnabled: config.ui ? config.ui.graphGlowEnabled !== false : true,
@@ -3557,10 +3557,10 @@
           // L1.5 tag-tree lifecycle. Defaults mirror config.js; the form sends the
           // four dotted keys back in the same patch as every other setting.
           tagTree: {
-            midHalfLifeMultiplier: Number((config.tagTree && config.tagTree.midHalfLifeMultiplier) ?? 3),
-            midGracePeriodDays: Number((config.tagTree && config.tagTree.midGracePeriodDays) ?? 30),
-            pruneBatchSize: Number((config.tagTree && config.tagTree.pruneBatchSize) ?? 100),
-            leafDecayFloor: Number((config.tagTree && config.tagTree.leafDecayFloor) ?? 0),
+            midHalfLifeMultiplier: Number(config.tagTree?.midHalfLifeMultiplier),
+            midGracePeriodDays: Number(config.tagTree?.midGracePeriodDays),
+            pruneBatchSize: Number(config.tagTree?.pruneBatchSize),
+            leafDecayFloor: Number(config.tagTree?.leafDecayFloor),
           },
           // Tool schema pruning: suffixes only (no toolPrefix). Core tools are never
           // persisted as disabled; validation rejects them server-side anyway.
@@ -3571,7 +3571,7 @@
           // for untagged writes.
           tagging: {
             autoTag: (config.tagging && config.tagging.autoTag) !== false,
-            maxTags: Number((config.tagging && config.tagging.maxTags) ?? 2),
+            maxTags: Number(config.tagging?.maxTags),
           },
           // v1.5.6 capability flags: off => space tools/routes disappear.
           features: {
@@ -3587,64 +3587,64 @@
           // sent to the browser).
           dream: {
             useLlm: (config.dream && config.dream.useLlm) !== false,
-            minGroupSize: Number((config.dream && config.dream.minGroupSize) ?? 3),
-            maxGroupsPerRun: Number((config.dream && config.dream.maxGroupsPerRun) ?? 5),
-            maxSummaryChars: Number((config.dream && config.dream.maxSummaryChars) ?? 200),
-            maxSourceChars: Number((config.dream && config.dream.maxSourceChars) ?? 400),
-            maxEventsPerGroup: Number((config.dream && config.dream.maxEventsPerGroup) ?? 8),
-            llmTimeoutMs: Number((config.dream && config.dream.llmTimeoutMs) ?? 15000),
-            failureThreshold: Number((config.dream && config.dream.failureThreshold) ?? 3),
-            cooldownMinutes: Number((config.dream && config.dream.cooldownMinutes) ?? 60),
-            compensateAfterHours: Number((config.dream && config.dream.compensateAfterHours) ?? 24),
+            minGroupSize: Number(config.dream?.minGroupSize),
+            maxGroupsPerRun: Number(config.dream?.maxGroupsPerRun),
+            maxSummaryChars: Number(config.dream?.maxSummaryChars),
+            maxSourceChars: Number(config.dream?.maxSourceChars),
+            maxEventsPerGroup: Number(config.dream?.maxEventsPerGroup),
+            llmTimeoutMs: Number(config.dream?.llmTimeoutMs),
+            failureThreshold: Number(config.dream?.failureThreshold),
+            cooldownMinutes: Number(config.dream?.cooldownMinutes),
+            compensateAfterHours: Number(config.dream?.compensateAfterHours),
             onlyLowValley: (config.dream && config.dream.onlyLowValley) !== false,
             // v1.9.1: transport policy (the endpoint/credential below it is never
             // editable here on purpose).
             llmUseHost: !(config.dream && config.dream.llm && config.dream.llm.useHost === false),
             // v1.9.2: the output budget — raise it when the panel reports llm-truncated.
-            llmMaxTokens: Number((config.dream && config.dream.llm && config.dream.llm.maxTokens) ?? 1200),
+            llmMaxTokens: Number(config.dream?.llm?.maxTokens),
           },
           // v1.5.6 L2 multi-merge tunables (offline maintain phase).
           l2Merge: {
             enabled: (config.l2Merge && config.l2Merge.enabled) !== false,
-            minGroupSize: Number((config.l2Merge && config.l2Merge.minGroupSize) ?? 2),
-            maxGroupsPerRun: Number((config.l2Merge && config.l2Merge.maxGroupsPerRun) ?? 5),
-            maxSummaryChars: Number((config.l2Merge && config.l2Merge.maxSummaryChars) ?? 400),
+            minGroupSize: Number(config.l2Merge?.minGroupSize),
+            maxGroupsPerRun: Number(config.l2Merge?.maxGroupsPerRun),
+            maxSummaryChars: Number(config.l2Merge?.maxSummaryChars),
           },
-          decayHalfLifeDays: Number((config.decay && config.decay.halfLifeDays) ?? 30),
-          activeSetCap: Number((config.activeSet && config.activeSet.cap) ?? 200),
+          decayHalfLifeDays: Number(config.decay?.halfLifeDays),
+          activeSetCap: Number(config.activeSet?.cap),
           maxRecallTopK: Number(config.maxRecallTopK),
           retrievalTopK: Number((config.retrieval && config.retrieval.topK) ?? config.retrievalTopK),
           rawMode: (config.raw && config.raw.mode) ?? 'salience',
-          rawMinSalience: Number((config.raw && config.raw.minSalience) ?? 0.6),
-          rawMaxTotalMb: Number((config.raw && config.raw.maxTotalMb) ?? 256),
-          rawRetentionDays: Number((config.raw && config.raw.retentionDays) ?? 365),
-          rawArchiveAfterDays: Number((config.raw && config.raw.archiveAfterDays) ?? 90),
+          rawMinSalience: Number(config.raw?.minSalience),
+          rawMaxTotalMb: Number(config.raw?.maxTotalMb),
+          rawRetentionDays: Number(config.raw?.retentionDays),
+          rawArchiveAfterDays: Number(config.raw?.archiveAfterDays),
           rawCompressionEngine: ['brotli', 'zstd', 'gzip'].includes(config.raw && config.raw.compressionEngine)
             ? config.raw.compressionEngine
             : 'brotli',
-          rawMaxScanTurns: Number((config.raw && config.raw.maxScanTurns) ?? 5000),
-          deleteGraceHours: Number((config.delete && config.delete.graceHours) ?? 24),
+          rawMaxScanTurns: Number(config.raw?.maxScanTurns),
+          deleteGraceHours: Number(config.delete?.graceHours),
           reviewEnabled: (config.review && config.review.enabled) !== false,
           context: {
             maxTokens: Number(config.context.maxTokens),
             // v1.5.6: the per-recall response ceiling (older hosts omit it).
-            maxInjectTokens: Number((config.context && config.context.maxInjectTokens) ?? 4000),
+            maxInjectTokens: Number(config.context?.maxInjectTokens),
             threshold: Number(config.context.threshold),
             target: Number(config.context.target),
             injectPrompt: Boolean(config.context.injectPrompt),
             injectMode: config.context && config.context.injectMode === 'full' ? 'full' : 'index',
             // v1.7.1: default to TASK — a build session must not be fed hints forever.
             mode: config.context && config.context.mode === 'expert' ? 'expert' : 'task',
-            hintsIdleSilenceAfter: Number((config.context && config.context.hintsIdleSilenceAfter) ?? 8),
+            hintsIdleSilenceAfter: Number(config.context?.hintsIdleSilenceAfter),
             statePointer: (config.context && config.context.statePointer) || { enabled: true, maxChars: 300 },
             // v1.5.0 physical routing + session handoff. Read with defaults so an
             // older Host half that has not learned these keys yet still renders.
             autoSpaceFollow: Boolean((config.context && config.context.autoSpaceFollow) ?? false),
             autoRolloverEnabled: (config.context && config.context.autoRolloverEnabled) !== false,
-            autoRolloverThreshold: Number((config.context && config.context.autoRolloverThreshold) ?? 0.85),
+            autoRolloverThreshold: Number(config.context?.autoRolloverThreshold),
             coldStartInjectSummary: (config.context && config.context.coldStartInjectSummary) !== false,
             coldStartInjectRecentTurns: (config.context && config.context.coldStartInjectRecentTurns) !== false,
-            nativeTokenLimit: Number((config.context && config.context.nativeTokenLimit) ?? 8000),
+            nativeTokenLimit: Number(config.context?.nativeTokenLimit),
             // Security red line (v1.5.1): default TRUE, only an explicit operator
             // choice may turn the engine-level consent gate off.
             requireExplicitConsentForTransfer: (config.context && config.context.requireExplicitConsentForTransfer) !== false,
@@ -3652,18 +3652,18 @@
             // is bounded and reversible, and its effect shows in the status card above.
             ownership: (config.context && config.context.ownership) || 'auto',
             smartPruneEnabled: (config.context && config.context.smartPrune ? config.context.smartPrune.enabled !== false : true),
-            smartPruneOnceFoldAt: Number((config.context && config.context.smartPrune && config.context.smartPrune.onceFoldAt) ?? 0.65),
+            smartPruneOnceFoldAt: Number(config.context?.smartPrune?.onceFoldAt),
             liveCompactEnabled: (config.context && config.context.liveCompact ? config.context.liveCompact.enabled !== false : true),
           },
           // v1.9.13: coordinator budgets (ms). 0 for minInterval = no wall-clock floor.
           handoff: {
-            minIntervalMs: Number((config.handoff && config.handoff.minIntervalMs) ?? 0),
-            requestBudgetMs: Number((config.handoff && config.handoff.requestBudgetMs) ?? 1500),
-            failFastBudgetMs: Number((config.handoff && config.handoff.failFastBudgetMs) ?? 800),
+            minIntervalMs: Number(config.handoff?.minIntervalMs),
+            requestBudgetMs: Number(config.handoff?.requestBudgetMs),
+            failFastBudgetMs: Number(config.handoff?.failFastBudgetMs),
           },
           // Inverted-index physical limit: bounds read-model memory, never the log.
           index: {
-            maxPostingsPerTag: Number((config.index && config.index.maxPostingsPerTag) ?? 500),
+            maxPostingsPerTag: Number(config.index?.maxPostingsPerTag),
           },
           temp: {
             ttlDays: Number(config.temp.ttlDays),

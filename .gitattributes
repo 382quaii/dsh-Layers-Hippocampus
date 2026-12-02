@@ -1,0 +1,5 @@
+# v1.10.9: 这个仓有字节级契约的测试（`v156.graph` 之类用 `source.includes('…\n…')`
+# 直接断言源码文本），而 `core.autocrlf=true` 会让任何一次 checkout / stash pop 把工作区
+# 悄悄变成 CRLF —— 测试就红了，且和代码毫无关系。显式钉死 LF，别让本地 git 配置决定
+# 一个插件能不能通过自己的测试。
+* text=auto eol=lf

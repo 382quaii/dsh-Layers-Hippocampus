@@ -4,6 +4,41 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.9] — 2026-12-02
+
+**P1-B：表单不再对默认值有自己的意见。**
+
+审计写的是"配置有三份真相源（`DEFAULT_CONFIG`、`buildResolvedConfig`、前端
+`draftFromConfig`），保存一次就把 `raw` 保留期写成 90 天"。**这一条我实测不可复现**：
+`GET /config` 一直带着 `raw`，draft 读到的是 365/90，覆盖在默认路径上不会发生。
+
+但病根是真的：`draftFromConfig` 里**硬编码了 36 个数字兜底**。它们今天不触发，只因为服务端
+恰好把每个字段都发全了；一旦某个分组名改了、少发一个字段（1.9.27 的 `handoff` 就是先例），
+表单就会拿"它自己认为的默认值"去覆盖 —— 而且是静默的。
+
+- 36 个 `?? <数字>` 全部删除，改成直接读取（可选链，不发明默认值）；
+- B5 契约反转：现在断言**draft 里不允许出现任何数字兜底**，并且 draft 读到的每一个
+  `config.<path>` 都必须是 `GET /config` 真的带出来的（100 条路径，逐条校验）。
+
+### Tests
+
+`test/v2010.batch1.test.js` 的 B5 重写。抽掉客户端改动复跑：**5/5 里红 1**（就是 B5），
+恢复后全绿。全套 **804/804**。
+
+### 附带修掉一个会让别人也踩到的坑：行尾
+
+提交前最后一次全量跑红了 `v156.graph`（"pan move takes priority over node drag"）。查下去
+不是代码问题：本仓 `core.autocrlf=true`，而我前面几次 `git stash push/pop` 把工作区里
+`ui/client.js` 等源码**写成了 CRLF**，而这条测试是拿 `source.includes('…\n…')` 直接断言
+**源码字节**的。
+
+- 新增 `.gitattributes`：`* text=auto eol=lf`，让"能不能通过自己的测试"不再取决于本地
+  git 配置；
+- 工作区 19 个被写成 CRLF 的文件统一回 LF。
+
+顺带记一笔流程事故：那一次我**看到 `fail 1` 还是提交了**（`$LASTEXITCODE=1` 摆在眼前）。
+已经改了习惯——提交前必须先看到 `ℹ fail 0` 那一行，这条也写进本轮记录里。
+
 ## [1.10.8] — 2026-12-02
 
 **P1-D：宿主测量是证据，本地估算是猜测。**

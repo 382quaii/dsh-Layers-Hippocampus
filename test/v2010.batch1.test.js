@@ -115,19 +115,41 @@ test('B4 every editable key is resolvable and comes back through GET /config', (
 
 /* ------------------------------------------------------------------ B5 */
 
-test('B5 the form fallbacks match the server defaults (a dud is still a dud)', () => {
+test('B5 the form has NO opinion about defaults: it reads what GET /config sends', () => {
   const client = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
-  const defaults = resolveConfig({});
-  const cases = [
-    ['rawRetentionDays', 'raw.retentionDays'],
-    ['rawArchiveAfterDays', 'raw.archiveAfterDays'],
-    ['rawMaxTotalMb', 'raw.maxTotalMb'],
-  ];
-  for (const [draftKey, configPath] of cases) {
-    const expected = getPath(defaults, configPath);
-    const pattern = new RegExp(`${draftKey}:\\s*Number\\([^\\n]*\\)\\s*\\?\\?\\s*(\\d+)`);
-    const match = client.match(pattern);
-    assert.ok(match, `${draftKey} must keep an explicit fallback`);
-    assert.equal(Number(match[1]), expected, `${draftKey} fallback ${match[1]} must equal server default ${expected}`);
+  const start = client.indexOf('function draftFromConfig(config) {');
+  assert.ok(start > 0, 'draftFromConfig still exists');
+  // Brace-match to get the body: the projection is one function.
+  let depth = 0;
+  let end = -1;
+  for (let index = start; index < client.length; index += 1) {
+    if (client[index] === '{') depth += 1;
+    else if (client[index] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        end = index;
+        break;
+      }
+    }
   }
+  const body = client.slice(start, end);
+
+  // (1) No numeric fallback may live in the draft projection. v1.10.9 removed 36 of
+  // them: a second copy of the default in the client is how "retention 365" became
+  // "90" in the form while the server said 365.
+  const numeric = [...body.matchAll(/\?\?\s*\d+/g)];
+  assert.deepEqual(numeric.map((match) => match[0]), [], 'the draft must not invent numeric defaults');
+
+  // (2) Every `config.<path>` the draft reads must be carried by GET /config, or the
+  // form would render `NaN`/blank — the same failure as a missing group.
+  const view = uiConfig(resolveConfig({}));
+  const paths = new Set();
+  for (const match of body.matchAll(/config\.([A-Za-z0-9_]+(?:\??\.[A-Za-z0-9_]+)*)/g)) {
+    const path = match[1].replace(/\?\./g, '.').replace(/\.$/, '');
+    // `src/config.js` inside a comment is not a config path.
+    if (path === 'js') continue;
+    paths.add(path);
+  }
+  const missing = [...paths].filter((path) => getPath(view, path) === undefined);
+  assert.deepEqual(missing, [], 'draft reads a path that GET /config does not carry');
 });
