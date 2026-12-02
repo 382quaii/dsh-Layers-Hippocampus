@@ -181,7 +181,13 @@ async function withRuntime({ tokens, rows = null, ownership = null }, body) {
       dataDir: dir,
       maintenanceCron: '0 */6 * * *',
       autoMaintainOnBoot: false,
-      context: { nativeTokenLimit: WINDOW, autoRolloverThreshold: 0.6, ...(ownership ? { ownership } : {}) },
+      context: {
+        nativeTokenLimit: WINDOW,
+        autoRolloverThreshold: 0.6,
+        // A batch: the fold=on/off state line is opt-in now.
+        statePointer: { enabled: true },
+        ...(ownership ? { ownership } : {}),
+      },
     });
     const runtime = getRuntime(host.ctx);
     await runtime.ready;

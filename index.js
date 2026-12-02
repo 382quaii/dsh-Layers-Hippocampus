@@ -45,7 +45,7 @@ import { isLowValley, nextLowValleyStart, windowInfo } from './src/priceWindow.j
 import { DreamTimer } from './src/dreamTimer.js';
 import { probeCompression, resolveEngine } from './src/compression.js';
 import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
-import { FOLD_HARD_STOP_RATIO, foldBlocked, pickWindow } from './src/context/windowGuard.js';
+import { FOLD_HARD_STOP_RATIO, foldBlocked, foldReleaseGuard, pickWindow, relievedDecision } from './src/context/windowGuard.js';
 import { createHandoffCoordinator, FORCE, HANDOFF_STATUS } from './src/handoff/coordinator.js';
 import { deliverNotice } from './src/handoff/notice.js';
 import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
@@ -86,7 +86,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.22',
+  version: '1.9.23',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1407,9 +1407,14 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         if (block.kind !== 'briefing') runtime.injection.ids.add(block.id);
       }
 
-      // v1.5.0 handoff marker: appended to the volatile tail on purpose — the
-      // stable prefix above must stay byte-identical for the prompt cache.
-      const marker = handoff.active
+      // A batch (2026-12-02): the MARKER is durable, the ANNOUNCEMENT is not.
+      //
+      // The marker now survives relief on purpose (that is what kills the 60% sawtooth),
+      // but the prompt must still tell the truth: if a fresh host measurement says the
+      // pressure is gone, the "context is near the limit" line is a lie and is withheld.
+      // The marker itself keeps `nextSessionRequired` for the UI and the resume button.
+      const relief = runtime.handoffRelief();
+      const marker = handoff.active && !relief.suppressed
         ? [
             '',
             '[交接标记] 上下文已接近原生窗口上限，末尾摘要已存为 L1.5。',
@@ -1624,7 +1629,22 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
 
     const pruneThreshold = Number.isFinite(pruneConfig.threshold) ? pruneConfig.threshold : 0.85;
     const pruneAllowed = foldOwned && foldGate.allowed && (state.projectedRatio >= pruneThreshold || onceFoldDue);
-    if (pruneConfig.enabled !== false && session && pruneAllowed) {
+    // A batch (2026-12-02): MINIMUM RELEASE GUARD.
+    //
+    // A pass that frees almost nothing still rewrites the surface and re-measures — the
+    // "fold storm" of billion-context #2671. After a useless pass the gate backs off for
+    // a while instead of retrying on every request.
+    const foldBackoff = runtime.foldBackoff ?? null;
+    const foldBackoffActive = foldBackoff !== null && Number(foldBackoff.until) > memory.clock.now();
+    if (pruneConfig.enabled !== false && session && pruneAllowed && foldBackoffActive) {
+      runtime.lastSmartPrune = {
+        source: 'hippocampus',
+        at: memory.clock.now(),
+        skipped: 'backoff',
+        reason: foldBackoff.reason ?? 'below-min-release',
+        until: foldBackoff.until,
+      };
+    } else if (pruneConfig.enabled !== false && session && pruneAllowed) {
       try {
         runtime.lastSmartPrune = {
           source: 'hippocampus',
@@ -1668,6 +1688,19 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
             reservedTokens: hostProbes.reservedTokens ?? undefined,
           });
           runtime.lastSmartPrune.ratioAfter = state.projectedRatio;
+          // Minimum release guard: tokens freed this pass, against the real window.
+          const savedTokens = Math.round(Math.max(0, (runtime.lastSmartPrune.charsBefore ?? 0) - (runtime.lastSmartPrune.charsAfter ?? 0)) / 4);
+          const release = foldReleaseGuard({ savedTokens, window: state.nativeTokenLimit });
+          runtime.lastSmartPrune.savedTokens = savedTokens;
+          runtime.lastSmartPrune.minReleaseTokens = release.minTokens;
+          if (!release.allowed) {
+            // Park the folder for 15 minutes instead of rewriting the surface again on
+            // the very next request.
+            runtime.foldBackoff = { until: memory.clock.now() + 15 * 60_000, reason: release.reason, savedTokens };
+            runtime.lastSmartPrune.skippedNext = release.reason;
+          } else if (runtime.foldBackoff) {
+            runtime.foldBackoff = null;
+          }
         }
       } catch (error) {
         runtime.logger?.warn?.(`hippocampus: smart prune failed: ${asMemoryError(error).code}`);
@@ -2395,10 +2428,74 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
   /** v1.5.6: handoff observability (the client shows the marker + summary link). */  /** v1.7.1: the hint feedback loop (tracked / silenced counts and the silenced tags). */
   runtime.hintFeedbackView = () => runtime.hintFeedbackFacade().status();
 
+  /**
+   * A batch (2026-12-02): `features.enableAutoHandoff` is the ONE switch for automatic
+   * handing over. Manual paths (`/memory handoff`, `resume`) and the fail-fast guard are
+   * NOT automatic — a person asking, or a request that provably cannot fit, keeps
+   * working with the switch off.
+   */
+  const handoffRequestRaw = runtime.handoff.request.bind(runtime.handoff);
+  runtime.handoff.request = (input = {}) => {
+    const source = String(input?.source ?? 'threshold');
+    const manual = source === 'command' || source === 'manual' || source === 'fail-fast';
+    if (!manual && runtime.config?.features?.enableAutoHandoff === false) {
+      return Promise.resolve({ status: 'skipped', reason: 'auto-handoff-disabled', result: null });
+    }
+    return handoffRequestRaw(input);
+  };
+
+  /**
+   * A batch (2026-12-02): `decompress(eventId)` — the read-only way back into a fold.
+   *
+   * A folded turn keeps an id in its pointer (`ev_…` / `turn_<seq>_<role>`). This
+   * resolves that id in the index and returns the original text. No prompt assembly,
+   * no bookkeeping, no surface change: a tool call must never disturb the session.
+   */
+  runtime.decompress = async ({ eventId } = {}) => {
+    const id = typeof eventId === 'string' ? eventId.trim() : '';
+    if (!id) return { ok: false, reason: 'missing-event-id' };
+    if (runtime.phase !== 'ready') return { ok: false, reason: runtime.phase };
+    try {
+      const events = memory.indexManager.snapshot()?.events ?? [];
+      const event = events.find((entry) => entry?.eventId === id);
+      if (!event || typeof event.content !== 'string') return { ok: false, reason: 'not-found', eventId: id };
+      return {
+        ok: true,
+        eventId: id,
+        tags: (event.tags ?? []).map((tag) => tag.tag ?? tag),
+        text: event.content,
+      };
+    } catch (error) {
+      return { ok: false, reason: asMemoryError(error).code, eventId: id };
+    }
+  };
+
+  /**
+   * A batch (2026-12-02): the marker is durable, its ANNOUNCEMENT is not.
+   *
+   * The lifetime rule keeps the marker until a new session consumes it (that is what
+   * kills the 60% sawtooth). The prompt, however, must not keep saying "context is near
+   * the limit" after the host reports 12% — so a FRESH measurement that shows relief
+   * suppresses the sentence while leaving the marker itself intact.
+   */
+  runtime.handoffRelief = () => {
+    const marker = memory.handoffState();
+    if (!marker || marker.active !== true) return { active: false, suppressed: false, reason: 'inactive' };
+    const pressure = runtime.lastPressure;
+    if (!pressure || !Number.isFinite(pressure.ratio)) return { active: true, suppressed: false, reason: 'no-reading' };
+    const at = Number(pressure.at ?? 0);
+    if (!(at > 0) || memory.clock.now() - at > 5 * 60_000) return { active: true, suppressed: false, reason: 'stale-reading' };
+    const decision = relievedDecision({
+      markerRatio: marker.ratio ?? null,
+      projectedRatio: pressure.ratio,
+      threshold: runtime.config?.context?.handoffClearRatio ?? 0.5,
+    });
+    return { active: true, suppressed: decision.relieved === true, ratio: pressure.ratio, reason: decision.reason };
+  };
+
   runtime.handoffView = () => {
     const handoff = memory.handoffState();
-    const summaryEventId = handoff?.summaryEventId ?? null;
-    return {
+    const summaryEventId = handoff?.summaryEventId ?? null;    return {
       active: handoff?.active === true,
       at: handoff?.at ?? null,
       summaryEventId,
@@ -3579,6 +3676,27 @@ export async function apply(ctx, rawConfig = {}) {
       }),
     );
 
+    // A batch (2026-12-02): the model's way BACK into a fold (pi-fold's `expand`).
+    // Read-only: it resolves the id a fold pointer names and returns the original text.
+    register(
+      defineTool({
+        name: `${config.toolPrefix}_decompress`,
+        description:
+          'Expand ONE folded context block: pass the eventId a fold pointer names and get the original text back. ' +
+          'Read-only — assembles no prompt and never touches the session surface.',
+        parameters: {
+          eventId: { type: 'string', description: 'The id named by the fold pointer (ev_… or turn_<seq>_<role>)', required: true },
+        },
+        output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
+        execute: async (args = {}) =>
+          stillStarting('decompress', async () => {
+            runtime.touch();
+            const result = await runtime.decompress({ eventId: args.eventId });
+            return JSON.stringify(result);
+          }),
+      }),
+    );
+
     register(
       defineTool({
         name: `${config.toolPrefix}_capture`,
@@ -4196,8 +4314,22 @@ export async function apply(ctx, rawConfig = {}) {
         // Re-arm the cold-start injection for THIS conversation even if it was already
         // delivered once — an explicit command outranks the once-per-epoch dedupe.
         runtime.armColdStartNow({ sessionId, agentId, source: 'command-resume' });
+        // A batch (2026-12-02): an explicit `/memory resume` is one of the two events
+        // allowed to consume the marker (the other is a new session). Consuming it here
+        // means "I have taken delivery", so the 60% announcement stops without waiting
+        // for pressure to fall.
+        let consumed = false;
+        try {
+          const marker = runtime.memory?.handoffState?.();
+          if (marker?.active === true) {
+            runtime.memory.clearHandoff({ reason: 'command-resume', consumedBy: sessionId ?? 'command' });
+            consumed = true;
+          }
+        } catch {
+          /* a marker that cannot be consumed is reported by the panel, never fatal */
+        }
         const head = summary.found
-          ? `已注入上一次交接摘要（${summary.summaryEventId}${summary.active ? '，交接标记仍 active' : ''}）。`
+          ? `已注入上一次交接摘要（${summary.summaryEventId}${consumed ? '，交接标记已消费' : summary.active ? '，交接标记仍 active' : ''}）。`
           : `交接摘要事件 ${summary.summaryEventId} 暂不在索引中（可能尚未重建），已请求重新注入。`;
         const tail = summary.tailTurns?.length ? `\n附带上一次对话最后 ${summary.tailTurns.length} 轮原话。` : '';
         return ok(head + tail);

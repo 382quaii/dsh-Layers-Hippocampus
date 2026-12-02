@@ -185,6 +185,32 @@ export function foldBlocked({ projectedRatio = 0, hardStop = FOLD_HARD_STOP_RATI
 export const RELIEF_COLLAPSE_DELTA = 0.3;
 
 /**
+ * A 批 (2026-12-02): the smallest fold that is worth its own churn.
+ *
+ * Field report (billion-context #2671): folding in a loop that frees almost nothing
+ * burns CPU and rewrites the surface on every request — a "fold storm" — while the
+ * window looks unchanged. A single pass must free at least this share of the window
+ * or it is refused and backed off.
+ */
+export const FOLD_MIN_RELEASE_RATIO = 0.02;
+
+/**
+ * Is this fold pass worth keeping? No window means no veto (a test double or an old
+ * host must not be blocked by a number we do not have).
+ *
+ * @param {{ savedTokens?: number, window?: number|null }} input
+ * @returns {{ allowed: boolean, reason: string, minTokens: number }}
+ */
+export function foldReleaseGuard({ savedTokens = 0, window = null } = {}) {
+  const saved = Number.isFinite(savedTokens) && savedTokens > 0 ? savedTokens : 0;
+  const limit = Number.isFinite(window) && window > 0 ? window : null;
+  if (limit === null) return { allowed: true, reason: 'no-window', minTokens: 0 };
+  const minTokens = Math.max(1, Math.round(limit * FOLD_MIN_RELEASE_RATIO));
+  if (saved < minTokens) return { allowed: false, reason: 'below-min-release', minTokens };
+  return { allowed: true, reason: 'above-min-release', minTokens };
+}
+
+/**
  * @param {{ markerRatio?: number|null, projectedRatio?: number, threshold?: number }} input
  * @returns {{ relieved: boolean, reason: string }}
  */

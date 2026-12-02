@@ -103,20 +103,27 @@ test('maintainHandoffMarker: no measurement = no verdict (never clear on an empt
   });
 });
 
-test('maintainHandoffMarker: a host ratio below the clear ratio consumes the marker', async () => {
+test('maintainHandoffMarker: relief in the SAME session holds the marker (no 60% sawtooth)', async () => {
   await withRuntime({}, async ({ dir, memory }) => {
     seedMarker(dir);
     const upkeep = memory.maintainHandoffMarker({ ratio: 0.12, usage: { sessionId: 'session-a' } });
-    assert.equal(upkeep.cleared, true);
-    assert.equal(upkeep.reason, 'below-clear-ratio');
+    assert.equal(upkeep.cleared, false, 'relief must not clear the marker any more');
+    assert.equal(upkeep.held, true);
+    assert.equal(upkeep.reason, 'below-clear-ratio:marker-held');
+    assert.equal(memory.handoffState().active, true);
+    assert.equal(readMarker(dir).active, true);
+
+    // A DIFFERENT session is the one event that consumes it.
+    const moved = memory.maintainHandoffMarker({ ratio: 0.12, usage: { sessionId: 'session-b' } });
+    assert.equal(moved.cleared, true);
+    assert.equal(moved.reason, 'below-clear-ratio:session-changed');
     assert.equal(memory.handoffState().active, false);
     const marker = readMarker(dir);
     assert.equal(marker.active, false);
-    assert.equal(marker.reason, 'pressure-relieved:below-clear-ratio');
-    assert.match(String(marker.consumedBy), /session-a:ratio=0\.12/);
+    assert.match(String(marker.consumedBy), /session-b:ratio=0\.12/);
 
     // Idempotent: upkeep on a consumed marker is a no-op, not a rewrite.
-    const second = memory.maintainHandoffMarker({ ratio: 0.12, usage: { sessionId: 'session-a' } });
+    const second = memory.maintainHandoffMarker({ ratio: 0.12, usage: { sessionId: 'session-b' } });
     assert.equal(second.cleared, false);
     assert.equal(second.reason, 'inactive');
   });
@@ -132,14 +139,16 @@ test('maintainHandoffMarker: high pressure keeps the marker (no premature cleari
   });
 });
 
-test('maintainHandoffMarker: a collapsed ratio clears even above the absolute threshold', async () => {
+test('maintainHandoffMarker: a collapsed ratio no longer clears the marker either', async () => {
   await withRuntime({ context: { handoffClearRatio: 0.2 } }, async ({ dir, memory }) => {
     seedMarker(dir);
     // 0.5 is above handoffClearRatio=0.2, but 0.36 below the marker's own 0.86.
+    // Under the A-batch lifetime rule even this collapses into "held": only a session
+    // change (or an explicit command) may consume a marker.
     const upkeep = memory.maintainHandoffMarker({ ratio: 0.5, usage: { sessionId: 'session-a' } });
-    assert.equal(upkeep.cleared, true);
-    assert.equal(upkeep.reason, 'pressure-collapsed');
-    assert.equal(readMarker(dir).reason, 'pressure-relieved:pressure-collapsed');
+    assert.equal(upkeep.cleared, false);
+    assert.equal(upkeep.reason, 'pressure-collapsed:marker-held');
+    assert.equal(readMarker(dir).active, true);
   });
 });
 
@@ -154,14 +163,16 @@ test('prompt drops [交接标记] once a fresh host measurement says pressure is
     assert.match(hot, /上下文已接近原生窗口上限/);
 
     // The host (or an external compactor) drops the conversation to ~12% of the window.
+    // A batch: the marker is DURABLE (only a new session consumes it), while the
+    // ANNOUNCEMENT stops claiming the window is nearly full.
     runtime.lastPressure = { ratio: 0.12, tokens: 120, at: memory.clock.now() };
     const cool = runtime.promptState();
-    assert.doesNotMatch(cool, /\[交接标记\]/, 'a stale marker must not survive relief');
+    assert.doesNotMatch(cool, /\[交接标记\]/, 'the announcement is withheld once relief is measured');
     assert.doesNotMatch(cool, /上下文已接近原生窗口上限/);
-    assert.equal(memory.handoffState().active, false);
-    assert.equal(readMarker(dir).reason, 'pressure-relieved:below-clear-ratio');
+    assert.equal(memory.handoffState().active, true, 'but the marker itself survives relief');
+    assert.equal(readMarker(dir).active, true);
 
-    // And it stays gone on later turns.
+    // And it stays withheld on later turns while the reading is fresh.
     assert.doesNotMatch(runtime.promptState(), /\[交接标记\]/);
   });
 });

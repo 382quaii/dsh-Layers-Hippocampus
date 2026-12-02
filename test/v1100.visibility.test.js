@@ -141,7 +141,7 @@ async function withRuntime({ tokens, agent, mutateHost = null }, body) {
       dataDir: dir,
       maintenanceCron: '0 */6 * * *',
       autoMaintainOnBoot: false,
-      context: { nativeTokenLimit: WINDOW, autoRolloverThreshold: 0.6 },
+      context: { nativeTokenLimit: WINDOW, autoRolloverThreshold: 0.6, statePointer: { enabled: true } },
     });
     const runtime = getRuntime(host.ctx);
     await runtime.ready;

@@ -44,7 +44,7 @@ orchestratorTest('P0: the host-facing definitions are object-rooted, including m
   const host = fakeCtx();
   try {
     await apply(host.ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false });
-    assert.equal(host.tools.size, 10);
+    assert.equal(host.tools.size, 11);
     for (const [name, definition] of host.tools) {
       assert.equal(definition.parameters.type, 'object', `${name} root is an object`);
       assert.equal(typeof definition.parameters.properties, 'object');

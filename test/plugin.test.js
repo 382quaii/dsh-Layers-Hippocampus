@@ -123,13 +123,13 @@ test('an invalid policy is rejected at activation, before any store is created',
   }
 });
 
-orchestratorTest('apply registers ten tools and both prompt layers, and dispose removes them', async () => {
+orchestratorTest('apply registers eleven tools and both prompt layers, and dispose removes them', async () => {
   const dir = tempDir('ctx');
   const ctx = fakeCtx();
   try {
     assert.deepEqual(inject, ['tools', 'systemPrompt']);
     await apply(ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false });
-    assert.equal(ctx.toolsMap.size, 10, 'the tool surface exists immediately, before the store is ready');
+    assert.equal(ctx.toolsMap.size, 11, 'the tool surface exists immediately, before the store is ready');
     // Startup is asynchronous; await it the way a caller would.
     await getRuntime(ctx).ready;
 
@@ -138,6 +138,8 @@ orchestratorTest('apply registers ten tools and both prompt layers, and dispose 
       'memory_bulk_ingest',
       'memory_capture',
       'memory_checkpoint',
+      // A batch (2026-12-02): expand a folded block back to its original text.
+      'memory_decompress',
       'memory_forget',
       'memory_recall',
       'memory_reinforce',

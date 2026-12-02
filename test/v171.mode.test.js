@@ -48,7 +48,7 @@ test('the engine defaults to TASK mode and the switch is a validated enum', asyn
   try {
     assert.equal(target.runtime.config.context.mode, 'task');
     assert.equal(target.runtime.config.context.hintsIdleSilenceAfter, HINT_IDLE_SILENCE_AFTER);
-    assert.equal(target.runtime.config.context.statePointer.enabled, true);
+    assert.equal(target.runtime.config.context.statePointer.enabled, false, 'A batch: no fold=off state line by default');
   } finally {
     cleanup(target);
   }
@@ -117,7 +117,8 @@ test('expert mode keeps every hint and injects no state line', async () => {
 });
 
 test('task mode injects a bounded [Task State] line with the repo HEAD', async () => {
-  const target = await applied();
+  // A batch: the state line is OPT-IN now, so this test turns it on explicitly.
+  const target = await applied({ context: { statePointer: { enabled: true } } });
   try {
     const prompt = target.runtime.promptState();
     assert.ok(prompt.includes(STATE_MARKER), 'task mode must add the state line');

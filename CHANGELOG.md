@@ -4,6 +4,49 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.23] — 2026-12-02
+
+**A 批：交接生命周期、降维骨架、安全隔离、最小释放守卫、两个总开关。**
+
+### 1. 交接标记不再被"压力回落"清掉（60% 锯齿的根因）
+
+旧逻辑：交接后压力低于 `handoffClearRatio`(0.5) 就清 marker → 折叠把 60% 压到 50% 以下 →
+marker 被消费 → 又涨回 60% → 再交接。**锯齿中心正好 60%**。现在 marker 只在**新会话**
+或 **`/memory resume`** 时被消费（`maintainHandoffMarker` 同会话一律 `held:true`）。
+marker 持久、但**公告不再说谎**：`runtime.handoffRelief()` 用 5 分钟内的新读数判断，
+压力真的回落时 prompt 不再注入 `[交接标记]`，marker 本身保留给 UI 与「续接」。
+
+### 2. 交接降维（骨架只由代码拼装）
+
+- `context.statePointer.enabled` 默认 **false**：不再往 prompt 注入 `fold=off` 之类的状态行；
+- `_distillHandoffTail` 拼装前用 `stripFoldPointers()` 剔除所有 `[System: 此段包含…]`
+  指针——指针是账本，不是人说过的话；
+- 骨架本来就是 100% 本地代码（`firstSentence`/`extractNames`/`extractTasks`），这一版把
+  "不喂指针"补上，`requestBudgetMs` 默认已是 **1500ms**，超时降级写入 degraded marker。
+
+### 3. 安全隔离与按需恢复
+
+- **Constraint Pinning**：`smartPruneSession` 遇到含 `[Hippocampus Policy]` 的消息直接跳过，
+  并打断微聚合 run（防止被 50 条微指针吞掉）；
+- 新工具 `memory_decompress(eventId)` → `runtime.decompress()`：从索引取回折叠块原文，只读。
+
+### 4. 最小释放守卫
+
+`foldReleaseGuard()`：单次折叠释放 < 窗口 **2%** 视为无效，写入 15 分钟 backoff，
+期间不再重写 surface（治折叠风暴 + 省 CPU）。
+
+### 5. 开关收敛
+
+- 不新增 `enableInPlaceCompaction`，复用 `context.ownership`（`off` = 完全不碰 Context）；
+- 新增 `features.enableAutoHandoff`（默认 true，只拦自动路径：阈值/once-fold/hard-stop；
+  手动、命令与 fail-fast 守卫不受影响）；
+- 预置 `context.inlineFold { enabled:false, thresholdChars:8000 }`（B 批的事件驱动折叠用）。
+
+### Tests
+
+`test/v2000.govbatch.test.js` 7 例先红后绿；配套改：工具数 10→11（+decompress）、
+状态行相关用例显式开启开关、标记生命周期用例改写为新契约。全套 **757/757**。
+
 ## [1.9.22] — 2026-12-02
 
 **侧栏图标又变回按钮了：直接 `register` 在冷启动时会被丢掉。**

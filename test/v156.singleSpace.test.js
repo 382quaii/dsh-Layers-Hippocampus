@@ -60,7 +60,7 @@ test('without the Orchestrator service the plugin advertises and registers only 
     assert.equal(caps.crossSpaceTransfer, false);
     assert.ok(!tools.has('memory_store_transfer'), 'the transfer tool is not registered');
     assert.ok(!tools.has('memory_transfer_to_global'), 'the global-transfer tool is not registered');
-    assert.equal(tools.size, 8, 'eight single-space tools remain');
+    assert.equal(tools.size, 9, 'nine single-space tools remain');
 
     const payload = await runtime.uiPayload();
     assert.equal(payload.capabilities.spaces, false);
@@ -86,7 +86,7 @@ orchestratorTest('injecting the Orchestrator service brings the multi-space surf
     await runtime.ready;
     assert.equal(runtime.capabilities().spaces, true);
     assert.equal(runtime.capabilities().crossSpaceTransfer, true);
-    assert.equal(tools.size, 10);
+    assert.equal(tools.size, 11);
     assert.ok(tools.has('memory_store_transfer'));
     const payload = await runtime.uiPayload();
     assert.equal(payload.capabilities.spaces, true);

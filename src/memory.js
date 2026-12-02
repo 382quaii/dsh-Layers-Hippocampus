@@ -54,7 +54,7 @@ import { SemanticStore } from './semantic/semanticStore.js';
 import { TempSemanticStore } from './semantic/tempSemantic.js';
 import { ContextEngine } from './context/contextEngine.js';
 import { HANDOFF_CLEAR_RATIO, relievedDecision, rehandoffDecision } from './context/windowGuard.js';
-import { FOLD_MARKER } from './context/smartPrune.js';
+import { FOLD_MARKER, stripFoldPointers } from './context/smartPrune.js';
 import { DEFAULT_SPACE_ID, SpaceRouter, normaliseSpaceId, validateNewSpaceId } from './spaces/singleSpace.js';
 import { nextRun, parseCron } from './cron.js';
 
@@ -2113,17 +2113,13 @@ export class Memory {
     if (!decision.relieved) {
       return { marker, cleared: false, relieved: false, ratio: projectedRatio, reason: decision.reason };
     }
-    // v1.9.4: THE FOLD/HANDOFF LOOP.
+    // A 批 (2026-12-02): THE MARKER IS NOT CLEARED BY RELIEF ANY MORE.
     //
-    // Relief used to be applied by EVERY request, and folding is what produces the
-    // relief. So the machine ran: pressure crosses the threshold -> a marker is
-    // written at ~71% -> folding drops the same conversation to ~46% -> relief fires
-    // -> the marker is consumed -> pressure grows again. The marker never stayed
-    // active long enough for the re-handoff branch to ever be reached, which is
-    // exactly "handoff never triggers no matter what I set".
-    //
-    // A caller that is not the one ALLOWED to consume a marker (the per-request
-    // path) passes allowRelieve:false and gets the diagnosis instead of a write.
+    // Relief clears itself: folding lowers the ratio, the ratio looks small, the marker
+    // is consumed, the conversation grows back to the trigger — and the machine hands
+    // over again at the same 60%, forever. The sawtooth is not a threshold bug, it is a
+    // LIFETIME bug: once handed over, a conversation stays handed over until a
+    // DIFFERENT session (or `/memory resume`) says otherwise.
     if (allowRelieve !== true) {
       return {
         marker,
@@ -2135,17 +2131,40 @@ export class Memory {
       };
     }
     const consumedBy = usage?.sessionId ?? null;
+    const sameSession = !marker.sessionId || !consumedBy || marker.sessionId === consumedBy;
+    if (sameSession) {
+      return {
+        marker,
+        cleared: false,
+        relieved: false,
+        ratio: projectedRatio,
+        reason: `${decision.reason}:marker-held`,
+        held: true,
+      };
+    }
     let cleared = marker;
     try {
       cleared = this.clearHandoff({
-        reason: `pressure-relieved:${decision.reason}`,
-        consumedBy: `${consumedBy ?? 'unknown'}:ratio=${projectedRatio}`,
+        reason: `session-changed:${decision.reason}`,
+        consumedBy: `${consumedBy}:ratio=${projectedRatio}`,
       });
     } catch {
       /* a stale marker is bad, but failing the prompt would be worse */
-      return { marker, cleared: false, relieved: true, ratio: projectedRatio, reason: `${decision.reason}:write-failed` };
+      return {
+        marker,
+        cleared: false,
+        relieved: false,
+        ratio: projectedRatio,
+        reason: `${decision.reason}:write-failed`,
+      };
     }
-    return { marker: cleared, cleared: true, relieved: true, ratio: projectedRatio, reason: decision.reason };
+    return {
+      marker: cleared,
+      cleared: true,
+      relieved: true,
+      ratio: projectedRatio,
+      reason: `${decision.reason}:session-changed`,
+    };
   }
 
   /** Mark a handoff consumed (new session, or an explicit clear). */
@@ -2459,6 +2478,10 @@ export class Memory {
       sourceTexts = events.map((event) => event.content);
     }
     if (sourceTexts.length === 0) return { folded: 0, reason: 'no-eligible-content' };
+    // A batch: the skeleton is assembled by CODE, and code must never re-read its own
+    // fold pointers — a pointer is bookkeeping, not something a person said.
+    sourceTexts = stripFoldPointers(sourceTexts);
+    if (sourceTexts.length === 0) return { folded: 0, reason: 'only-fold-pointers' };
 
     const points = sourceTexts.map((text) => firstSentence(text)).filter(Boolean).slice(-5);
     const names = extractNames(sourceTexts.join('\n'));

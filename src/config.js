@@ -57,6 +57,7 @@ export const TOOL_SUFFIXES = Object.freeze([
   'remember',
   'checkpoint',
   'recall',
+  'decompress',
   'capture',
   'bulk_ingest',
   'reinforce',
@@ -260,7 +261,11 @@ export const DEFAULT_CONFIG = Object.freeze({
     hintsIdleSilenceAfter: 8,
     // The `[Task State]` line (task mode only). `maxChars` is a hard cap: this line
     // sits in the volatile tail and must never grow into a status dump.
-    statePointer: { enabled: true, maxChars: 300 },
+    statePointer: { enabled: false, maxChars: 300 },
+    // A 批 (2026-12-02): event-driven inline folding. PARKED on purpose: the engine
+    // wiring lands first, `enabled:false` keeps every existing conversation exactly as
+    // it behaves today until an operator opts in.
+    inlineFold: { enabled: false, thresholdChars: 8000 },
     coldStartInjectRecentTurns: true,
     // REMOVED in v1.5.3: `minInjectConfidence`. It never demonstrably saved tokens
     // (0.6 vs 0 produced byte-identical payloads) and every hit-shaping pass is a
@@ -399,6 +404,10 @@ export const DEFAULT_CONFIG = Object.freeze({
     multiSpace: true,
     crossSpaceTransfer: true,
     crossSpaceRecall: false,
+    // A 批 (2026-12-02): the ONE switch for AUTOMATIC handoffs. Manual paths
+    // (`/memory handoff`, the resume command) and the fail-fast guard are not
+    // "automatic" and keep working with this off.
+    enableAutoHandoff: true,
   }),
   // v1.5.6 L2 multi-merge: condense duplicate same-tag episodes into one record,
   // pinned and ordinary groups strictly separated. Offline (maintain) only.
@@ -963,6 +972,19 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     statePointerIn.enabled === undefined ? defaults.context.statePointer.enabled : statePointerIn.enabled,
     'context.statePointer.enabled',
   );
+  // A 批: inline folding is parked by default (see DEFAULT_CONFIG.context.inlineFold).
+  const inlineFoldIn = isPlainObject(contextIn.inlineFold) ? contextIn.inlineFold : {};
+  const inlineFoldEnabled = requireBoolean(
+    inlineFoldIn.enabled === undefined ? defaults.context.inlineFold.enabled : inlineFoldIn.enabled,
+    'context.inlineFold.enabled',
+  );
+  const inlineFoldThresholdChars = requireInteger(
+    inlineFoldIn.thresholdChars === undefined
+      ? defaults.context.inlineFold.thresholdChars
+      : inlineFoldIn.thresholdChars,
+    'context.inlineFold.thresholdChars',
+    { min: 500, max: 200_000 },
+  );
   const statePointerMaxChars = requireInteger(
     statePointerIn.maxChars === undefined ? defaults.context.statePointer.maxChars : statePointerIn.maxChars,
     'context.statePointer.maxChars',
@@ -1491,6 +1513,8 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     multiSpace: featureMultiSpace,
     crossSpaceTransfer: featureCrossSpaceTransfer,
     crossSpaceRecall: featureCrossSpaceRecall,
+    // A 批: default ON; `false` is the ecosystem opt-out from automatic handing over.
+    enableAutoHandoff: featuresIn.enableAutoHandoff === undefined ? defaults.features.enableAutoHandoff : requireBoolean(featuresIn.enableAutoHandoff, 'features.enableAutoHandoff'),
   });
 
   // ---- L2 multi-merge (v1.5.6) -------------------------------------------
@@ -1754,6 +1778,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       mode: contextMode,
       hintsIdleSilenceAfter: contextHintsIdleSilenceAfter,
       statePointer: { enabled: statePointerEnabled, maxChars: statePointerMaxChars },
+      inlineFold: { enabled: inlineFoldEnabled, thresholdChars: inlineFoldThresholdChars },
       coldStartInjectRecentTurns: contextColdStartInjectRecentTurns,
       // v1.5.0 routing knobs below; v1.5.3 removed minInjectConfidence entirely.
       autoSpaceFollow: contextAutoSpaceFollow,

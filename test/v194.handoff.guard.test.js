@@ -158,13 +158,24 @@ test('v194 relief: the per-request path is suppressed, an explicit caller still 
     assert.match(suppressed.reason, /relief-suppressed/);
     assert.equal(fixture.memory.handoffState().active, true, 'the marker is still there');
 
-    // An explicit caller (one that KNOWS the summary was delivered) may still relieve.
+    // A batch (2026-12-02): even an explicit caller no longer clears the marker —
+    // only a NEW session may. The explicit path gets the diagnosis, not a write.
     const relieved = fixture.memory.maintainHandoffMarker({
       ratio: 0.46,
       usage: { sessionId: 'sess-1', tokens: 4600 },
       allowRelieve: true,
     });
-    assert.equal(relieved.cleared, true);
+    assert.equal(relieved.cleared, false, 'the marker lifetime is no longer the caller\'s call');
+    assert.equal(relieved.held, true);
+    assert.equal(fixture.memory.handoffState().active, true);
+
+    // A different session IS allowed to consume it.
+    const moved = fixture.memory.maintainHandoffMarker({
+      ratio: 0.46,
+      usage: { sessionId: 'sess-2', tokens: 4600 },
+      allowRelieve: true,
+    });
+    assert.equal(moved.cleared, true);
     assert.equal(fixture.memory.handoffState().active, false);
   } finally {
     fixture.cleanup();

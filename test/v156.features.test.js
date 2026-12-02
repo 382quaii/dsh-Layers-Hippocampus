@@ -100,12 +100,13 @@ test('features config is fail-fast and implies transfer off when multi-space is 
     multiSpace: true,
     crossSpaceTransfer: true,
     crossSpaceRecall: false,
+    enableAutoHandoff: true,
   });
 
   const single = resolveConfig({ features: { multiSpace: false } });
   assert.deepEqual(
     single.features,
-    { layers: false, multiSpace: false, crossSpaceTransfer: false, crossSpaceRecall: false },
+    { layers: false, multiSpace: false, crossSpaceTransfer: false, crossSpaceRecall: false, enableAutoHandoff: true },
     'implied off',
   );
   // v1.9.0: the deprecated key is an ALIAS of the canonical one, never a second

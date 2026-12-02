@@ -24,6 +24,22 @@
  */
 
 export const FOLD_MARKER = '[System: 此段包含';
+/**
+ * A 批 (2026-12-02): CONSTRAINT PINNING.
+ *
+ * Governance Decay (2026) measured what lossy compression does to safety rules: 0%
+ * violations while the policy is visible in context, 30–59% once it is folded away.
+ * A message carrying this marker is therefore never a fold candidate — the rule stays
+ * verbatim for as long as the conversation lives, at the cost of its tokens.
+ */
+export const POLICY_MARKER = '[Hippocampus Policy]';
+
+/** Drop every text that is one of OUR fold pointers (never feed them back to a model). */
+export function stripFoldPointers(texts) {
+  return (Array.isArray(texts) ? texts : []).filter(
+    (text) => typeof text === 'string' && text.length > 0 && !text.startsWith(FOLD_MARKER) && !text.includes(FOLD_MARKER),
+  );
+}
 /** Below this, folding a node saves nothing worth the risk. */
 export const FOLD_MIN_CHARS = 1200;
 /** Hard ceiling on how much one request may fold, so pruning cannot snowball. */
@@ -45,6 +61,15 @@ export const FOLD_MICRO_TOKENS = 2000;
 /** Same chars-per-token estimate the single-node path uses for its bookkeeping. */
 function tokensOfChars(chars) {
   return Math.ceil(Number(chars) / 4);
+}
+
+/** The plain text of one message (policy pinning needs to READ it, not measure it). */
+function textOfMessage(message) {
+  const blocks = Array.isArray(message?.content) ? message.content : [];
+  return blocks
+    .filter((block) => block && block.type === 'text')
+    .map((block) => String(block.text ?? ''))
+    .join('\n');
 }
 
 /**
@@ -169,6 +194,13 @@ export function planSmartPrune(session, options = {}) {
       continue;
     }
     const chars = textOfBlocks(message.content);
+    // A batch: CONSTRAINT PINNING — a message carrying the policy marker is never
+    // folded, and it also BREAKS the aggregate run so it cannot be swallowed by a
+    // micro-pointer either.
+    if (textOfMessage(message).includes(POLICY_MARKER)) {
+      closeRun();
+      continue;
+    }
     const alreadyMicro = isFoldPointer(message);
     if (alreadyMicro) {
       closeRun();
