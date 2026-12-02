@@ -330,6 +330,11 @@ export const DEFAULT_CONFIG = Object.freeze({
       // `ratio < 0.85` are mutually exclusive and the knob was dead. The one-shot
       // `onceFoldAt: 0.65` was the only path that ever fired.
       threshold: 0.8,
+      // v1.10.7 (audit P1-A / A2-3): the hard stop is now an OPERATOR SWITCH. 0.85 is
+      // the shipped default; raising it means "I accept that folding near the ceiling is
+      // a fake release, cap the cost instead of the risk". Lowering it makes folding
+      // stop earlier. `threshold` must always stay below it.
+      hardStopRatio: 0.85,
       keepRecentTurns: 3,
       minChars: 1200,
       maxNodes: 8,
@@ -1094,16 +1099,22 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     'context.smartPrune.threshold',
     { min: 0.5, max: 0.99 },
   );
-  // v1.10.0 (audit P0-1): the knob must be REACHABLE. `foldBlocked()` refuses folding
-  // at/above FOLD_HARD_STOP_RATIO, and the pruner needs `ratio >= threshold`; a
-  // threshold at or above the stop satisfies both conditions never. Reject it at
-  // startup with the usable range instead of shipping a dead knob.
-  if (smartPruneThreshold >= FOLD_HARD_STOP_RATIO) {
+  // v1.10.7 (audit P1-A / A2-3): the hard stop is configurable, so the "threshold must be
+  // reachable" check has to compare against the CONFIGURED stop, not the old constant.
+  const smartPruneHardStop = requireNumberInRange(
+    smartPruneIn.hardStopRatio === undefined
+      ? defaults.context.smartPrune.hardStopRatio
+      : smartPruneIn.hardStopRatio,
+    'context.smartPrune.hardStopRatio',
+    { min: 0.5, max: 0.99 },
+  );
+  if (smartPruneThreshold >= smartPruneHardStop) {
     throw configError(
       ErrorCodes.CONFIG_OUT_OF_RANGE,
-      `config.context.smartPrune.threshold must be < ${FOLD_HARD_STOP_RATIO} (the fold hard stop), got ${smartPruneThreshold}: ` +
-        `a threshold at or above the hard stop can never fire because folding is refused there`,
-      { key: 'context.smartPrune.threshold', got: smartPruneThreshold, hardStop: FOLD_HARD_STOP_RATIO },
+      `config.context.smartPrune.threshold must be < context.smartPrune.hardStopRatio ` +
+        `(${smartPruneHardStop}), got ${smartPruneThreshold}: a threshold at or above the hard stop ` +
+        `can never fire because folding is refused there`,
+      { key: 'context.smartPrune.threshold', got: smartPruneThreshold, hardStop: smartPruneHardStop },
     );
   }
   const smartPruneKeepRecentTurns = requireInteger(
@@ -1863,6 +1874,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       smartPrune: {
         enabled: smartPruneEnabled,
         threshold: smartPruneThreshold,
+        hardStopRatio: smartPruneHardStop,
         onceFoldAt: smartPruneOnceFoldAt,
         keepRecentTurns: smartPruneKeepRecentTurns,
         minChars: smartPruneMinChars,

@@ -136,6 +136,9 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   // v1.7.3 physical pruning (module 1).
   'context.smartPrune.enabled',
   'context.smartPrune.threshold',
+  // v1.10.7 (A2-3): the hard stop is an explicit risk decision, so it belongs here —
+  // an operator must be able to raise/lower it without editing the profile by hand.
+  'context.smartPrune.hardStopRatio',
   'context.smartPrune.keepRecentTurns',
   'context.smartPrune.minChars',
   'context.smartPrune.maxNodes',

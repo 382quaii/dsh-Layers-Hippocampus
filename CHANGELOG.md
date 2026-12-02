@@ -4,6 +4,33 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.7] — 2026-12-02
+
+**P1-A 后半（A2）：85% 之后不再是"四条路互锁只剩报错"。**
+
+那条链是：≥85% 折叠硬停 → `liveCompact` 被**同一把** `foldGate` 连坐 → handoff 被 +0.05
+增量挡住 → 块表驱逐只在 `!rolloverEnabled` 时兜底 → 最后只剩 fail-fast 抛
+`MEM_E_CONTEXT_EXCEEDED`。用户看到的是"它不回复了"。
+
+- **A2-1 `liveCompact` 与 `foldGate` 解耦**：替换一条超长 `tool/result` 是**逐条改写**，
+  不是水位折叠；硬停连坐它等于把最便宜的救命通道也关了。
+- **A2-2 fail-fast 说清楚**：错误详情新增 `attempted`（`live-compact` / `handoff` / `fold`）
+  与 `remedies`（`host-compaction` / `new-conversation` / `raise-model-window` /
+  `trim-the-prompt`）——是可断言的数组，不是需要解析的散文。
+- **A2-3 硬停变成开关**：`context.smartPrune.hardStopRatio`（默认 **0.85**，范围 0.5–0.99），
+  已进 `EDITABLE_CONFIG_KEYS`，设置页可改。校验改成"`threshold` 必须 < **配置的**硬停"，
+  所以把硬停抬到 0.95 时阈值 0.90 就合法了。
+
+**风险说明（写给敢调它的人）**：抬高硬停 = 允许在接近窗口上限时折叠。折叠释放的是
+**投影**不是真实窗口，所以它可能只是把报错推迟一次请求。想要的是"别在 85% 就完全停手"，
+就调它；想要的是"绝不假释放"，就保持默认。
+
+### Tests
+
+`test/v2025.batch3b.test.js`（3 例）。同样做了**抽掉实现后必红**验证
+（`git stash push index.js src/config.js src/webRoutes.js` → 3/3 红 → pop 恢复）。
+全套 **802/802**。
+
 ## [1.10.6] — 2026-12-02
 
 **P1-A（前半）：两处"进程级状态串到别的会话"的错。**

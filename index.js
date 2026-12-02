@@ -88,7 +88,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.6',
+  version: '1.10.7',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1690,17 +1690,25 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       !runtime.onceFoldedSessions.has(sessionKey);
     // The one-shot allowance is consumed below; the folder itself still respects the
     // hard stop, so ">= 85%" can never fold even when the one-shot is available.
-    const foldGate = foldBlocked({ projectedRatio: gateRatio });
+    // v1.10.7 (audit P1-A / A2-3): the stop is an operator knob now (default 0.85).
+    const foldHardStop = Number(
+      runtime.config?.context?.smartPrune?.hardStopRatio ?? FOLD_HARD_STOP_RATIO,
+    );
+    const foldGate = foldBlocked({ projectedRatio: gateRatio, hardStop: foldHardStop });
     runtime.lastFoldGate = { ...foldGate, ratio: gateRatio, at: memory.clock.now() };
     if (!foldGate.allowed) {
       runtime.logger?.warn?.(
         `hippocampus: [Handoff Guard] 投影占用 ${(gateRatio * 100).toFixed(1)}% >= ` +
-          `折叠硬阈值 ${(FOLD_HARD_STOP_RATIO * 100).toFixed(0)}%：本次请求禁止折叠，强制触发交接。`,
+          `折叠硬阈值 ${(foldHardStop * 100).toFixed(0)}%：本次请求禁止折叠，强制触发交接。`,
       );
     }
 
     const liveConfig = runtime.config?.context?.liveCompact ?? {};
-    if (liveCompactOwned && liveConfig.enabled !== false && session && foldGate.allowed) {
+    // v1.10.7 (audit P1-A / A2-1): `liveCompact` replaces ONE oversized tool result — it
+    // is a per-message rewrite, not a water-level fold. Gating it on `foldGate.allowed`
+    // meant that at >= hard stop the ONLY cheap relief was refused too, leaving the
+    // request with nothing but a hard error.
+    if (liveCompactOwned && liveConfig.enabled !== false && session) {
       try {
         runtime.lastLiveCompact = {
           source: 'hippocampus',
@@ -1955,6 +1963,15 @@ const ANCHOR_TIMEOUT_MS = 120_000;
         handoff: handoff?.handoff?.summaryEventId ?? null,
         liveCompact: runtime.lastLiveCompact ?? null,
         smartPrune: runtime.lastSmartPrune ?? null,
+        // v1.10.7 (audit P1-A / A2-2): the old message ended at "start a new one", which
+        // is true but useless when the person is mid-task. Say what was already tried and
+        // what is actually left, as data — not prose the caller has to parse.
+        attempted: [
+          'live-compact',
+          'handoff',
+          ...(runtime.lastSmartPrune ? ['fold'] : []),
+        ],
+        remedies: ['host-compaction', 'new-conversation', 'raise-model-window', 'trim-the-prompt'],
       },
     );
   };
