@@ -266,6 +266,15 @@ export const DEFAULT_CONFIG = Object.freeze({
     // wiring lands first, `enabled:false` keeps every existing conversation exactly as
     // it behaves today until an operator opts in.
     inlineFold: { enabled: false, thresholdChars: 8000 },
+    // C 批 (2026-12-02) —— 模块五 v2「逻辑接力」的锚点。
+    //
+    // DSH 把 compaction 暴露成可选的 Capability Seam（`ctx.get('compaction')`，
+    // `compactNow/compactIfNeeded/compactRegion`）：一次成功的 compaction 会把选中的
+    // surface 区间替换成 ONE summary node，日志仍然 append-only（旧区间只是被
+    // shadowed），sessionId 不变。这正是"锚点"，不需要也不允许插件去物理重写 transcript。
+    //
+    // 默认 false：它要花钱（摘要模型）且会改写当前会话的可见历史，必须先经人同意。
+    anchor: { enabled: false, mode: 'compaction' },
     coldStartInjectRecentTurns: true,
     // REMOVED in v1.5.3: `minInjectConfidence`. It never demonstrably saved tokens
     // (0.6 vs 0 produced byte-identical payloads) and every hit-shaping pass is a
@@ -989,6 +998,17 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     statePointerIn.maxChars === undefined ? defaults.context.statePointer.maxChars : statePointerIn.maxChars,
     'context.statePointer.maxChars',
     { min: 60, max: 2000 },
+  );
+  // C 批: the anchor is the host's own compaction service (see DEFAULT_CONFIG).
+  const anchorIn = isPlainObject(contextIn.anchor) ? contextIn.anchor : {};
+  const anchorEnabled = requireBoolean(
+    anchorIn.enabled === undefined ? defaults.context.anchor.enabled : anchorIn.enabled,
+    'context.anchor.enabled',
+  );
+  const anchorMode = requireEnum(
+    anchorIn.mode === undefined ? defaults.context.anchor.mode : anchorIn.mode,
+    'context.anchor.mode',
+    ['compaction'],
   );
   // REMOVED KEY (v1.5.3), loud on purpose: nested groups normally ignore unknown
   // keys, but silently ignoring a removed confidence knob would let a profile run
@@ -1779,6 +1799,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       hintsIdleSilenceAfter: contextHintsIdleSilenceAfter,
       statePointer: { enabled: statePointerEnabled, maxChars: statePointerMaxChars },
       inlineFold: { enabled: inlineFoldEnabled, thresholdChars: inlineFoldThresholdChars },
+      anchor: { enabled: anchorEnabled, mode: anchorMode },
       coldStartInjectRecentTurns: contextColdStartInjectRecentTurns,
       // v1.5.0 routing knobs below; v1.5.3 removed minInjectConfidence entirely.
       autoSpaceFollow: contextAutoSpaceFollow,

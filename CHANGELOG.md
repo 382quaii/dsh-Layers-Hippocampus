@@ -4,6 +4,51 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.25] — 2026-12-02
+
+**C 批：模块五 v2「逻辑接力」——消费即投递，锚点交给宿主 compaction。**
+
+### 0. 现场：交接"完成"了，接力没送达
+
+2026-12-02 13:13:09，`f23719e8` 在 61% 触发交接，写下 marker 与摘要事件 `ev_8b1ddf…`；
+13:18:21 新会话 `341231cd` 首轮装配时，marker 被"新会话"判据消费（`consumedAt` 与那条
+`user/message` **同期**），但那条 prompt 的 memory-state 段落里**没有任何 `[Cold-Start …]`**。
+两条老路径互不等待：`observeSessionTokens` / `maintainHandoffMarker` 看到 session id 变了就
+`clearHandoff`；`noteColdStart` 在会话事件里 arm，等 prompt 装配时匹配。先消费后 arm 就永久丢一次，
+而且两边记下的 session id 不一定是同一个（现场留下 `unknown` 与 `session-8d8bc7a6` 两条永不匹配的 pending）。
+
+### 1. 装配即投递（`runtime.adoptableHandoff`）
+
+`coldStartText()` 不再只认 armed 的 pending：只要存在**别人的、还没投递过的** marker，这一轮
+memory-state 就带上骨架——不依赖任何 arm 顺序。adopt 规则（缺一不可）：
+有 `summaryEventId`；不是本会话自己写的（A 批的持久化规则）；本会话没收到过；
+若是已消费的 marker，必须是**本会话消费的**且不超过 24 小时（`HANDOFF_DELIVERY_WINDOW_MS`）。
+投递成功即落账：`state: "delivered"` + `deliveredAt`（新状态，`HANDOFF_STATES.DELIVERED`），
+`consumedBy = 当前会话`。`/memory resume`（`armColdStartNow`）仍可显式重放一次。
+
+### 2. 锚点：用宿主的 compaction，不自造（`context.anchor`）
+
+定调：DSH 的会话是 append-only，插件**不许**物理重写 transcript；官方接缝是可选服务
+`ctx.get('compaction')`——`compactNow()` 把一段 surface 折成**一个摘要节点**（旧区间只是
+shadowed），sessionId 不变。所以插件只做策略层：
+
+- `runtime.requestAnchor()`：`anchor.enabled` 默认 **false**；关=不动（`anchor-disabled`），
+  服务缺失=`service-unavailable`（退回"新会话 + 投递"老路径），成功则记录
+  `compactionId / summarySeq / shadowedRange / shadowedTokenCount`；
+- 交接产出 live marker 时排队（`runtime.pendingAnchor`），在**下一个 `turn/end`** 执行——
+  `compactNow` 的契约是"idle agent"，不能在流式回合里抢；
+- 折完把骨架重新武装到**同一会话**（`source: "anchor-post-compaction"`），于是锚点之后紧接骨架；
+- 宿主自己的 `ManualCompactionError` 代码（busy / cancelled / changed-span）原样记进
+  `runtime.lastAnchor.reason`，`asMemoryError()` 不再把它压成 `MEM_E_IO`；
+- 120 秒 `unref` 超时 + 外部 signal 取消，绝不挂住进程。
+- `context.anchor.enabled` 进 `EDITABLE_CONFIG_KEYS`（设置页可开关）；`/stats` 新增 `anchor` 视图。
+
+全程：不改 `sessionId`、不追加会话事件、不调 `startSession`、不重写 transcript。
+
+### Tests
+
+`test/v2002.cbatch.test.js`（7）+ `test/v2003.anchor.test.js`（7）先红后绿；全套 **775/775**。
+
 ## [1.9.24] — 2026-12-02
 
 **B 批：折叠搬出请求路径——事件驱动 + 空闲收敛。**

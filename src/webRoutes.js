@@ -129,6 +129,9 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   // operator can stop folding / stop auto-handoff without editing the profile file.
   'context.inlineFold.enabled',
   'context.inlineFold.thresholdChars',
+  // C 批 (2026-12-02): the anchor is the HOST compaction service. Parked by default;
+  // an operator turns it on from the settings page and can turn it off again.
+  'context.anchor.enabled',
   'features.enableAutoHandoff',
   // v1.7.3 physical pruning (module 1).
   'context.smartPrune.enabled',

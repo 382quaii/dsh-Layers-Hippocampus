@@ -195,7 +195,16 @@ export const HANDOFF_TIMEOUT_MS = 5000;
 export const HANDOFF_TAIL_TURNS = 5;
 export const RECENT_TURN_LIMIT = 12;
 export const RECENT_TURN_MAX_CHARS = 400;
-export const HANDOFF_STATES = Object.freeze({ ACTIVE: 'active', FAILED: 'failed', CONSUMED: 'consumed' });
+export const HANDOFF_STATES = Object.freeze({
+  ACTIVE: 'active',
+  FAILED: 'failed',
+  CONSUMED: 'consumed',
+  // C batch (2026-12-02): "consumed" was a lie whenever the block never reached a
+  // prompt — the marker disappeared while the next conversation started blank.
+  // A marker whose skeleton was actually injected is DELIVERED; a marker that was
+  // merely superseded by another session id keeps its own state (see Memory#deferHandoff).
+  DELIVERED: 'delivered',
+});
 /** Any summary whose text starts with this is a handoff summary, never evidence. */
 export const HANDOFF_TEXT_PREFIX = '交接摘要';
 const HANDOFF_TEXT_RE = /^\s*交接摘要/;
@@ -2167,11 +2176,47 @@ export class Memory {
     };
   }
 
+  /**
+   * C batch (2026-12-02): stamp a marker as DELIVERED after its skeleton actually
+   * reached a prompt. Works on a consumed marker too — that is the whole point: the
+   * field case consumed the marker at 13:18:21 and delivered nothing, and "consumed"
+   * alone cannot tell a successful relay from a lost one.
+   */
+  markHandoffDelivered({ consumedBy = null, reason = 'delivered' } = {}) {
+    const current = readJson(this.handoffPath(), null);
+    if (!current) return { active: false, delivered: false };
+    const now = this.clock.now();
+    const next = {
+      ...current,
+      active: false,
+      state: HANDOFF_STATES.DELIVERED,
+      consumedAt: current.consumedAt ?? now,
+      consumedBy: consumedBy ?? current.consumedBy ?? null,
+      reason,
+      deliveredAt: now,
+    };
+    ensureDir(this.paths.state);
+    writeJsonAtomic(this.handoffPath(), next);
+    this._markBriefingDirty();
+    return { ...next, active: false, delivered: true };
+  }
+
   /** Mark a handoff consumed (new session, or an explicit clear). */
-  clearHandoff({ reason = 'manual', consumedBy = null } = {}) {
+  clearHandoff({ reason = 'manual', consumedBy = null, state = HANDOFF_STATES.CONSUMED } = {}) {
     const current = readJson(this.handoffPath(), null);
     if (!current || current.active !== true) return { active: false, cleared: false };
-    const next = { ...current, active: false, state: HANDOFF_STATES.CONSUMED, consumedAt: this.clock.now(), consumedBy, reason };
+    const now = this.clock.now();
+    const next = {
+      ...current,
+      active: false,
+      state,
+      consumedAt: now,
+      consumedBy,
+      reason,
+      // C batch: keep WHEN the skeleton landed next to WHO it landed on. "consumed"
+      // without a deliveredAt is exactly the state that hid today's lost relay.
+      deliveredAt: state === HANDOFF_STATES.DELIVERED ? now : (current.deliveredAt ?? null),
+    };
     ensureDir(this.paths.state);
     writeJsonAtomic(this.handoffPath(), next);
     this._markBriefingDirty();

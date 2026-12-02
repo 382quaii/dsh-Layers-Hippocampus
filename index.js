@@ -35,7 +35,7 @@ import { migrateDataDir } from './src/migration.js';
 import { MigrationRunner } from './src/migrationRunner.js';
 import { CronScheduler } from './src/scheduler.js';
 import { asMemoryError, ErrorCodes, MemoryError } from './src/errors.js';
-import { Memory, turnFromSessionEvent } from './src/memory.js';
+import { HANDOFF_STATES, Memory, turnFromSessionEvent } from './src/memory.js';
 import { composePrompt, renderActiveTask, renderPointers, renderStateLine } from './src/utils/promptLayout.js';
 import { renderMemoryHints, selectRelevantTags } from './src/utils/memoryHints.js';
 import { HintFeedbackStore } from './src/hintFeedback.js';
@@ -937,12 +937,25 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
    *   - a different agent cannot consume someone else's injection silently: the new
    *     conversation arms its own pending entry on its first captured turn.
    */
-  runtime.coldStart = { pending: new Map(), injected: new Set(), lastSessionId: null };
+  runtime.coldStart = { pending: new Map(), injected: new Set(), lastSessionId: null, lastDelivery: null };
   /** v1.6.5 `/memory mute`: emergency switch that silences [Memory Hints] only. */
   runtime.hintsMuted = false;
   const COLD_START_INJECTED_LIMIT = 64;
   const COLD_START_PENDING_LIMIT = 8;
   const COLD_START_PENDING_TTL_MS = 5 * 60_000;
+/**
+ * C batch (2026-12-02): how long a marker that was already consumed stays adoptable
+ * by the conversation that did the consuming. The field failure was a consumption at
+ * 13:18:21 and an assembly in the same millisecond that carried no block; the window
+ * is generous because a host may consume at session start and assemble minutes later.
+ */
+const HANDOFF_DELIVERY_WINDOW_MS = 24 * 60 * 60_000;
+/** C batch: an anchor run may summarise with a model; bound it so a hang cannot leak. */
+const ANCHOR_TIMEOUT_MS = 120_000;
+  /** C batch: the last anchor attempt (stats/UI) and the one waiting for a turn boundary. */
+  runtime.lastAnchor = null;
+  runtime.pendingAnchor = null;
+  runtime.anchorBusy = false;
   runtime.lastHintTags = [];
   runtime.resetInjection = (sessionId = runtime.injection.sessionId) => {
     runtime.injection = { sessionId, ids: new Set(), tags: new Set(), handoffAt: null };
@@ -1212,6 +1225,44 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
    * Both off → empty string; the static anti-customer-service policy still ships in
    * `memory:policy`, so the model never falls back to a canned opener.
    */
+  /**
+   * C batch (2026-12-02) — 逻辑接力: which marker may this conversation adopt?
+   *
+   * The old contract had two independent halves: `noteColdStart` armed a pending entry
+   * from a session/agent event, and a session-id change CONSUMED the marker from the
+   * engine. Neither half waited for the other, so a host that consumed first (or armed
+   * with a different id — the field left `unknown` and a phantom session behind) produced
+   * exactly this: the marker is gone, the new conversation starts blank.
+   *
+   * Adoption removes the ordering requirement entirely: if a marker exists that belongs
+   * to ANOTHER conversation and this one has not received it, the assembly takes it.
+   *
+   * Never adopt:
+   *   - a marker with no summary event (nothing to hand over);
+   *   - a marker this conversation WROTE (A batch made it durable on purpose);
+   *   - a marker another conversation already received;
+   *   - a consumed marker that this conversation did not consume, or one consumed long
+   *     enough ago that replaying it would be noise.
+   *
+   * @returns {{key:string, epoch:string, source:string}|null}
+   */
+  runtime.adoptableHandoff = (sessionId, handoff = memory.handoffState()) => {
+    const summaryEventId = handoff?.summaryEventId;
+    if (typeof summaryEventId !== 'string' || summaryEventId.length === 0) return null;
+    if (!sessionId) return null;
+    if (handoff.sessionId && handoff.sessionId === sessionId) return null;
+    const epoch = `${handoff.at ?? 0}:${summaryEventId}`;
+    const key = `${sessionId}|${epoch}`;
+    if (runtime.coldStart.injected.has(key)) return null;
+    if (handoff.active === true) return { key, epoch, source: 'adopted-active' };
+    const consumedBy = String(handoff.consumedBy ?? '');
+    if (consumedBy !== sessionId && !consumedBy.startsWith(`${sessionId}:`)) return null;
+    const consumedAt = Number(handoff.consumedAt);
+    const age = memory.clock.now() - consumedAt;
+    if (!Number.isFinite(consumedAt) || age < 0 || age > HANDOFF_DELIVERY_WINDOW_MS) return null;
+    return { key, epoch, source: 'adopted-consumed' };
+  };
+
   runtime.coldStartText = ({ sessionId = null, agentId = null } = {}) => {
     if (runtime.phase !== 'ready') return '';
     runtime.pruneColdStartPendings();
@@ -1223,10 +1274,13 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         break;
       }
     }
-    if (!pending) return '';
+    // C batch: no armed entry is fine — the assembly itself is the delivery signal.
+    const adopted = pending ? null : runtime.adoptableHandoff(sessionId);
+    if (!pending && !adopted) return '';
+    const deliveryKey = pending ? pending.key : adopted.key;
     // Consume on the FIRST matching assembly, even when both switches are off: the
     // entry must not linger and fire later on an unrelated conversation.
-    pendings.delete(pending.key);
+    if (pending) pendings.delete(pending.key);
     const contextConfig = runtime.config?.context ?? {};
     const wantSummary = contextConfig.coldStartInjectSummary === true;
     const wantTurns = contextConfig.coldStartInjectRecentTurns === true;
@@ -1305,11 +1359,40 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         if (recent.length > 0) lines.push('[Previous Context Tail]', ...recent);
       }
       const text = lines.join('\n');
-      runtime.coldStart.injected.add(pending.key);
+      runtime.coldStart.injected.add(deliveryKey);
       if (runtime.coldStart.injected.size > COLD_START_INJECTED_LIMIT) {
         const oldest = runtime.coldStart.injected.values().next().value;
         runtime.coldStart.injected.delete(oldest);
       }
+      // C batch (逻辑接力): the marker is written off by the DELIVERY, not by a session
+      // id change. A marker still ACTIVE here belongs to another conversation that never
+      // received it — adopting it is also what retires it.
+      if (handoff?.active === true && handoff.sessionId !== sessionId) {
+        try {
+          memory.clearHandoff({
+            reason: 'delivered',
+            consumedBy: sessionId,
+            state: HANDOFF_STATES.DELIVERED,
+          });
+        } catch {
+          /* a marker we cannot retire is better than a prompt we cannot assemble */
+        }
+      } else if (adopted && handoff?.state !== HANDOFF_STATES.DELIVERED) {
+        // Adopted from an already-consumed marker: upgrade the record so /stats stops
+        // reporting "consumed" for a relay that has just been delivered.
+        try {
+          memory.markHandoffDelivered({ consumedBy: sessionId });
+        } catch {
+          /* observability only */
+        }
+      }
+      runtime.coldStart.lastDelivery = {
+        sessionId,
+        source: pending?.source ?? adopted?.source ?? 'session',
+        summaryEventId: handoff?.summaryEventId ?? null,
+        at: memory.clock.now(),
+        chars: text.length,
+      };
       return text;
     } catch {
       return '';
@@ -2185,6 +2268,8 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         // v1.6.3: cold-start injection observability. Without it the only way to tell
         // "armed but never assembled" from "already injected" is to read the prompt.
         coldStart: runtime.coldStartView?.() ?? null,
+        // C 批: the anchor (host compaction) attempt that last ran, with its skip reason.
+        anchor: runtime.anchorView?.() ?? null,
         panel: {
           ...status.panel,
           // v1.6.7 (M6): the panel's `spaces` block is what the UI renders, so the
@@ -2278,6 +2363,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     })),
     injected: runtime.coldStart.injected.size,
     lastSessionId: runtime.coldStart.lastSessionId,
+    // C batch: the last relay that actually landed, so "交接完成但没人收到" is visible
+    // in /stats instead of having to be inferred from an empty prompt.
+    lastDelivery: runtime.coldStart.lastDelivery ?? null,
   });
 
   /**
@@ -2443,7 +2531,25 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     if (!manual && runtime.config?.features?.enableAutoHandoff === false) {
       return Promise.resolve({ status: 'skipped', reason: 'auto-handoff-disabled', result: null });
     }
-    return handoffRequestRaw(input);
+    return handoffRequestRaw(input).then((outcome) => {
+      // C 批: a handoff that PRODUCED a live marker is exactly when the anchor becomes
+      // meaningful — but compaction wants an idle agent, so it is queued for the next
+      // turn boundary instead of running inside this request.
+      try {
+        const marker = memory.handoffState();
+        const finished = outcome?.status === 'done' || outcome?.status === 'degraded';
+        if (finished && marker?.active === true) {
+          // C 批: with `context.anchor.enabled` off (the default) NOTHING is queued at
+          // all — the ordinary handoff path stays byte-identical to v1.9.24.
+          if (runtime.config?.context?.anchor?.enabled === true) {
+            runtime.pendingAnchor = { at: memory.clock.now(), source };
+          }
+        }
+      } catch {
+        /* opportunistic: the handoff itself already succeeded */
+      }
+      return outcome;
+    });
   };
 
   /**
@@ -2469,6 +2575,97 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
       };
     } catch (error) {
       return { ok: false, reason: asMemoryError(error).code, eventId: id };
+    }
+  };
+
+  /**
+   * C 批 (2026-12-02) —— 模块五 v2「逻辑接力」的**锚点**。
+   *
+   * DSH 的会话是 append-only，插件不能、也不应该"清空并重写 transcript"。官方提供的
+   * 接缝是 `ctx.compaction`（可选服务）：`compactNow()` 会把一段连续的 surface 节点
+   * 折叠成**一个摘要节点**，旧区间只是被 shadowed（日志还在，投影变了），sessionId 不变。
+   * 这正是定调里说的"将历史轮次折叠成一个锚点"。
+   *
+   * 分工：宿主负责"怎么折"（它拥有策略、摘要模型与写入）；本插件只做策略层——
+   * 什么时候折、折完把什么骨架放在锚点之后。拿不到服务就如实记录 `service-unavailable`，
+   * 退回"新会话 + 骨架投递"的老路径，绝不自己动会话日志。
+   */
+  runtime.compactionService = () => {
+    try {
+      const service = typeof ctx?.get === 'function' ? ctx.get('compaction') : null;
+      if (!service || typeof service.compactNow !== 'function') return null;
+      return service;
+    } catch {
+      return null;
+    }
+  };
+
+  runtime.anchorView = () => runtime.lastAnchor ?? null;
+
+  runtime.requestAnchor = async ({ agent = null, session = null, signal = null, source = 'handoff' } = {}) => {
+    const target = session ?? agent?.session ?? null;
+    const sessionId = typeof target?.id === 'string' ? target.id : (memory.sessionUsage()?.sessionId ?? null);
+    const base = { at: memory.clock.now(), source, sessionId };
+    const done = (record) => {
+      runtime.lastAnchor = { ...base, ...record };
+      return runtime.lastAnchor;
+    };
+    if (runtime.config?.context?.anchor?.enabled !== true) {
+      return done({ status: 'skipped', reason: 'anchor-disabled' });
+    }
+    if (!target || typeof target !== 'object') return done({ status: 'skipped', reason: 'no-session' });
+    const compaction = runtime.compactionService();
+    if (!compaction) return done({ status: 'skipped', reason: 'service-unavailable' });
+    const controller = new AbortController();
+    const abort = (reason) => controller.abort(reason);
+    const timer = setTimeout(() => abort(new Error('anchor timeout')), ANCHOR_TIMEOUT_MS);
+    if (typeof timer.unref === 'function') timer.unref();
+    const relay = signal && typeof signal.addEventListener === 'function'
+      ? () => abort(new Error('anchor cancelled'))
+      : null;
+    if (relay) signal.addEventListener('abort', relay, { once: true });
+    try {
+      const result = await compaction.compactNow(
+        {
+          session: target,
+          options: {},
+          // The contract requires an idle-task runner; we have no maintenance to run,
+          // so it must still forward the signal and resolve with the task's value.
+          runMaintenance: (task) => task(controller.signal),
+        },
+        controller.signal,
+      );
+      if (!result) return done({ status: 'skipped', reason: 'nothing-to-compact' });
+      // The skeleton goes AFTER the anchor: compactNow replaced the span with one node,
+      // so the next prompt starts clean and this is the only thing that still knows
+      // what the person was doing.
+      let armed = null;
+      try {
+        armed = runtime.armColdStartNow({ sessionId, source: 'anchor-post-compaction' });
+      } catch {
+        /* the anchor standing on its own is still a win */
+      }
+      return done({
+        status: 'ok',
+        compactionId: result.compactionId ?? null,
+        summarySeq: result.summarySeq ?? null,
+        shadowedRange: result.shadowedRange ?? null,
+        shadowedTokenCount: result.shadowedTokenCount ?? null,
+        skeletonArmed: armed !== null,
+      });
+    } catch (error) {
+      // The host's ManualCompactionError carries its OWN code (busy / cancelled /
+      // changed-span). asMemoryError() would flatten it into MEM_E_IO and throw away
+      // the only thing an operator can act on, so the original code wins.
+      const rawCode = typeof error?.code === 'string' && error.code.length > 0 ? error.code : null;
+      return done({
+        status: 'failed',
+        reason: rawCode ?? asMemoryError(error).code ?? 'MEM_E_ANCHOR_FAILED',
+        message: String(error?.message ?? error).slice(0, 200),
+      });
+    } finally {
+      clearTimeout(timer);
+      if (relay) signal.removeEventListener('abort', relay);
     }
   };
 
@@ -3517,6 +3714,20 @@ export async function apply(ctx, rawConfig = {}) {
 
     const captureListener = (session, event) => {
       if (!runtime.memory || runtime.phase !== 'ready') return;
+      // C 批: the anchor runs at a turn BOUNDARY. `ctx.compaction.compactNow` is documented
+      // for an IDLE agent, so running it inside the handoff request would either be
+      // refused as busy or fight the turn that is still streaming.
+      if (event?.type === 'turn/end' && runtime.pendingAnchor && !runtime.anchorBusy) {
+        const pending = runtime.pendingAnchor;
+        runtime.pendingAnchor = null;
+        runtime.anchorBusy = true;
+        runtime
+          .requestAnchor({ session, source: pending.source ?? 'handoff' })
+          .catch(() => null)
+          .finally(() => {
+            runtime.anchorBusy = false;
+          });
+      }
       // v1.6.3: a NEW conversation id is the reliable "the user started a conversation"
       // signal on every host (a user-created and a resumed session both arrive here).
       // Arming on the first captured turn also beats any sibling agent assembling a
