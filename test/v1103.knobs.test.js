@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 import { resolveConfig } from '../src/config.js';
 import { EDITABLE_CONFIG_KEYS } from '../src/webRoutes.js';
+import { uiConfig } from '../index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLIENT = fs.readFileSync(path.join(ROOT, 'ui', 'client.js'), 'utf8');
@@ -65,6 +66,9 @@ test('v1101 every exposed knob is whitelisted, drafted, saved and form-bound', (
     // (4) the resolver produces it — the part that used to be missing
     const resolved = resolveConfig(setPath({}, knob.key, knob.value));
     assert.deepEqual(getPath(resolved, knob.key), knob.value, `${knob.key} must survive resolveConfig`);
+    // (5) and the GET /config view carries it back. Without this the form renders
+    // DEFAULTS, so the next Save overwrites the profile with them — a silent write.
+    assert.deepEqual(getPath(uiConfig(resolved), knob.key), knob.value, `${knob.key} must round-trip through uiConfig`);
   }
 });
 

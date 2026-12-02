@@ -88,7 +88,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.26',
+  version: '1.9.27',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3374,7 +3374,7 @@ function mergeRaw(target, patch) {
  * panel reads. `identity`/`retrieval` stay nested so the form's dotted keys map
  * 1:1 onto the patch it sends back.
  */
-function uiConfig(config) {
+export function uiConfig(config) {
   return {
     dataDir: config.dataDir,
     maintenanceCron: config.maintenanceCron,
@@ -3412,6 +3412,10 @@ function uiConfig(config) {
     features: config.features,
     // v1.5.6 L2 multi-merge tunables.
     l2Merge: config.l2Merge,
+    // v1.9.27: the coordinator budgets must round-trip through THIS view. Omitting the
+    // group made the settings page fall back to defaults, so the next Save wrote
+    // 0/1500/800 over whatever the profile actually had — a silent write, not a read.
+    handoff: config.handoff,
     // v1.6.1 L3 capacity breaker (semantic layer must not grow with conversation count).
     semantic: config.semantic,
     // v1.5.6: offline Dream tunables — SAFE SUBSET ONLY. `dream.llm` is deliberately

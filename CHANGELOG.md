@@ -4,6 +4,22 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.27] — 2026-12-02
+
+**`/config` 少了一个分组，导致「保存一次设置 = 把交接预算重置为默认」。**
+
+`uiConfig()`（`GET /api/hippocampus/config` 的投影）没有 `handoff`。后果是链式的：
+表单拿不到 `handoff.*` → `draftFromConfig` 回落到默认值 → 用户按下保存（哪怕只改了别的一项）
+→ 把 `0 / 1500 / 800 / 10000 / 15000` 写回 profile，覆盖用户真实配置。这是**静默写**，
+比"保存无效"更糟：它悄无声息地改掉了别的值。
+
+1.9.13 的「四方一致」测试只覆盖了 白名单 / 表单绑定 / 保存 patch / `resolveConfig`，
+漏了第五方 —— GET 投影。这一版补上：
+
+- **Fixed**：`uiConfig()` 增加 `handoff: config.handoff`（并导出该函数供测试直接断言）。
+- **Tests**：`test/v1103.knobs.test.js` 的契约从四方扩到**五方** —— 每个旋钮还必须
+  经过 `uiConfig(resolveConfig(...))` 往返；缺任何一方都会红。
+
 ## [1.9.26] — 2026-12-02
 
 **版本载体修复：`/stats` 不再报旧版本号。**
