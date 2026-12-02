@@ -4,6 +4,37 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.24] — 2026-12-02
+
+**B 批：折叠搬出请求路径——事件驱动 + 空闲收敛。**
+
+### 事件驱动（模块二）
+
+`session/event` 里遇到 `tool/result` 且单条字符数 ≥ `context.inlineFold.thresholdChars`
+（默认 **8000**，`enabled` 默认 **false**）→ `setImmediate` 里用 `liveCompactSession`
+把**那一条**原地换成带 id 的头尾+指针（`maxNodesPerRequest:1`）。不依赖整窗水位，也不必等
+下一次请求；不改 sessionId、不碰最近 N 轮与系统前缀。
+
+### 空闲折叠（模块三）
+
+每来一条会话事件就起一个 **2 秒 debounce** 的定时器（`unref`）：若
+`context.ownership` 允许、`lastPressure` 是 **5 分钟内**的读数、比例 ≥
+`smartPrune.threshold`(0.85)、没有 `foldBusy`、不在 backoff 内 → `smartPruneSession`
+折 1 个节点，**折完的读数才是下一次判据**（A 批已保证 request 路径重测；空闲通道按
+同一规则收敛）。单次释放 < 窗口 2% 立即写入 15 分钟 backoff，防折叠风暴。
+
+可观测：`runtime.lastInlineFold` / `runtime.lastIdleFold`（含 `skipped` 原因）。
+
+### 开关
+
+`context.inlineFold.*`、`features.enableAutoHandoff` 进 `EDITABLE_CONFIG_KEYS`，
+可在设置页/POST 改动而不必改 profile。
+
+### Tests
+
+`test/v2001.bfold.test.js` 4 例（关=不折、开=只折超阈值 tool/result、空闲门禁四态、
+收敛用重测读数）。全套 **761/761**。
+
 ## [1.9.23] — 2026-12-02
 
 **A 批：交接生命周期、降维骨架、安全隔离、最小释放守卫、两个总开关。**

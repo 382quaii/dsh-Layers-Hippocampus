@@ -125,6 +125,11 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'context.mode',
   'context.hintsIdleSilenceAfter',
   'context.statePointer.enabled',
+  // A/B 批 (2026-12-02): the governance switches, writable from the settings page so an
+  // operator can stop folding / stop auto-handoff without editing the profile file.
+  'context.inlineFold.enabled',
+  'context.inlineFold.thresholdChars',
+  'features.enableAutoHandoff',
   // v1.7.3 physical pruning (module 1).
   'context.smartPrune.enabled',
   'context.smartPrune.threshold',

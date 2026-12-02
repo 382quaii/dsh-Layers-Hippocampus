@@ -44,7 +44,9 @@ import { HostBridge } from './src/hostBridge.js';
 import { isLowValley, nextLowValleyStart, windowInfo } from './src/priceWindow.js';
 import { DreamTimer } from './src/dreamTimer.js';
 import { probeCompression, resolveEngine } from './src/compression.js';
-import { LIVE_COMPACT_DEFAULTS, liveCompactSession } from './src/context/liveCompact.js';
+import { LIVE_COMPACT_DEFAULTS, contentChars, liveCompactSession } from './src/context/liveCompact.js';
+// B 批: 事件驱动折叠 / 空闲折叠的两个纯决策。
+import { PRESSURE_FRESH_MS, idleFoldPlan, shouldInlineFold } from './src/context/inlineFold.js';
 import { FOLD_HARD_STOP_RATIO, foldBlocked, foldReleaseGuard, pickWindow, relievedDecision } from './src/context/windowGuard.js';
 import { createHandoffCoordinator, FORCE, HANDOFF_STATUS } from './src/handoff/coordinator.js';
 import { deliverNotice } from './src/handoff/notice.js';
@@ -86,7 +88,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.9.23',
+  version: '1.9.24',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3402,6 +3404,117 @@ export async function apply(ctx, rawConfig = {}) {
     // `dsh-session` publishes `session/event` as (session, event). Subscribing at
     // the root context is what reaches sessions created by the agent's fiber; the
     // raw store's own gating/budgets still decide what lands on disk.
+    // ---- B batch (2026-12-02): 事件驱动折叠 + 空闲折叠 ----------------------
+    //
+    // 折叠不再只活在请求路径上：
+    //   - 一条 tool/result 超过 context.inlineFold.thresholdChars（默认 8000，默认关）
+    //     就在会话事件流里立即原地折叠——不看整窗水位，也不必等下一次请求；
+    //   - 没有新请求时，靠同一条事件流把水位收敛回目标，避免"闲置会话永远卡在超额"。
+    // 两条通道都受 `context.ownership` 与 backoff 约束，绝不改 sessionId。
+    runtime.lastInlineFold = null;
+    runtime.lastIdleFold = null;
+    runtime.foldBusy = false;
+    let idleFoldTimer = null;
+    const inlineFoldConfig = () => runtime.config?.context?.inlineFold ?? {};
+    const freshPressure = () => {
+      const pressure = runtime.lastPressure;
+      if (!pressure || !Number.isFinite(pressure.ratio)) return { fresh: false, ratio: null };
+      const at = Number(pressure.at ?? 0);
+      return { fresh: at > 0 && memory.clock.now() - at <= PRESSURE_FRESH_MS, ratio: pressure.ratio };
+    };
+
+    const maybeInlineFold = (session, event) => {
+      const config = inlineFoldConfig();
+      if (config.enabled !== true) return;
+      const message = event?.data?.message ?? null;
+      const chars = message ? contentChars(message.content) : 0;
+      const decision = shouldInlineFold({
+        enabled: true,
+        type: event?.type ?? null,
+        chars,
+        thresholdChars: config.thresholdChars,
+      });
+      if (!decision.fold) return;
+      // setImmediate: the capture listener must return immediately; folding one node
+      // rewrites a surface and must not run inside the event dispatch.
+      setImmediate(() => {
+        try {
+          const report = liveCompactSession(session, {
+            thresholdChars: decision.thresholdChars,
+            headChars: LIVE_COMPACT_DEFAULTS.headChars,
+            tailChars: LIVE_COMPACT_DEFAULTS.tailChars,
+            maxNodesPerRequest: 1,
+            logger: runtime.logger,
+          });
+          runtime.lastInlineFold = { at: memory.clock.now(), source: 'event', ...report };
+        } catch (error) {
+          runtime.logger?.warn?.(`hippocampus: inline fold failed: ${asMemoryError(error).code}`);
+        }
+      });
+    };
+
+    const runIdleFold = (session) => {
+      if (runtime.phase !== 'ready' || !session) return;
+      const ownership = typeof runtime.ownershipOf === 'function' ? runtime.ownershipOf() : null;
+      if (ownership && ownership.smartPrune !== 'on') {
+        runtime.lastIdleFold = { at: memory.clock.now(), skipped: 'yielded', reason: ownership.reason };
+        return;
+      }
+      const { fresh, ratio } = freshPressure();
+      const decision = idleFoldPlan({
+        ratio,
+        threshold: runtime.config?.context?.smartPrune?.threshold ?? 0.85,
+        backoffUntil: runtime.foldBackoff?.until ?? null,
+        now: memory.clock.now(),
+        busy: runtime.foldBusy === true,
+        pressureFresh: fresh,
+      });
+      if (!decision.fold) {
+        runtime.lastIdleFold = { at: memory.clock.now(), skipped: decision.reason };
+        return;
+      }
+      runtime.foldBusy = true;
+      try {
+        const report = smartPruneSession(session, {
+          keepRecentTurns: runtime.config?.context?.smartPrune?.keepRecentTurns ?? 3,
+          minChars: runtime.config?.context?.smartPrune?.minChars ?? FOLD_MIN_CHARS,
+          maxNodes: 1,
+          logger: runtime.logger,
+        });
+        const savedTokens = Math.round(Math.max(0, (report.charsBefore ?? 0) - (report.charsAfter ?? 0)) / 4);
+        const release = foldReleaseGuard({ savedTokens, window: runtime.lastPressure?.window ?? null });
+        if (!release.allowed) {
+          runtime.foldBackoff = { until: memory.clock.now() + 15 * 60_000, reason: release.reason, savedTokens };
+        }
+        runtime.lastIdleFold = {
+          at: memory.clock.now(),
+          source: 'idle',
+          savedTokens,
+          release: release.reason,
+          ...report,
+        };
+      } catch (error) {
+        runtime.logger?.warn?.(`hippocampus: idle fold failed: ${asMemoryError(error).code}`);
+      } finally {
+        runtime.foldBusy = false;
+      }
+    };
+
+    const scheduleIdleFold = (session) => {
+      if (idleFoldTimer) return;
+      // 2s debounce: a request usually follows a turn, and folding right before it
+      // would compete with the request-path fold for the same surface.
+      idleFoldTimer = setTimeout(() => {
+        idleFoldTimer = null;
+        try {
+          runIdleFold(session);
+        } catch {
+          /* folding must never break the event stream */
+        }
+      }, 2000);
+      if (typeof idleFoldTimer.unref === 'function') idleFoldTimer.unref();
+    };
+
     const captureListener = (session, event) => {
       if (!runtime.memory || runtime.phase !== 'ready') return;
       // v1.6.3: a NEW conversation id is the reliable "the user started a conversation"
@@ -3428,6 +3541,12 @@ export async function apply(ctx, rawConfig = {}) {
         }
       } catch {
         /* hint relevance must never affect capture */
+      }
+      try {
+        maybeInlineFold(session, event);
+        scheduleIdleFold(session);
+      } catch (error) {
+        /* folding must never break capture */
       }
       runtime.memory
         .captureSessionEvent(session, event)
