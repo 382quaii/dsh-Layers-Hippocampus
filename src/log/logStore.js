@@ -87,7 +87,55 @@ export class LogStore {
       this._appendFd = fs.openSync(path.join(this.generationPath(gen), segment), 'a');
       this._appendHandleKey = key;
     }
-    fs.writeSync(this._appendFd, chunk);
+    // v1.10.4 (audit P0-6): `fs.writeSync` returns the number of bytes written and a
+    // short write is NOT an exception. Ignoring it silently dropped records on a full
+    // disk while the ledger already believed they existed.
+    const written = fs.writeSync(this._appendFd, chunk);
+    const expected = Buffer.byteLength(chunk, 'utf8');
+    if (Number.isFinite(written) && written !== expected) {
+      throw new MemoryError(ErrorCodes.IO, 'short write while appending the log', {
+        gen,
+        segment,
+        expected,
+        written,
+      });
+    }
+  }
+
+  /**
+   * v1.10.4 (audit P0-6): repair a torn LAST line.
+   *
+   * A crash between `write` and the next flush can leave a half-written final line.
+   * `parseRecord` threw LOG_CORRUPT for it, and `init()` snapshots the whole log first —
+   * so one power cut made the entire store refuse to start.
+   *
+   * Deliberately narrow: ONLY the final line of the final segment may be dropped, and
+   * the dropped bytes are copied to `<segment>.corrupt-tail-<ts>` first. Anything else
+   * (a malformed line followed by more data) is real corruption and still throws.
+   *
+   * @returns {{text: string, repaired: boolean, backup?: string, dropped?: number}}
+   */
+  _repairTornTail(dir, segment, text) {
+    if (!text) return { text, repaired: false };
+    const lastBreak = text.lastIndexOf('\n');
+    const tail = text.slice(lastBreak + 1);
+    if (!tail.trim()) return { text, repaired: false };
+    try {
+      parseRecord(tail.trim(), {});
+      // A COMPLETE record that merely lost its trailing newline: keep it.
+      return { text, repaired: false };
+    } catch {
+      /* the tail is genuinely torn — fall through and drop it */
+    }
+    const keep = lastBreak >= 0 ? text.slice(0, lastBreak + 1) : '';
+    const backup = path.join(dir, `${segment.name}.corrupt-tail-${Date.now()}`);
+    try {
+      fs.writeFileSync(backup, tail, 'utf8');
+    } catch {
+      /* the backup is best-effort; the truncation is what makes boot possible */
+    }
+    fs.writeFileSync(path.join(dir, segment.name), keep, 'utf8');
+    return { text: keep, repaired: true, backup, dropped: tail.length };
   }
 
   /** Durability checkpoint: fsync the open segment and publish the manifest. */
@@ -277,7 +325,10 @@ export class LogStore {
     const dir = this.generationPath(gen);
     const manifest = this.readManifest(gen);
     const records = [];
-    for (const segment of manifest.segments) {
+    const repairs = [];
+    const segments = manifest.segments ?? [];
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index];
       const file = path.join(dir, segment.name);
       let text;
       try {
@@ -288,6 +339,23 @@ export class LogStore {
         }
         throw err;
       }
+      // v1.10.4 (audit P0-6): only the LAST segment can carry a torn tail; a malformed
+      // line anywhere else still surfaces as LOG_CORRUPT from parseRecord below.
+      const isLast = index === segments.length - 1;
+      const repaired = isLast ? this._repairTornTail(dir, segment, text) : null;
+      if (repaired?.repaired) {
+        repairs.push({
+          gen,
+          segment: segment.name,
+          backup: repaired.backup ?? null,
+          droppedBytes: repaired.dropped ?? 0,
+        });
+        text = repaired.text;
+        this.logger?.warn?.(
+          `hippocampus: log segment ${segment.name} ended mid-record (${repaired.dropped ?? 0} bytes); ` +
+            `torn tail moved to ${path.basename(repaired.backup ?? '')} and the segment truncated`,
+        );
+      }
       const lines = text.split('\n');
       for (let i = 0; i < lines.length; i += 1) {
         const raw = lines[i].trim();
@@ -295,7 +363,7 @@ export class LogStore {
         records.push(parseRecord(raw, { gen, segment: segment.name, line: i + 1 }));
       }
     }
-    return { gen, manifest, records };
+    return { gen, manifest, records, ...(repairs.length > 0 ? { repairs } : {}) };
   }
 
   /**

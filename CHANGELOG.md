@@ -4,6 +4,36 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.4] — 2026-12-02
+
+**批次 2 收尾（C9）：尾部半行自愈，且只自愈尾部。**
+
+两条独立的隐患叠在一起，效果是"一次断电 = 整库拒绝启动"：
+
+1. `_appendChunk` 忽略 `fs.writeSync` 的返回值——**短写不是异常**，满盘时记录被静默截断，
+   而账本已经记下了它；
+2. `parseRecord` 遇到坏行直接 `LOG_CORRUPT`，而 `Memory.open()` 的第一件事是全量
+   `snapshot()`，所以崩溃留下的半行让整个 store 起不来，bootCheck 的重建也救不了。
+
+修法（刻意收窄）：
+
+- `writeSync` 返回值与 `Buffer.byteLength` 比对，短写抛 `MEM_E_IO`（带 expected/written）；
+- 只有**最后一段的最后一行**可以被丢弃：丢弃前把字节备份成 `<segment>.corrupt-tail-<ts>`
+  并打 warn，然后截断到上一个换行；
+- 坏行后面还有数据 = 真损坏，**仍然**抛 `MEM_E_LOG_CORRUPT`（T2 锁住这条，不许被
+  "自动修复"掩盖）；
+- 完整但缺尾部换行的记录照常解析，不当作损坏。
+
+### 流程说明
+
+这一版我先写实现、后写用例（本批唯一一处违背 TDD 的地方）。为了不让"绿"变成假象，
+用 `git stash` 单独抽掉 `logStore` 的改动复跑：**T1 立刻红、T2 仍绿**（T2 本来就是
+"必须继续抛错"的守门用例），然后 pop 恢复。
+
+### Tests
+
+`test/v2022.batch2c.test.js`（2 例）；全套 **793/793**。
+
 ## [1.10.3] — 2026-12-02
 
 **C5 收尾：摘要与删除整合这两个"带正文的出口"接上闸门。**
