@@ -4,6 +4,34 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.1] — 2026-12-02
+
+**折叠所有权要有证据：给一个"不存在的对端"让位是错的。**
+
+现场（22:5x，本会话）：`[Task State]` 写 `fold=off(peer:context-fold)`，而 loader 里那一行是
+
+```json
+{ "id": "include:context-fold", "name": "dsh-context-fold", "status": "absent" }
+```
+
+`absent` = 包没装上/没加载。`probeContextPeers()` 只看"这行存不存在、`disabled` 吗、
+`mode` 是不是 `off`"，于是把**一个不存在的折叠者**当成了正在折的那一个：`ownership=auto`
+永久让位。同一台机器上宿主 compaction 也是 `service-unavailable`，于是**既没折叠、也没锚点**，
+会话一路长到 60% 只能靠交接——这正是现场看到的现象。
+
+- `rowOf()` 也读 `status`（loader 行与 `options` 两处都认）；
+- `absent` / `unsupported` / `missing` 的行**不再算折叠者**（`foldEnabled: false`），
+  但仍在 `foreignFolders` 里带着 `status` 报告出来，便于诊断；
+- 没有 `status` 字段的旧宿主保持原判（缺证据不等于没在折）。
+
+### Tests
+
+`test/v2028.batch4b.test.js`（4 例）。抽掉 `peerProbe` 的改动复跑：**2/4 红**；恢复后全绿。
+全套 **812/812**。
+
+> 生效前提：需要 reload 一次插件（本机运行的是 1.10.2）。急用的话可以先把
+> `context.ownership` 改成 `lone`（海马体自己折，并报告冲突）。
+
 ## [1.11.0] — 2026-12-02
 
 **P1-C：同名不同义收敛（只合并实现，不动已有数据）。**

@@ -17,12 +17,24 @@
 const FOREIGN_FOLDER_NAMES = ['dsh-context-fold', 'context-fold'];
 const HOST_COMPACTION_NAMES = ['dsh-compaction-basic', 'compaction-basic'];
 
+/**
+ * v1.11.1: loader row statuses that mean "this plugin is NOT running".
+ *
+ * Field incident (2026-12-02): the profile listed
+ * `{ id: 'include:context-fold', name: 'dsh-context-fold', status: 'absent' }` — the
+ * package was not installed — yet the plugin reported `fold=off(peer:context-fold)` and
+ * yielded folding to it. With the host's compaction seam also unavailable, that machine
+ * had NO folding at all and the session kept growing into handoff after handoff.
+ */
+const DEAD_ROW_STATUSES = new Set(['absent', 'unsupported', 'missing']);
+
 function rowOf(entry) {
   const options = entry?.options ?? entry ?? {};
   return {
     id: options.id ?? entry?.id ?? null,
     name: options.name ?? entry?.name ?? null,
-    disabled: options.disabled === true,
+    disabled: options.disabled === true || entry?.disabled === true,
+    status: String(entry?.status ?? options.status ?? '').toLowerCase(),
     config: options.config && typeof options.config === 'object' ? options.config : {},
   };
 }
@@ -79,8 +91,14 @@ export function probeContextPeers({ ctx = null, logger = null } = {}) {
         peers.foreignFolders.push({
           id: String(row.id ?? row.name ?? 'context-fold'),
           name: row.name ?? null,
-          // A mounted row that is disabled, or a `mode: off`, is not folding anything.
-          foldEnabled: row.disabled !== true && row.config?.mode !== 'off' && row.config?.pruner?.enabled !== false,
+          // A mounted row that is disabled, a `mode: off`, or a row whose package is not
+          // even loaded (`absent` / `unsupported` / `missing`) is not folding anything.
+          foldEnabled:
+            row.disabled !== true &&
+            !DEAD_ROW_STATUSES.has(row.status) &&
+            row.config?.mode !== 'off' &&
+            row.config?.pruner?.enabled !== false,
+          status: row.status || null,
         });
       }
       if (matches(row, HOST_COMPACTION_NAMES)) {
