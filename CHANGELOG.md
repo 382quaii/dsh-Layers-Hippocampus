@@ -4,6 +4,26 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.5] — 2026-12-02
+
+**P0-9：墓碑按"年龄"裁剪，默认永不裁剪——删除是承诺，不是缓存。**
+
+`_trim()` 的注释写着"墓碑反正要活得比日志久"，实现却是**按数量**从最旧开始删（上限
+200k，每桶 100k）。而 raw 分片保留 `raw.retentionDays`（365 天）且从不重写、冷归档更久——
+一旦越过那个数量，早先删掉的内容就会从 `deep_raw` 里**复活**，而这正是墓碑存在的唯一理由。
+
+- 数量裁剪**整体删除**，`MAX_TOMBSTONE_KEYS` 常量一并移除（无引用）；
+- `_trim()` 改为年龄裁剪：`retentionDays` 默认 **0 = 永不裁剪**，只有显式给了窗口才按
+  `stamp < now - retentionDays` 淘汰；
+- 构造函数新增 `retentionDays` 选项，供将来接配置用；**本轮没有**加
+  `raw.tombstoneRetentionDays` 配置键——半接的配置比不接更糟（会被静默忽略）。
+
+### Tests
+
+`test/v2023.batch2d.test.js`（4 例）：D1 年轻墓碑必存、D2 显式窗口下按年龄淘汰、
+D3 100,001 条年轻墓碑不被数量挤掉、D4 默认下 1000 天前写的墓碑仍在。
+全套 **797/797**。
+
 ## [1.10.4] — 2026-12-02
 
 **批次 2 收尾（C9）：尾部半行自愈，且只自愈尾部。**

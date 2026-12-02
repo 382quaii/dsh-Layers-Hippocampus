@@ -28,17 +28,27 @@ import { ensureDir, readJson, sha256, writeJsonAtomic } from './util.js';
 
 export const RAW_TOMBSTONE_SCHEMA = 1;
 export const RAW_TOMBSTONE_FILE = 'raw-tombstones.json';
-/** How many keys we keep before the oldest are dropped (a tombstone must outlive the log anyway). */
-export const MAX_TOMBSTONE_KEYS = 200_000;
+/**
+ * v1.10.5 (audit P0-9): the old count cap (200k, 100k per bucket) contradicted the
+ * comment above it — raw shards are kept for `raw.retentionDays` (365) and cold
+ * archives longer still, so evicting the oldest keys means an old deletion silently
+ * "comes back" through `deep_raw`. A tombstone is a PROMISE, not a cache.
+ *
+ * Trimming is therefore age-based and OFF by default. An operator who really wants the
+ * file bounded can set `raw.tombstoneRetentionDays`; then a key is dropped only once
+ * every shard it could hide is itself gone.
+ */
+export const DEFAULT_TOMBSTONE_RETENTION_DAYS = 0;
 
 /**
  * A tombstone store is deliberately dumb: two string→timestamp maps and a file.
  * `has()` must stay O(1) because `deep_raw` calls it once per scanned row.
  */
 export class RawTombstoneStore {
-  constructor({ file, clock } = {}) {
+  constructor({ file, clock, retentionDays = DEFAULT_TOMBSTONE_RETENTION_DAYS } = {}) {
     this.file = file ?? path.join('state', RAW_TOMBSTONE_FILE);
     this.clock = clock ?? { now: () => Date.now() };
+    this.retentionDays = Number.isFinite(retentionDays) && retentionDays > 0 ? retentionDays : 0;
     this._loaded = null;
   }
 
@@ -145,13 +155,25 @@ export class RawTombstoneStore {
     return this._loaded;
   }
 
-  /** Oldest-first eviction; keys are inserted in time order, so `Object.keys` order is the age order. */
-  _trim(state) {
-    const limit = Math.floor(MAX_TOMBSTONE_KEYS / 2);
+  /**
+   * v1.10.5 (audit P0-9): age-based, never count-based.
+   *
+   * With `retentionDays` 0 (the default) nothing is ever evicted: a deleted memory must
+   * not be able to come back just because a lot of OTHER things were deleted. Compaction
+   * of this file is an operator decision, not a side effect of volume.
+   */
+  _trim(state, now = this.clock.now()) {
+    if (!(this.retentionDays > 0)) return 0;
+    const horizon = now - this.retentionDays * 86_400_000;
+    let dropped = 0;
     for (const bucket of ['turnIds', 'contentHashes']) {
-      const keys = Object.keys(state[bucket]);
-      if (keys.length <= limit) continue;
-      for (const key of keys.slice(0, keys.length - limit)) delete state[bucket][key];
+      for (const [key, stamp] of Object.entries(state[bucket])) {
+        if (Number(stamp) < horizon) {
+          delete state[bucket][key];
+          dropped += 1;
+        }
+      }
     }
+    return dropped;
   }
 }
