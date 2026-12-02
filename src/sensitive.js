@@ -128,3 +128,40 @@ export function sensitiveMetaFor(categories) {
 export function isLegacySecret(tags) {
   return (Array.isArray(tags) ? tags : []).some((entry) => (typeof entry === 'string' ? entry : entry?.tag) === PRIVACY_SECRET_TAG);
 }
+
+/**
+ * v1.10.3 (audit C5): filter a list of TEXT-bearing records that are not episodes
+ * (semantic summaries, L2.5 quarantine entries). `filterSensitive` keys off tags, and
+ * those records carry no sensitivity tag — but their body is a distillation of one.
+ *
+ * `pick` selects the field to scan; the default covers the three shapes in use
+ * (`text` for summaries, `content` for temp entries, `snippet` for panel rows).
+ */
+export function filterSensitiveText(items, { allowSensitive = false, pick = null } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  if (allowSensitive) return { list, withheld: 0 };
+  const read = typeof pick === 'function' ? pick : (item) => item?.text ?? item?.content ?? item?.snippet ?? '';
+  const kept = [];
+  let withheld = 0;
+  for (const item of list) {
+    if (detectSensitive(String(read(item) ?? '')).length > 0) {
+      withheld += 1;
+      continue;
+    }
+    kept.push(item);
+  }
+  return { list: kept, withheld };
+}
+
+/**
+ * v1.10.3 (audit C5): an episode that is about to be DISTILLED into a permanent L3
+ * summary must not hand over its secret. The delete pipeline used to pass the raw body
+ * to `semanticStore.ensureForEvent`, so a credential survived the purge inside a record
+ * that is never deleted.
+ */
+export function redactSensitiveContent(record) {
+  if (!record || typeof record !== 'object') return record;
+  const body = typeof record.content === 'string' ? record.content : '';
+  if (!isSensitiveRecord(record) && detectSensitive(body).length === 0) return record;
+  return { ...record, content: SENSITIVE_WITHHOLD_TEXT, redacted: true };
+}

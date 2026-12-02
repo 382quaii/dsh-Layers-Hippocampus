@@ -58,7 +58,71 @@ test('S2 the panel /recent list never shows a sensitive snippet', async () => {
   }
 });
 
-/* ------------------------------------------------------------------ S3 */
+/* ------------------------------------------------------------------ S4 */
+
+test('S4 no recall payload (hits / semantic / tempSemantic) may carry a secret', async () => {
+  const { memory, cleanup } = await makeMemory();
+  try {
+    await memory.remember({ content: `api key is ${SECRET} keep it local`, tags: ['ops'], salience: 0.95, eventTime: T0 });
+    // A distilled summary carrying the same text is a SECOND exit: payload.semantic is
+    // spread straight from the recall result and was never filtered.
+    await memory.semanticStore.ensureForEvent({
+      nextId: () => 'sum_test_1',
+      clock: memory.clock,
+      event: {
+        event_id: 'ev_test_summary',
+        content: `部署窗口是周五，api key is ${SECRET}`,
+        tags: [{ tag: 'ops', strength: 1 }],
+        salience: 0.9,
+        event_time: T0,
+        log_time: T0,
+      },
+      reason: 'batch2b-test',
+    });
+    const payload = await memory.recall({ text: 'api key', tags: ['ops'], topK: 10 });
+    assert.ok(
+      !JSON.stringify(payload).includes(SECRET),
+      'the whole payload is the exit surface, not just .hits',
+    );
+    const allowed = await memory.recall({ text: 'api key', tags: ['ops'], topK: 10, allowSensitive: true });
+    assert.ok(JSON.stringify(allowed).includes(SECRET), 'and the switch still opens it on request');
+  } finally {
+    cleanup();
+  }
+});
+
+/* ------------------------------------------------------------------ S5 */
+
+test('S5 the delete pipeline does not copy a secret into the permanent L3 summary', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { Memory } = await import('../src/memory.js');
+  const { resolvePolicy } = await import('../src/policy.js');
+  const { FakeClock } = await import('./helpers.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch2b-'));
+  // graceHours must be 0 or forget() PARKS the request and the pipeline never runs —
+  // the first version of this test passed vacuously for exactly that reason.
+  const memory = await Memory.open({ dataDir: dir, clock: new FakeClock(T0), policy: resolvePolicy({ delete: { graceHours: 0 } }) });
+  try {
+    const saved = await memory.remember({
+      content: `api key is ${SECRET} keep it local`,
+      tags: ['ops'],
+      salience: 0.95,
+      happenedAt: T0,
+    });
+    await memory.forget({ eventIds: [saved.eventId], reason: 'batch2b-test' });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const list = memory.semanticStore.list();
+    assert.ok(list.length > 0, 'the pipeline really consolidated (otherwise this proves nothing)');
+    const text = list.map((summary) => String(summary.text ?? '')).join('\n');
+    assert.ok(!text.includes(SECRET), 'a summary that never dies must not inherit the secret');
+  } finally {
+    memory.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 
 test('S3 deep_raw by hash obeys the same gate as deep_raw by text', async () => {
   const { memory, cleanup } = await makeMemory({ raw: { mode: 'all' } });

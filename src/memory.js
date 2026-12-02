@@ -119,7 +119,7 @@ import { detectCiphertext } from './entropy.js';
 import { filterSecret, isSecretRecord, privacyMetaFor } from './privacy.js';
 // v1.7.3 (module 3): fine-grained `sensitive:*` categories replace the coarse
 // `privacy:secret` marker on the WRITE path (the old tag keeps filtering reads).
-import { detectSensitive, filterSensitive, sensitiveMetaFor, sensitiveTag } from './sensitive.js';
+import { detectSensitive, filterSensitive, filterSensitiveText, sensitiveMetaFor, sensitiveTag } from './sensitive.js';
 
 /** Recursive byte size of a directory tree (symlinks count as their target size). */
 function diskUsage(dir) {
@@ -1480,9 +1480,15 @@ export class Memory {
     // v1.7.3 (module 3): sensitive records are PHYSICALLY excluded unless the caller
     // passes `allow_sensitive`. The count is reported, the content never is.
     const cleared = filterSensitive(visible.list, { allowSensitive });
+    // v1.10.3 (audit C5): summaries and quarantine entries are exits too — they carry
+    // distilled TEXT, not tags, so `filterSensitive` never saw them.
+    const semanticSafe = filterSensitiveText(result.semantic ?? [], { allowSensitive });
+    const tempSafe = filterSensitiveText(result.tempSemantic ?? [], { allowSensitive });
     const payload = {
       ...result,
       hits: cleared.list,
+      semantic: semanticSafe.list,
+      tempSemantic: tempSafe.list,
       ...(merged.stats ? { merge: merged.stats } : {}),
       ghostHints: ghostPass.ghostHints,
       oversizedTagHints: result.oversizedTagHints ?? [],
@@ -1498,6 +1504,9 @@ export class Memory {
         ...(merged.stats ? [`read-merge:${merged.stats.total}`] : []),
         ...(visible.withheld > 0 ? [`privacy-withheld:${visible.withheld}`] : []),
         ...(cleared.withheld > 0 ? [`sensitive-withheld:${cleared.withheld}`] : []),
+        ...(semanticSafe.withheld + tempSafe.withheld > 0
+          ? [`sensitive-withheld-summary:${semanticSafe.withheld + tempSafe.withheld}`]
+          : []),
         ...(this._boot && this._boot.status !== 'ok' ? [`boot-check:${this._boot.status}`] : []),
       ],
     };

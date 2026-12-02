@@ -24,6 +24,7 @@ import { MemoryError, ErrorCodes } from './errors.js';
 import { controlIdFor } from './identity.js';
 import { makeForget } from './log/records.js';
 import { ensureDir, readJson, sha256, writeJsonAtomic } from './util.js';
+import { redactSensitiveContent } from './sensitive.js';
 
 export const PHASES = Object.freeze(['index', 'archive', 'consolidation', 'purge', 'done']);
 export const JOB_STATUS = Object.freeze({
@@ -230,17 +231,21 @@ export class DeletePipeline {
       job.pendingConsolidation = pending.map((episode) => ({
         eventId: episode.event_id,
         salience: episode.salience,
-        content: episode.content.slice(0, 200),
+        // v1.10.3 (audit C5): a pending consolidation that travels to a human (or to a
+        // summariser) must not carry the secret either.
+        content: redactSensitiveContent(episode).content.slice(0, 200),
       }));
       this.step(job, 'consolidation', { waiting: job.pendingConsolidation.length });
       return 'pending';
     }
     const summarised = [];
     for (const episode of pending) {
+      // v1.10.3 (audit C5): the L3 summary is the ONE record that is never deleted, so
+      // it must not inherit the body of a sensitive episode. Redact BEFORE distilling.
       const summary = this.semanticStore.ensureForEvent({
         nextId: this.ids,
         clock: this.clock,
-        event: episode,
+        event: redactSensitiveContent(episode),
         reason: `delete:${job.id}`,
       });
       job.summaryIds.push(summary.summaryId);

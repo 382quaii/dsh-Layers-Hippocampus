@@ -4,6 +4,32 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.3] — 2026-12-02
+
+**C5 收尾：摘要与删除整合这两个"带正文的出口"接上闸门。**
+
+`filterSensitive()` 认的是**标签**，而 `semantic` / `tempSemantic` / 删除整合带的是**正文**，
+所以它们从来没被它看见过。这一版补齐：
+
+- **`payload.semantic` / `payload.tempSemantic`**：新增 `filterSensitiveText()`（按正文
+  `detectSensitive` 判定），在 recall 组包时过滤；被拦下的条数记为
+  `notes: sensitive-withheld-summary:N`。
+- **删除整合（L3 摘要）**：这是唯一**永不删除**的记录，此前 `ensureForEvent` 拿到的是原始
+  episode，于是凭据在 purge 之后仍以摘要形式活着（我实测：`api key is sk-…` 逐字进了摘要）。
+  现在删前先 `redactSensitiveContent()`，`strict` 模式下给人工/摘要器的 `content` 同样脱敏。
+
+### 一次自我纠错
+
+S5 的第一版是**假绿**：`forget()` 读的是 `policy.delete.graceHours`（不是 config），默认 24h，
+请求被 park 在队列里，删除流水线根本没跑、也没有摘要，断言自然通过。现改为
+`Memory.open({ policy: resolvePolicy({ delete: { graceHours: 0 } }) })`，并先断言
+`semanticStore.list().length > 0`——"流水线真的跑过"，否则这条用例什么也不证明。
+
+### Tests
+
+`test/v2021.batch2b.test.js`（5 例：recall / 面板 / hash 通道 / payload 整体 / L3 摘要）。
+全套 **791/791**。
+
 ## [1.10.2] — 2026-12-02
 
 **C5 第一刀：把敏感内容的三条出口拉到同一道闸门上。**
