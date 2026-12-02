@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FakeClock, T0, makeMemory, tempDir } from './helpers.js';
+import { CONFIG_SCHEMA_VERSION } from '../src/config.js';
 
 const PANEL_KEYS = [
   'generatedAt',
@@ -98,7 +99,9 @@ test('the status panel has the full documented shape', async () => {
     assert.equal(panel.tokens.cumulativeSavedTokens, 0);
     assert.equal(panel.tagTree.available, false, 'no tag tree exists before the first maintenance pass');
     // v1.6.3: a clean boot reports its schema version and an empty warning list.
-    assert.equal(panel.configVersion, 3);
+    // v1.10.0: asserted against the constant, not a literal — a schema bump is not a
+    // behaviour change and must not need a test edit.
+    assert.equal(panel.configVersion, CONFIG_SCHEMA_VERSION);
     assert.deepEqual(Object.keys(panel.startup).sort(), ['degraded', 'fromVersion', 'migrated', 'strict']);
     assert.equal(panel.startup.degraded, false);
     assert.equal(panel.startup.strict, true);

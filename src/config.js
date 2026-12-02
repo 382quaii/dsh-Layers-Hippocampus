@@ -17,6 +17,10 @@
  */
 
 import { MemoryError, ErrorCodes } from './errors.js';
+// v1.10.0: the fold gate and the fold threshold must agree on ONE hard stop. Importing
+// the constant instead of re-typing 0.85 is what makes the B2 validation meaningful —
+// a second literal would drift the moment the guard changes.
+import { FOLD_HARD_STOP_RATIO } from './context/windowGuard.js';
 import os from 'node:os';
 import { validateCron } from './cron.js';
 
@@ -83,7 +87,7 @@ export const CORE_TOOL_SUFFIXES = Object.freeze(['remember', 'recall', 'admin'])
  * MEM_E_CONFIG_OUT_OF_RANGE before the plugin could even register its routes.
  * From now on the loader MIGRATES first and validates second.
  */
-export const CONFIG_SCHEMA_VERSION = 3;
+export const CONFIG_SCHEMA_VERSION = 4;
 
 export const CONFIG_KEYS = Object.freeze([
   'configVersion',
@@ -134,6 +138,11 @@ export const CONFIG_KEYS = Object.freeze([
   'features',
   // L2 multi-merge (v1.5.6): offline condensation of duplicate same-tag episodes.
   'l2Merge',
+  // v1.10.0: the L3 capacity resolver (DEFAULT_CONFIG.semantic / EDITABLE_CONFIG_KEYS
+  // semantic.maxEntries|lruOnCap) has always READ this group — it was simply missing
+  // from the whitelist, so a profile carrying it failed fast with CONFIG_UNKNOWN_KEY
+  // and took the whole plugin (`strictStartup`) with it.
+  'semantic',
   // v1.9.13: handoff coordinator budgets. A top-level group of its own because it
   // bounds ONE mechanism (the handoff), not the memory model.
   'handoff',
@@ -316,7 +325,11 @@ export const DEFAULT_CONFIG = Object.freeze({
     // The hard stop (0.85) stays the ceiling where folding is refused outright.
     smartPrune: {
       enabled: true,
-      threshold: 0.85,
+      // v1.10.0: 0.80, NOT 0.85. The gate refuses to fold at/above the hard stop
+      // (0.85), so a threshold of 0.85 could never be satisfied: `ratio >= 0.85` and
+      // `ratio < 0.85` are mutually exclusive and the knob was dead. The one-shot
+      // `onceFoldAt: 0.65` was the only path that ever fired.
+      threshold: 0.8,
       keepRecentTurns: 3,
       minChars: 1200,
       maxNodes: 8,
@@ -726,6 +739,27 @@ export function migrateConfig(raw, { logger = console } = {}) {
     migrated = true;
   }
 
+  // v1.10.0 (audit P0-1): a profile that pinned the OLD default 0.85 is CLAMPED, not
+  // rejected. Strict startup plus a throw would leave the plugin dead because of a
+  // value the previous release itself recommended — the opposite of a migration.
+  if (fromVersion < 4) {
+    const contextGroup = isPlainObject(input.context) ? { ...input.context } : null;
+    const pruneGroup =
+      contextGroup && isPlainObject(contextGroup.smartPrune) ? { ...contextGroup.smartPrune } : null;
+    if (pruneGroup && Number(pruneGroup.threshold) >= FOLD_HARD_STOP_RATIO) {
+      const next = DEFAULT_CONFIG.context.smartPrune.threshold;
+      const previous = Number(pruneGroup.threshold);
+      pruneGroup.threshold = next;
+      contextGroup.smartPrune = pruneGroup;
+      input.context = contextGroup;
+      warn(
+        `config.context.smartPrune.threshold ${previous} is at or above the fold hard stop ` +
+          `${FOLD_HARD_STOP_RATIO} and could never fire; clamped to ${next}. Set it below ${FOLD_HARD_STOP_RATIO} explicitly to silence this.`,
+      );
+      migrated = true;
+    }
+  }
+
   // The exact 1.6.2 breakage: `retentionDays` pinned by an old profile, while
   // `archiveAfterDays` did not exist yet and its new default (90) exceeded it.
   const rawGroup = isPlainObject(input.raw) ? { ...input.raw } : null;
@@ -1060,6 +1094,18 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     'context.smartPrune.threshold',
     { min: 0.5, max: 0.99 },
   );
+  // v1.10.0 (audit P0-1): the knob must be REACHABLE. `foldBlocked()` refuses folding
+  // at/above FOLD_HARD_STOP_RATIO, and the pruner needs `ratio >= threshold`; a
+  // threshold at or above the stop satisfies both conditions never. Reject it at
+  // startup with the usable range instead of shipping a dead knob.
+  if (smartPruneThreshold >= FOLD_HARD_STOP_RATIO) {
+    throw configError(
+      ErrorCodes.CONFIG_OUT_OF_RANGE,
+      `config.context.smartPrune.threshold must be < ${FOLD_HARD_STOP_RATIO} (the fold hard stop), got ${smartPruneThreshold}: ` +
+        `a threshold at or above the hard stop can never fire because folding is refused there`,
+      { key: 'context.smartPrune.threshold', got: smartPruneThreshold, hardStop: FOLD_HARD_STOP_RATIO },
+    );
+  }
   const smartPruneKeepRecentTurns = requireInteger(
     smartPruneIn.keepRecentTurns === undefined ? defaults.context.smartPrune.keepRecentTurns : smartPruneIn.keepRecentTurns,
     'context.smartPrune.keepRecentTurns',

@@ -3617,8 +3617,8 @@
           rawMode: (config.raw && config.raw.mode) ?? 'salience',
           rawMinSalience: Number((config.raw && config.raw.minSalience) ?? 0.6),
           rawMaxTotalMb: Number((config.raw && config.raw.maxTotalMb) ?? 256),
-          rawRetentionDays: Number((config.raw && config.raw.retentionDays) ?? 90),
-          rawArchiveAfterDays: Number((config.raw && config.raw.archiveAfterDays) ?? 7),
+          rawRetentionDays: Number((config.raw && config.raw.retentionDays) ?? 365),
+          rawArchiveAfterDays: Number((config.raw && config.raw.archiveAfterDays) ?? 90),
           rawCompressionEngine: ['brotli', 'zstd', 'gzip'].includes(config.raw && config.raw.compressionEngine)
             ? config.raw.compressionEngine
             : 'brotli',

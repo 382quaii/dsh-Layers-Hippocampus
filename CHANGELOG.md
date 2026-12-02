@@ -4,6 +4,46 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] — 2026-12-02
+
+**批次 1「止血」：两条 P0 + 两条不变量；schema 3 → 4。**
+
+### 1. `config.semantic` 是"能读、能写、不能解析"的幽灵键（P0）
+
+`DEFAULT_CONFIG.semantic`、`EDITABLE_CONFIG_KEYS` 的 `semantic.maxEntries|lruOnCap`、
+README 都承诺了这个组，唯独 `CONFIG_KEYS` 里没有它。于是 `resolveConfig({semantic:{…}})`
+抛 `MEM_E_CONFIG_UNKNOWN_KEY`，`strictStartup`（默认 true）下整个插件 404。
+现在 `semantic` 是合法键；未知键仍然被拒（这次是扩白名单，不是关校验）。
+
+### 2. 折叠阈值与折叠硬停撞在 0.85（P0）
+
+`foldBlocked()` 在 `ratio >= FOLD_HARD_STOP_RATIO(0.85)` 拒绝折叠，而 `pruneAllowed`
+要求 `ratio >= smartPrune.threshold`；阈值默认也是 **0.85** → 两个条件永不同时成立，
+设置页那个"折叠阈值"旋钮是死的（只有 `onceFoldAt: 0.65` 的一次性通道真的会跑）。
+
+- 默认阈值 **0.85 → 0.80**；
+- 解析期校验 `threshold < FOLD_HARD_STOP_RATIO`（`MEM_E_CONFIG_OUT_OF_RANGE`，错误信息带
+  可用区间）；常量从 `windowGuard` 导入，不再各自硬编码 0.85；
+- **迁移不砸人**：schema 3 的旧 profile 若把阈值钉在 0.85，迁移时**截断到 0.80 并告警**，
+  而不是让插件起不来——那个值是上一版自己推荐出去的。`CONFIG_SCHEMA_VERSION` 3 → 4。
+
+### 3. 两条不变量（比修两个点更重要）
+
+- **B4** `EDITABLE_CONFIG_KEYS` 里每个键都必须能被 `resolveConfig` 解析、并被
+  `GET /config` 带回。这条断言会在下一次"加了白名单忘了 resolver"时直接红（它本来就能
+  抓住这次的 `semantic`）。
+- **B5** 前端每个数字兜底必须等于服务端默认值。顺带修正 `rawRetentionDays ?? 90`
+  （服务端 365）与 `rawArchiveAfterDays ?? 7`（服务端 90）。
+
+> 关于 B5 的诚实说明：这些兜底在默认路径上**不会**触发，因为 `GET /config` 一直带着
+> `raw`（我实测 `retentionDays=365`）。所以"保存设置会把保留期改成 90 天"在 1.9.27 上
+> **不可复现**——它是哑弹，不是已经发生的丢数据。修它属于拆弹。
+
+### Tests
+
+`test/v2010.batch1.test.js`（5 例）先红后绿；`status.test.js` 的 schema 版本断言改为读
+`CONFIG_SCHEMA_VERSION` 常量。全套 **781/781**。
+
 ## [1.9.27] — 2026-12-02
 
 **`/config` 少了一个分组，导致「保存一次设置 = 把交接预算重置为默认」。**
