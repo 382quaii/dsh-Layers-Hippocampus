@@ -2029,11 +2029,27 @@ export class Memory {
     return this._recentTurns.slice(-limit).map((turn) => ({ role: turn.role, text: turn.text }));
   }
 
-  /** Add ONE turn's estimated tokens to its session (surface messages only). */
-  observeSessionTurn(sessionId, text) {    this.assertOpen();
+  /**
+   * v1.10.8 (audit P1-D): remember ONE turn's estimated size for its session.
+   *
+   * The estimate is ADDITIVE on new text and IDEMPOTENT on a replay: the host re-delivers
+   * the same turn after a refresh, a restore or a retry, and adding it again doubled the
+   * estimate, pushed the water level up and triggered a handoff that was never warranted.
+   */
+  observeSessionTurn(sessionId, text) {
+    this.assertOpen();
     const key = typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : DEFAULT_SESSION_KEY;
+    const body = String(text ?? '');
+    const estimate = Math.max(1, Math.ceil(body.length / 4));
     const previous = this._sessionTokens.get(key) ?? 0;
-    const tokens = previous + Math.max(1, Math.ceil(String(text ?? '').length / 4));
+    if (!this._lastTurnBySession) this._lastTurnBySession = new Map();
+    const signature = `${body.length}|${body.slice(0, 64)}|${body.slice(-64)}`;
+    const replay = this._lastTurnBySession.get(key) === signature;
+    if (this._lastTurnBySession.size > 64) {
+      this._lastTurnBySession.delete(this._lastTurnBySession.keys().next().value);
+    }
+    this._lastTurnBySession.set(key, signature);
+    const tokens = replay ? Math.max(previous, estimate) : previous + estimate;
     return this.observeSessionTokens(key, tokens);
   }
 

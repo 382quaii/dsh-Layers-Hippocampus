@@ -88,7 +88,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.7',
+  version: '1.10.8',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1645,8 +1645,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       usedTokens: hostProbes.usedTokens ?? undefined,
       reservedTokens: hostProbes.reservedTokens ?? undefined,
     });
-    // ---- gate: decided from the REFRESHED measurement (v1.9.5) ------------
-    // The gate used to be computed from `hostProbes` BEFORE this request refreshed
+    // ---- gate: decided from the REFRESHED measurement (v1.9.5) ------------    // The gate used to be computed from `hostProbes` BEFORE this request refreshed
     // them, so on the first request of a process the ratio was 0 and neither the
     // hard stop nor the one-shot could ever fire. Every ratio below now comes from
     // `state`, which is a measurement of THIS request.

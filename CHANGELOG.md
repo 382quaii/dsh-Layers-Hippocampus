@@ -4,6 +4,32 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.8] — 2026-12-02
+
+**P1-D：宿主测量是证据，本地估算是猜测。**
+
+审计写的是"`observeSessionTokens` 只有测试在调，生产里 `sessionUsage().tokens` 恒 0，
+却被 8 处当 fallback 读"。我照字面先做了最直觉的修法——把 `guardRequest` 里宿主量出来的
+大小喂回引擎——**结果造出一个棘轮**：
+
+`nativeState` 取 `max(块表, 本地估算, 宿主)`，一旦本地估算等于"历史上最大的那一次"，
+压缩之后宿主说 500k、估算还停在 900k，比值永远降不下来，交接在毫无理由的情况下反复
+触发。A1a 用例当场变红，把它抓出来了（这就是为什么"看起来对"的修复也要跑全套）。
+
+最终修法两条：
+
+- **D1 宿主测量必须能压低本地估算**：`tokens = hostUsed ? max(块表, hostUsed) : max(块表, 估算)`。
+  块表仍是地板（我们自己看得见的东西不能装作没有），但估算不再能覆盖一个真实的、变小了的
+  测量。
+- **D2 重放不累加**：`observeSessionTurn` 只看最近一次该会话的文本指纹
+  （`长度|前 64|后 64`），相同即视为重放——`max(previous, estimate)` 而不是再累加一次。
+  宿主刷新/恢复/重试都会重发同一轮，这正是"估算翻倍 → 提前交接"的来源。
+
+### Tests
+
+`test/v2026.batch3c.test.js`（2 例）。抽掉实现复跑：**2/2 红**；恢复后 2/2 绿。
+全套 **804/804**。
+
 ## [1.10.7] — 2026-12-02
 
 **P1-A 后半（A2）：85% 之后不再是"四条路互锁只剩报错"。**

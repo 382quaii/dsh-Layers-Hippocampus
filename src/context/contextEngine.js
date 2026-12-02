@@ -240,7 +240,16 @@ export class ContextEngine {
         hostUsed = null;
       }
     }
-    const tokens = Math.max(this.tokens(), session, hostUsed ?? 0);
+    // v1.10.8 (audit P1-D): a REAL host measurement must be able to LOWER the number.
+    //
+    // `Math.max(blockTable, sessionEstimate, host)` let the local text-length guess
+    // (which only ever grows, and doubles under replay) override the host forever: after
+    // compaction the host reports 500k while the estimate still says 900k, so the ratio
+    // stays high and the conversation hands off for no reason. The session estimate is a
+    // guess for headless operation, not evidence — when the host answers, it replaces it.
+    const tokens = Number.isFinite(hostUsed)
+      ? Math.max(this.tokens(), hostUsed)
+      : Math.max(this.tokens(), session);
 
     let reserved = Number.isFinite(reservedTokens) ? reservedTokens : null;
     if (reserved === null && this.getReservedTokens) {
