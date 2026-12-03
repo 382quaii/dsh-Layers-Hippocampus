@@ -101,9 +101,9 @@ test('v198 the legacy in-flight flag lives in the engine only', () => {
 test('v198 every automatic path is labelled with a source (for /memory status and logs)', () => {
   const index = codeOf(path.join(ROOT, 'index.js'));
   const callSites = count(index, /runtime\.handoff\.(request|offer)\(\{/g);
-  const sources = count(index, /source:\s*'(?:once-fold|hard-stop|fail-fast|command|tool-boundary)'/g);
+  const sources = count(index, /source:\s*'(?:once-fold|hard-stop|fail-fast|command|tool-boundary|turn-boundary)'/g);
   assert.equal(callSites, sources, 'every request()/offer() call site must declare which path it is');
-  for (const expected of ['once-fold', 'hard-stop', 'fail-fast', 'command', 'tool-boundary']) {
+  for (const expected of ['once-fold', 'hard-stop', 'fail-fast', 'command', 'tool-boundary', 'turn-boundary']) {
     assert.match(index, new RegExp(`source: '${expected}'`), `missing source label: ${expected}`);
   }
 });

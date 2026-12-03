@@ -4,7 +4,71 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [1.11.1] — 2026-12-02
+## [1.10.12] — 2026-12-03
+
+> 版本线重排（2026-12-03）：原先跳到 1.11.x 的两个发布回到 1.10 线 ——
+> `1.11.0` → **1.10.10**（P1-C），`1.11.1` → **1.10.11**（折叠所有权）；
+> 本次改动原号 1.11.2，现为 **1.10.12**。git tag 同步更名，历史提交不改写。
+
+**阈值顺序是一条被检查的关系：交接点低于折叠点时，折叠永远轮不到。**
+
+现场（2026-12-02 23:2x，session-341231cd）：profile 里
+
+```yaml
+context.autoRolloverThreshold: 0.60   # 交接
+context.smartPrune.threshold: 0.80    # 折叠
+context.smartPrune.onceFoldAt: 0.65   # 一次性折叠
+```
+
+三个值各自合法（`0 < v < 1`、`threshold < hardStop`），所以没有任何一条校验会响；
+但会话到 60% 就被交接，折叠点 0.80 / 0.65 永远轮不到 —— 那条会话带着 55 万 token 的
+未折叠 surface 走，随后死在交接前的请求准备里（`failed to project session … kind`）。
+
+- `attachConfigMeta()` 现在调用 `thresholdOrderWarnings()`：`smartPrune.threshold` 或
+  `smartPrune.onceFoldAt`（`> 0` 时）不小于 `autoRolloverThreshold` → 在 `config.warnings`
+  里给一条警告，写明**具体数值**、**会话会死在百分之几**、以及该恢复成什么关系
+  （默认 `0.85 > 0.80 > 0.65`）；
+- **只警告、不抛错**：坏数值是既成事实，硬错误会让插件起不来（1.6.2 的 404 事故），
+  设置页反而打不开；数值仍然原样保留（config.js 从不 clamp）；
+- `smartPrune.enabled: false` 不提示（那是选择，不是装反）；`onceFoldAt: 0` 同理。
+
+### 同日第二处：交接不得在"回合中途"写 surface（R0）
+
+现场（2026-12-03 21:01:02，session-341231cd，精确到毫秒）：
+
+```text
+.559  turn/start 24
+.659  context-fold 一次剪掉 6 块（含 seq 11 系统提示）
+.677  海马体交接：注入可见通知
+.679  海马体写 summary + 交接标记
+      —— 之后该会话再没有事件；再之后每次投影都抛
+         Cannot read properties of undefined (reading 'kind')
+```
+
+折叠在改 `surfaceOp`、交接在往同一个 surface 注入消息，两者挤进同一个请求组装窗口，
+表面就再也折不回去（`turn` 永久悬空，历史加载失败）。同一个签名在 12-02 23:24 也出现过
+（`context-fold/ledger.jsonl` 那次有 12 条 prune 记录）。
+
+- `src/handoff/coordinator.js`：新增 `HANDOFF_STATUS.TURN_OPEN`，`evaluate()` 开头加 **R0** ——
+  自动触发在"回合仍开着"时直接让位（不写 summary、不注入通知）；
+  人工命令（`FORCE.MANUAL`）不受限，那不是自动决策；
+- **R0 第一版是空转的**（同日 21:10:55 现场打脸）：守卫只读 `context.turnOpen`，而 index.js 的
+  三个调用点各自拼 `context`（gate ratio + marker + agent），没人会记得带 turn。现在调用点没表态时
+  R0 自己问 `probe()`，并保留"调用点显式给出时以它为准"；
+- `index.js`：`captureListener` 按 `turn/start` / `turn/end` 维护 `runtime.turnOpen`；
+  `probe()` 把 `turnOpen` 交给协调器；`turn/end` 时补一次
+  `handoff.offer({ source: 'turn-boundary' })`，让被让位的那次交接在安静时刻重试。
+- 兼容性：`context` 里没有 `turnOpen` 时行为与之前完全一致（以 probe 为准）。
+
+### Tests
+
+- `test/v2029.threshold.order.test.js`（8 例）：阈值顺序（现场复现、修正值静默、默认值静默、
+  两个折叠点各自被指名、`onceFoldAt: 0`、`enabled: false`、永不抛 `MEM_E_CONFIG_*`）；
+- `test/v2030.handoff.turn.guard.test.js`（6 例）：R0 让位、`offer()` 同样让位、回合结束后
+  同一压力补上、人工命令不被让位、没有 `turnOpen` 时行为不变、缺 context 不抛错；
+- 全套 **826/826**。
+
+## [1.10.11] — 2026-12-02
 
 **折叠所有权要有证据：给一个"不存在的对端"让位是错的。**
 
@@ -32,7 +96,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 > 生效前提：需要 reload 一次插件（本机运行的是 1.10.2）。急用的话可以先把
 > `context.ownership` 改成 `lone`（海马体自己折，并报告冲突）。
 
-## [1.11.0] — 2026-12-02
+## [1.10.10] — 2026-12-02
 
 **P1-C：同名不同义收敛（只合并实现，不动已有数据）。**
 

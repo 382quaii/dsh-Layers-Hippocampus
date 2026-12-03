@@ -18,7 +18,7 @@ const FOREIGN_FOLDER_NAMES = ['dsh-context-fold', 'context-fold'];
 const HOST_COMPACTION_NAMES = ['dsh-compaction-basic', 'compaction-basic'];
 
 /**
- * v1.11.1: loader row statuses that mean "this plugin is NOT running".
+ * v1.10.11: loader row statuses that mean "this plugin is NOT running".
  *
  * Field incident (2026-12-02): the profile listed
  * `{ id: 'include:context-fold', name: 'dsh-context-fold', status: 'absent' }` — the

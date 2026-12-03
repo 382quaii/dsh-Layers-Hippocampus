@@ -51,6 +51,12 @@ export const HANDOFF_STATUS = Object.freeze({
   ALREADY_ACTIVE: 'already-active',
   BUDGET_EXCEEDED: 'budget-exceeded',
   WATCHDOG: 'watchdog',
+  /**
+   * v1.10.12 (field, 2026-12-03): the session was mid-turn, so the handoff would have
+   * written into the same surface a folder was rewriting. Deferred, not failed: the
+   * turn-end offer retries it when the surface is quiet.
+   */
+  TURN_OPEN: 'turn-open',
 });
 
 export const DEFAULT_HANDOFF_POLICY = Object.freeze({
@@ -172,6 +178,28 @@ export function createHandoffCoordinator({ clock, logger = null, policy = () => 
   }
 
   /**
+   * v1.10.12 (R0, field follow-up): is a turn open RIGHT NOW?
+   *
+   * The call sites build their own context (gate ratio, marker, agent) and have no
+   * reason to know about turns, so asking each of them to pass `turnOpen` is a rule
+   * someone will forget — the first cut of R0 did exactly that and stayed inert on
+   * 2026-12-03 21:10:55 (notice injected 145 ms after `turn/start`). The probe is the
+   * single source of truth for "what the session looks like", so R0 reads it whenever
+   * the caller did not state the fact itself.
+   *
+   * A probe that throws means "unknown": the previous behaviour (proceed) is closer to
+   * correct than deferring every handoff for the rest of the process.
+   */
+  function turnIsOpen(context) {
+    if (typeof context?.turnOpen === 'boolean') return context.turnOpen;
+    try {
+      return probe?.()?.turnOpen === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * The rules, in order. Deliberately synchronous: two triggers arriving in the same
    * tick must both observe the same pre-run state, so nothing here awaits.
    */
@@ -188,6 +216,18 @@ export function createHandoffCoordinator({ clock, logger = null, policy = () => 
     const sameSession = !marker?.sessionId || !sessionId || marker.sessionId === sessionId;
     const bucket = ratio === null ? null : Math.round(ratio * 100);
     const base = { bucket, sessionId, ratio, marker, sameSession };
+
+    // R0 — the surface is MID-TURN. A handoff writes into the same session surface a
+    // folder is rewriting (summary event + visible notice), so doing it between
+    // `turn/start` and the request going out lets a `surfaceOp` replace range and a
+    // freshly injected message interleave. Field 2026-12-03 21:01:02 (session-341231cd):
+    // context-fold pruned 6 blocks at .659, the handoff injected its notice at .677, and
+    // from then on every projection of that session threw
+    // `Cannot read properties of undefined (reading 'kind')` — the turn never ran.
+    // Automatic triggers defer to the turn-end offer; a HUMAN command still runs.
+    if (request.force !== FORCE.MANUAL && turnIsOpen(context)) {
+      return { ...base, status: HANDOFF_STATUS.TURN_OPEN };
+    }
 
     // R2 — wall-clock spacing (off by default; never applies to a human command).
     if (activePolicy.minIntervalMs > 0 && request.force !== FORCE.MANUAL && lastStartedAt !== null) {

@@ -17,7 +17,7 @@
  */
 
 import { MemoryError, ErrorCodes } from './errors.js';
-// v1.11.0 (audit P1-C): one isPlainObject for the whole package (see util.js).
+// v1.10.10 (audit P1-C): one isPlainObject for the whole package (see util.js).
 import { isPlainObject } from './util.js';
 // v1.10.0: the fold gate and the fold threshold must agree on ONE hard stop. Importing
 // the constant instead of re-typing 0.85 is what makes the B2 validation meaningful —
@@ -870,8 +870,51 @@ function dropDottedKey(input, dotted) {
   return clone;
 }
 
+/**
+ * v1.10.12: 阈值之间的**顺序**也要被检查，它不是两个独立旋钮。
+ *
+ * `context.autoRolloverThreshold` 是「交出去」的点；`context.smartPrune.threshold`
+ * 与 `onceFoldAt` 是「先折一下」的点。交接低于任一折叠点时，顺序被装反：会话在
+ * 还没被折过的尺寸上就被交接，两个折叠旋钮虽然各自合法，却永远轮不到
+ * （现场 2026-12-02：交接 0.60 对折叠 0.80，会话在 60% 直接交出去，55 万 token 的
+ * surface 一次都没折过 —— 这正是那次「会话卡死」现场里最长的一条链）。
+ *
+ * 只警告、不抛错：现有 profile 里的这种数值是既成事实，硬错误会让整个插件起不来
+ * （1.6.2 的 404 事故），而这台机器恰恰需要一个能打开的设置页来看到这条警告。
+ * 数值本身仍然原样保留（config.js 从不 clamp），所以警告必须把「该恢复成什么关系」写清楚。
+ *
+ * @param {object} config resolved config (already validated field by field)
+ * @param {string[]} warnings the list being assembled for `config.warnings`
+ */
+function thresholdOrderWarnings(config, warnings) {
+  const context = config?.context;
+  const prune = context?.smartPrune;
+  if (!isPlainObject(context) || !isPlainObject(prune)) return;
+  // Folding off on purpose is not a mis-ordering: there is no fold point to skip.
+  if (prune.enabled !== true) return;
+  const handoff = context.autoRolloverThreshold;
+  if (!Number.isFinite(handoff)) return;
+  const dead = [];
+  if (Number.isFinite(prune.threshold) && prune.threshold >= handoff) {
+    dead.push(`context.smartPrune.threshold (${prune.threshold})`);
+  }
+  if (Number.isFinite(prune.onceFoldAt) && prune.onceFoldAt > 0 && prune.onceFoldAt >= handoff) {
+    dead.push(`context.smartPrune.onceFoldAt (${prune.onceFoldAt})`);
+  }
+  if (dead.length === 0) return;
+  warnings.push(
+    `config ordering: context.autoRolloverThreshold (${handoff}) is not above ${dead.join(' and ')}, ` +
+      `so the handoff fires first and folding never gets a chance — the session is handed off at ` +
+      `${Math.round(handoff * 100)}% while still holding its unfolded surface. Keep the handoff above every ` +
+      `fold point (defaults: autoRolloverThreshold 0.85 > smartPrune.threshold 0.80 > smartPrune.onceFoldAt 0.65), ` +
+      `or lower the fold point(s).`,
+  );
+}
+
 /** Stable, non-frozen observability block for migrations/degradation. */
 function attachConfigMeta(config, migration) {
+  const warnings = [...migration.warnings];
+  thresholdOrderWarnings(config, warnings);
   return {
     ...config,
     configVersion: CONFIG_SCHEMA_VERSION,
@@ -881,7 +924,7 @@ function attachConfigMeta(config, migration) {
       migrated: migration.migrated,
       fromVersion: migration.fromVersion,
     },
-    warnings: [...migration.warnings],
+    warnings,
   };
 }
 

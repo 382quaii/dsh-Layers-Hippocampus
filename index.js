@@ -88,7 +88,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.11.1',
+  version: '1.10.12',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -576,6 +576,9 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         projectedRatio: native.projectedRatio,
         rolloverDue: native.rolloverDue === true,
         hardExceeded: native.hardExceeded === true,
+        // v1.10.12 (R0): a handoff must never write the surface between `turn/start`
+        // and the request going out — the folder is rewriting it then.
+        turnOpen: runtime.turnOpen === true,
         marker: mem.handoffState(),
       };
     },
@@ -3751,6 +3754,11 @@ export async function apply(ctx, rawConfig = {}) {
 
     const captureListener = (session, event) => {
       if (!runtime.memory || runtime.phase !== 'ready') return;
+      // v1.10.12 (R0): the one window in which a handoff must NOT write is the open
+      // turn — the folder owns the surface from `turn/start` until the request is out.
+      // Tracking it here keeps the coordinator pure: it only reads `context.turnOpen`.
+      if (event?.type === 'turn/start') runtime.turnOpen = true;
+      else if (event?.type === 'turn/end') runtime.turnOpen = false;
       // C 批: the anchor runs at a turn BOUNDARY. `ctx.compaction.compactNow` is documented
       // for an IDLE agent, so running it inside the handoff request would either be
       // refused as busy or fight the turn that is still streaming.
@@ -3764,6 +3772,16 @@ export async function apply(ctx, rawConfig = {}) {
           .finally(() => {
             runtime.anchorBusy = false;
           });
+      }
+      // v1.10.12 (R0) — the deferred half: a handoff skipped because this turn was open
+      // gets its chance now that the surface is quiet. `offer()` is gated and costs
+      // nothing when nothing is due, so this is the same cheap call as tool-boundary.
+      if (event?.type === 'turn/end' && typeof runtime.handoff?.offer === 'function') {
+        try {
+          runtime.handoff.offer({ source: 'turn-boundary' });
+        } catch {
+          /* a handoff must never break the event stream */
+        }
       }
       // v1.6.3: a NEW conversation id is the reliable "the user started a conversation"
       // signal on every host (a user-created and a resumed session both arrive here).

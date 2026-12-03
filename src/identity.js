@@ -31,7 +31,7 @@
  */
 
 import { MemoryError, ErrorCodes, invalidInput } from './errors.js';
-// v1.11.0 (audit P1-C): ONE canonicaliser, living in util.js. Imported for local use and
+// v1.10.10 (audit P1-C): ONE canonicaliser, living in util.js. Imported for local use and
 // re-exported so existing `import { canonicalJson } from './identity.js'` keeps working.
 import { canonicalJson, canonicaliseNumber, canonicaliseString, canonicaliseValue, sha256 } from './util.js';
 

@@ -38,7 +38,7 @@ export function ensureDir(dir) {
 }
 
 /**
- * v1.11.0 (audit P1-C): ONE canonical serialiser for the whole package.
+ * v1.10.10 (audit P1-C): ONE canonical serialiser for the whole package.
  *
  * There used to be two functions with this exact name and different answers: this one
  * only sorted keys, while `identity.js` also canonicalised scalars (NFKC strings,
@@ -94,7 +94,7 @@ export function canonicaliseNumber(value) {
 }
 
 /**
- * v1.11.0 (audit P1-C): the ONE isPlainObject. `config` / `dream` / `policy` each had
+ * v1.10.10 (audit P1-C): the ONE isPlainObject. `config` / `dream` / `policy` each had
  * their own copy; they agreed by luck, not by construction.
  */
 export function isPlainObject(value) {
