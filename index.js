@@ -35,6 +35,8 @@ import { migrateDataDir } from './src/migration.js';
 import { MigrationRunner } from './src/migrationRunner.js';
 import { CronScheduler } from './src/scheduler.js';
 import { asMemoryError, ErrorCodes, MemoryError } from './src/errors.js';
+import { appendCrashLog } from './src/diagnostics.js';
+import { markerBelongsToConversation } from './src/handoff/markerScope.js';
 import { HANDOFF_STATES, Memory, turnFromSessionEvent } from './src/memory.js';
 import { composePrompt, renderActiveTask, renderPointers, renderStateLine } from './src/utils/promptLayout.js';
 import { renderMemoryHints, selectRelevantTags } from './src/utils/memoryHints.js';
@@ -88,7 +90,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.13',
+  version: '1.10.14',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1402,6 +1404,23 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     }
   };
 
+  /**
+   * v1.10.14 —— 边界取证：插件的异常不许把宿主的一轮带走。
+   *
+   * 2026-12-04 现场：上下文到 50–60% 后开始吞输入（`turn/start` 落盘、`user/message`
+   * 没有、`turn/end` 也没有），关掉本插件即消失。抛出点只可能在 prompt 组装 / 事件
+   * 监听 / request 网关三处，而宿主日志我们看不到 —— 所以这三处都加边界，异常写进
+   * `<dataDir>/state/crash-log.jsonl` 后**继续**，绝不再向宿主抛。
+   */
+  runtime.noteCrash = (where, error) => {
+    try {
+      appendCrashLog(runtime.config?.dataDir ?? config?.dataDir, where, error);
+    } catch {
+      /* 取证失败必须静默：它比被取证的故障更不该影响宿主 */
+    }
+  };
+
+
   runtime.promptState = (assemblyContext = null) => {
     // Opportunistic mode tracking: prompt assembly is inside the agent turn, so the
     // current preset is readable here even when no change event ever fired.
@@ -1502,7 +1521,12 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       // pressure is gone, the "context is near the limit" line is a lie and is withheld.
       // The marker itself keeps `nextSessionRequired` for the UI and the resume button.
       const relief = runtime.handoffRelief();
-      const marker = handoff.active && !relief.suppressed
+      // v1.10.14 —— 归属校验：写给「别的会话」的交接标记不许在本会话里开口。
+      // 现场（2026-12-04）：`state/handoff.json` 里还躺着 12-02 的旧标记
+      // （sessionId = session-341231cd、nextSessionRequired = true），它会被任何一条会话
+      // 的 prompt 组装读到。旧标记 + 上下文到 50–60% 是唯一同时出现过的组合。
+      const markerBelongsHere = markerBelongsToConversation(handoff.sessionId, usage?.sessionId);
+      const marker = handoff.active && markerBelongsHere && !relief.suppressed
         ? [
             '',
             '[交接标记] 上下文已接近原生窗口上限，末尾摘要已存为 L1.5。',
@@ -3752,7 +3776,10 @@ export async function apply(ctx, rawConfig = {}) {
       if (typeof idleFoldTimer.unref === 'function') idleFoldTimer.unref();
     };
 
-    const captureListener = (session, event) => {
+    // v1.10.14: the unsafe body is what runs on EVERY session event. It is registered
+    // through `captureListener` below, which keeps a synchronous throw from reaching the
+    // host's append (that is precisely how a whole turn disappeared on 2026-12-04).
+    const captureListenerUnsafe = (session, event) => {
       if (!runtime.memory || runtime.phase !== 'ready') return;
       // v1.10.12 (R0): the one window in which a handoff must NOT write is the open
       // turn — the folder owns the surface from `turn/start` until the request is out.
@@ -3823,6 +3850,15 @@ export async function apply(ctx, rawConfig = {}) {
           runtime.logger?.warn?.(`hippocampus: raw capture failed: ${asMemoryError(error).code}: ${error?.message ?? error}`);
         });
     };
+    // v1.10.14 —— the boundary itself: capture/fold failures must never escape into the
+    // host's session append. Record the stack once, then pretend this event was unseen.
+    const captureListener = (session, event) => {
+      try {
+        captureListenerUnsafe(session, event);
+      } catch (error) {
+        runtime.noteCrash?.('session/event', error);
+      }
+    };
     const bus = ctx.root ?? ctx;
     if (typeof bus.on === 'function') {
       bus.on('session/event', captureListener);
@@ -3840,6 +3876,10 @@ export async function apply(ctx, rawConfig = {}) {
       try {
         await runtime.guardRequest({ agent, config: requestConfig, signal });
       } catch (error) {
+        // v1.10.14: record EVERY escape (including the intentional MEM_E_CONTEXT_* fail-
+        // fast) before deciding what to do with it — the crash log is the only place the
+        // host will not overwrite.
+        runtime.noteCrash?.('agent/request', error);
         if (error instanceof MemoryError) throw error;
         runtime.logger?.warn?.(`hippocampus: request guard skipped: ${asMemoryError(error).code}: ${error?.message ?? error}`);
       }
@@ -4501,7 +4541,17 @@ export async function apply(ctx, rawConfig = {}) {
         ctx.systemPrompt.context({
           name: 'memory-state',
           order: 220,
-          text: (assemblyContext) => runtime.promptState(assemblyContext),
+          // v1.10.14: assembly must never be fatal. A throw here aborts the turn BEFORE
+          // its first `user/message` is written — exactly the "message swallowed" shape
+          // reported on 2026-12-04. Log it, degrade to no memory block, keep the turn.
+          text: (assemblyContext) => {
+            try {
+              return runtime.promptState(assemblyContext);
+            } catch (error) {
+              runtime.noteCrash?.('systemPrompt/context:memory-state', error);
+              return '';
+            }
+          },
         }),
       );
       if (config.enableReflection) {

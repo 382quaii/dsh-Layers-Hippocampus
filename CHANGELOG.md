@@ -4,6 +4,36 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.14] — 2026-12-04
+
+**边界取证 + 旧标记归属：插件不许把宿主的一轮带走。**
+
+现场：一条会话在上下文到 50–60% 时开始吞输入 —— `turn/start` 落盘、`user/message`
+没有、`turn/end` 也没有，界面永远转圈；**把本插件关掉就消失**。抛出点只可能在
+prompt 组装 / `session/event` 监听 / `agent/request` 网关这三处，而宿主日志我们看不到。
+
+这一版不猜是哪一处，先给三个入口都加边界：
+
+- **`src/diagnostics.js`**（新）：`appendCrashLog(dataDir, where, error)` —— 有界（超过
+  512 KB 轮转成 `.1`）、永不抛错、只记 `where/code/message/stack`，**不记正文**；
+- **`index.js`**：`runtime.noteCrash()` + 三处边界 ——
+  `systemPrompt/context:memory-state` 的 text 回调（组装失败降级为“没有记忆块”而不是
+  让本轮消失）、`session/event` 的 capture 监听器（异常不再逃进宿主的 `session.append`）、
+  `agent/request` 的 catch（连有意的 `MEM_E_CONTEXT_*` fail-fast 也先落盘再决定）；
+- **`src/handoff/markerScope.js`**（新）：`markerBelongsToConversation()`；
+  `promptState()` 不再把**写给别的会话**的交接标记渲染进本会话。现场正是这个形状：
+  `state/handoff.json` 里躺着一张 12-02 写的标记（`sessionId = session-341231cd`、
+  `nextSessionRequired = true`、`ratio 0.63`），而用户观察到的触发点正是 50–60%。
+
+### Tests
+
+`test/v2032.crash.boundary.test.js`（5 例）：取证日志的字段与“不记正文”、有界轮转、
+坏目录下永不抛、标记归属为真/为假、以及“缺一侧 id 时放行（未知不等于定罪）”。
+全套 **840/840**。
+
+**复现指引**：若再次出现，先看 `<dataDir>/state/crash-log.jsonl` 最后一条的
+`where` 与 `stack` —— 那就是抛出的入口与行号。
+
 ## [1.10.13] — 2026-12-04
 
 **P1-E：迁移的三条“会删用户目录 / 会伪造完成 / 只校验一个数”。**
