@@ -4,6 +4,41 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.13] — 2026-12-04
+
+**P1-E：迁移的三条“会删用户目录 / 会伪造完成 / 只校验一个数”。**
+
+这是 2026-12-02 只读审计里刻意留到最后的一条 —— 它动的是回滚路径。审计时记下的三个事实，
+今天逐条对过代码，全部仍然成立：
+
+1. **`createdTarget` 无条件置真**：`ensureDir(target)` 之后立刻 `createdTarget = true`。
+   一个“用户自己建好的空目录”因此也算本次创建，失败回滚时 `fs.promises.rm(target, …)`
+   会把它删掉。而 `validateMigrationPaths()` 是**允许**空目录的（只拒绝非空），所以这不是
+   理论问题。
+2. **`cpSync` 整目录拷**：源里若带着 `.migration-complete`，目标在校验之前就“看起来已完成”；
+   一次死在拷贝之后的迁移会留下半个仓库 + 一张完成证。
+3. **校验只数 L1**：只比 `LogStore.status().recordCount`。丢掉 `index/`、`raw/`、`state/`、
+   `semantic/` 而日志还在的副本会被判为完成，下次启动重建出一个没有索引、没有取证轨迹的仓库。
+
+改法：
+
+- **`copyFilter`**（导出）：`.migration-complete` / `.migration.lock` 永远不进目标；
+  `migrateDataDir` 与 `MigrationRunner` 的默认拷贝都用它；
+- **`dirFingerprint` + `verifyCopiedStore`**（导出）：两条独立比对 —— 日志条数（业务同款计数）
+  + 整树文件/字节指纹（迁移产物排除）。丢失任何旁路目录现在都是
+  `MEM_E_MIGRATION_MISMATCH`，并带上两侧的 files/bytes；
+- **`created` 成为事实**：`migrateDataDir` 在创建前记录目标是否已存在，返回 `created` 并写进
+  marker；`MigrationRunner.createdTarget` 只在“本次真的创建了目录”时为真 ——
+  失败回滚不再碰用户的空目录（目标原本存在时保留 `.migration-target` 供人工清理）；
+- marker 新增 `created` 与 `dirs: { files, bytes }`，`methodology` 写明现在的校验口径。
+
+### Tests
+
+`test/v2031.migration.hardening.test.js`（7 例）：拷贝过滤器、指纹不数完成证、
+源完成证不被搬过去、旁路目录丢失触发 MISMATCH、**预先存在的空目录在失败后仍然存在**、
+本次创建的目录在失败后被回滚、runner 对“丢旁路目录”的拷贝 fail-fast 且不留完成证。
+全套 **835/835**。
+
 ## [1.10.12] — 2026-12-03
 
 > 版本线重排（2026-12-03）：原先跳到 1.11.x 的两个发布回到 1.10 线 ——

@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { MemoryError, ErrorCodes } from './errors.js';
-import { isProcessAlive, logRecordCount, readLockOwner, dataDirHasData } from './migration.js';
+import { isProcessAlive, copyFilter, verifyCopiedStore, readLockOwner, dataDirHasData } from './migration.js';
 import { ensureDir, writeJsonAtomic } from './util.js';
 
 export const MIGRATION_SCHEMA = 1;
@@ -101,7 +101,12 @@ export class MigrationRunner {
     this.stateFile = stateFile;
     this.clock = clock;
     this.logger = logger;
-    this.copy = copy ?? ((from, to) => fs.promises.cp(from, to, { recursive: true, force: false, errorOnExist: false }));
+    // v1.10.13 (audit P1-E): the copy must not drag the source's `.migration-complete`
+    // (or a stale lock) into the target — the target's marker is proof of THIS run.
+    this.copy =
+      copy ??
+      ((from, to) =>
+        fs.promises.cp(from, to, { recursive: true, force: false, errorOnExist: false, filter: copyFilter }));
     this.running = null;
     this.lockFile = null;
   }
@@ -200,8 +205,12 @@ export class MigrationRunner {
       }
       const totalBytes = await directoryBytes(source);
       this.write({ ...this.read(), totalBytes });
+      // v1.10.13 (audit P1-E): only a directory THIS run created may be rolled back.
+      // An empty-but-pre-existing target (e.g. the user made `.../memory` by hand) is
+      // theirs: a failed migration must leave it in place, not `rm -rf` it.
+      const targetExisted = fs.existsSync(target);
       ensureDir(target);
-      createdTarget = true;
+      createdTarget = !targetExisted;
       await fs.promises.writeFile(path.join(target, TARGET_MARKER), id, 'utf8');
 
       const copyPromise = this.copy(source, target);
@@ -215,16 +224,10 @@ export class MigrationRunner {
       }
 
       this.write({ ...this.read(), phase: 'verifying', copiedBytes: totalBytes });
-      const sourceCount = await logRecordCount(source);
-      const targetCount = await logRecordCount(target);
-      if (sourceCount.recordCount !== targetCount.recordCount) {
-        throw new MemoryError(ErrorCodes.MIGRATION_MISMATCH, 'record count mismatch after copy', {
-          from: source,
-          to: target,
-          sourceRecords: sourceCount.recordCount,
-          targetRecords: targetCount.recordCount,
-        });
-      }
+      // v1.10.13 (audit P1-E): verification is no longer "count the L1 records". The
+      // shared checker compares the log AND the whole tree (index/raw/state/semantic),
+      // so a copy that lost a side directory fails here instead of being marked complete.
+      await verifyCopiedStore({ source, target });
       fs.writeFileSync(path.join(target, '.migration-complete'), JSON.stringify({ id, at: this.clock.now(), source, target }));
       const done = { ...this.read(), status: 'ready', phase: 'done', finishedAt: this.clock.now(), copiedBytes: totalBytes };
       this.write(done);

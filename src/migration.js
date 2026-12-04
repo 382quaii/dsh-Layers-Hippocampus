@@ -26,6 +26,105 @@ import { ensureDir, writeJsonAtomic } from './util.js';
 export const MIGRATION_MARKER = '.migration-complete';
 /** A lock older than this is considered abandoned (process crashed). */
 const LOCK_STALE_MS = 10 * 60 * 1000;
+/** The lock file is a sibling of the target, but a stale one inside a source copies too. */
+const MIGRATION_LOCK_NAME = '.migration.lock';
+/** Written INTO the target by `MigrationRunner` before the copy starts. */
+const MIGRATION_TARGET_NAME = '.migration-target';
+
+/**
+ * v1.10.13 (audit P1-E): files that DESCRIBE a migration, never its data.
+ *
+ * The copy used to carry `.migration-complete` from the source into the target before
+ * verification ran: a run that died right after `cpSync` left a directory the next boot
+ * read as "already migrated" — a half-written store wearing a completion marker. The
+ * marker must be written by THIS run, after THIS run's verification.
+ *
+ * `.migration-target` belongs to the same class: the runner writes it into the target
+ * BEFORE copying, so counting it on one side only would make every runner migration fail
+ * its own verification.
+ */
+export function isMigrationArtifact(name) {
+  return name === MIGRATION_MARKER || name === MIGRATION_LOCK_NAME || name === MIGRATION_TARGET_NAME;
+}
+
+/** `fs.cpSync`/`fs.cp` filter: skip the marker and any stale lock. */
+export function copyFilter(srcPath) {
+  return !isMigrationArtifact(path.basename(srcPath));
+}
+
+/**
+ * v1.10.13 (audit P1-E): what was copied, across EVERY directory — not just L1.
+ *
+ * The old verification compared one number (`LogStore` record count). A copy that lost
+ * `index/`, `raw/`, `state/` or `semantic/` while keeping the log passed that check and
+ * was marked complete, and the next boot rebuilt a store with no searchable index and no
+ * forensic trail. Counting files and bytes for the whole tree (artifacts excluded) is
+ * still cheap — a memory store is bounded by `storageBudgetMb`.
+ *
+ * @param {string} dir data directory
+ * @returns {{files: number, bytes: number}}
+ */
+export function dirFingerprint(dir) {
+  let files = 0;
+  let bytes = 0;
+  const walk = (current) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (isMigrationArtifact(entry.name)) continue;
+      const full = path.join(current, entry.name);
+      try {
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile()) {
+          files += 1;
+          bytes += fs.statSync(full).size;
+        }
+      } catch {
+        /* vanished mid-walk */
+      }
+    }
+  };
+  walk(dir);
+  return { files, bytes };
+}
+
+/**
+ * v1.10.13 (audit P1-E): ONE verification used by both the boot path and the runner.
+ *
+ * Two independent comparisons, because each catches what the other misses:
+ *   1. `LogStore` record count — the business-identical counter (unchanged contract);
+ *   2. a fingerprint of the WHOLE tree — index/raw/state/semantic included, migration
+ *      artifacts excluded. Losing a side directory used to pass silently.
+ *
+ * @param {{source: string, target: string}} dirs
+ * @returns {Promise<{recordCount:number, generation:string|null, sourceShape:object, targetShape:object}>}
+ * @throws {MemoryError} MEM_E_MIGRATION_MISMATCH on either difference
+ */
+export async function verifyCopiedStore({ source, target }) {
+  const sourceCount = await logRecordCount(source);
+  const targetCount = await logRecordCount(target);
+  if (sourceCount.recordCount !== targetCount.recordCount) {
+    throw new MemoryError(
+      ErrorCodes.MIGRATION_MISMATCH,
+      `migrated record count ${targetCount.recordCount} does not match source ${sourceCount.recordCount}`,
+      { from: source, to: target, sourceRecords: sourceCount.recordCount, targetRecords: targetCount.recordCount },
+    );
+  }
+  const sourceShape = dirFingerprint(source);
+  const targetShape = dirFingerprint(target);
+  if (sourceShape.files !== targetShape.files || sourceShape.bytes !== targetShape.bytes) {
+    throw new MemoryError(
+      ErrorCodes.MIGRATION_MISMATCH,
+      `migrated directory content does not match the source (target ${targetShape.files} files/${targetShape.bytes}B, source ${sourceShape.files} files/${sourceShape.bytes}B)`,
+      { from: source, to: target, sourceShape, targetShape, scope: 'every file outside the migration artifacts' },
+    );
+  }
+  return { recordCount: targetCount.recordCount, generation: targetCount.generation, sourceShape, targetShape };
+}
 
 /** In-process locks: two Memory instances in one process cannot race each other. */
 const ACTIVE_LOCKS = new Set();
@@ -193,32 +292,33 @@ export async function migrateDataDir({ from, to, clock }) {
       );
     }
 
+    // v1.10.13 (audit P1-E): "did THIS run create the directory?" is a fact, not a
+    // constant — anything that deletes a pre-existing path has to ask first.
+    const created = !fs.existsSync(target);
     ensureDir(path.dirname(target));
     fs.mkdirSync(target, { recursive: true });
-    fs.cpSync(source, target, { recursive: true, force: true, errorOnExist: false });
+    // v1.10.13 (audit P1-E): never carry the source's completion marker (or a stale lock)
+    // into the target. The target's marker is proof of THIS run, written after THIS run's
+    // verification.
+    fs.cpSync(source, target, { recursive: true, force: true, errorOnExist: false, filter: copyFilter });
 
-    const sourceCount = await logRecordCount(source);
-    const targetCount = await logRecordCount(target);
-    if (sourceCount.recordCount !== targetCount.recordCount) {
-      throw new MemoryError(
-        ErrorCodes.CONFIG_MIGRATION_MISMATCH,
-        `migrated record count ${targetCount.recordCount} does not match source ${sourceCount.recordCount}`,
-        { from: source, to: target, source: sourceCount, target: targetCount },
-      );
-    }
+    const verified = await verifyCopiedStore({ source, target });
 
     const at = clock.now();
     const marker = {
       plugin: 'dsh-memory',
       from: source,
       to: target,
-      recordCount: targetCount.recordCount,
-      generation: targetCount.generation,
+      recordCount: verified.recordCount,
+      generation: verified.generation,
       at,
-      methodology: 'LogStore.status().recordCount (append-only log records; DLQ/placeholder rows excluded)',
+      created,
+      dirs: { files: verified.targetShape.files, bytes: verified.targetShape.bytes },
+      methodology:
+        'LogStore.status().recordCount + whole-tree file/byte fingerprint (migration artifacts excluded)',
     };
     writeJsonAtomic(migrationMarkerPath(target), marker);
-    return { status: 'migrated', from: source, to: target, recordCount: marker.recordCount, at, kept: true };
+    return { status: 'migrated', from: source, to: target, recordCount: marker.recordCount, at, created, kept: true };
   } finally {
     release();
   }
