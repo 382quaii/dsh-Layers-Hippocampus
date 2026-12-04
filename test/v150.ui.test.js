@@ -122,7 +122,7 @@ function strictSlots() {
 // 1. Bundle activation + exported helpers.
 // ---------------------------------------------------------------------------
 
-test('v1.5.0 bundle still activates: one factory, inject slots, six registrations', () => {
+test('v1.5.0 bundle still activates: one factory, inject slots, five registrations', () => {
   const { captured } = loadBundle();
   assert.equal(captured.id, 'dsh-layers-hippocampus');
   assert.equal(typeof captured.factory, 'function');
@@ -137,15 +137,15 @@ test('v1.5.0 bundle still activates: one factory, inject slots, six registration
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
   // v1.9.22: every seat — including the main+panellist pair — registers through
   // inject, which defers until the shell declares the seat.
+  // v1.10.15: five seats (the 「续接」 footer action was deleted).
   assert.deepEqual(host.injected, [
     'main',
     'sidebar.panellist',
     'sidebar.footer.action',
-    'sidebar.footer.action',
     'shell.overlay',
     'settings.section',
   ]);
-  assert.equal(host.registrations.length, 6);
+  assert.equal(host.registrations.length, 5);
 });
 
 test('the factory stays inert when react is missing', () => {

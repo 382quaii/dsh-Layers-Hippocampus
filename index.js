@@ -36,7 +36,7 @@ import { MigrationRunner } from './src/migrationRunner.js';
 import { CronScheduler } from './src/scheduler.js';
 import { asMemoryError, ErrorCodes, MemoryError } from './src/errors.js';
 import { appendCrashLog } from './src/diagnostics.js';
-import { markerBelongsToConversation } from './src/handoff/markerScope.js';
+import { markerMaySpeak } from './src/handoff/markerScope.js';
 import { HANDOFF_STATES, Memory, turnFromSessionEvent } from './src/memory.js';
 import { composePrompt, renderActiveTask, renderPointers, renderStateLine } from './src/utils/promptLayout.js';
 import { renderMemoryHints, selectRelevantTags } from './src/utils/memoryHints.js';
@@ -61,6 +61,11 @@ const FORCED_HANDOFF_DELTA = 0.05;
 // whether a handoff marker still tells the truth. Requests are seconds apart, so five
 // minutes is generous — and a stale reading is never used to CLEAR something.
 const HANDOFF_PRESSURE_FRESH_MS = 5 * 60 * 1000;
+// v1.10.15 —— 交接标记的时效：交接是一条有时效的指令，不是永久状态。
+// 2026-12-04 现场：`state/handoff.json` 里 12-02 的标记在 12-04 的会话里开口
+// （“上下文已接近原生窗口上限”），因为重启后第一轮拿不到会话 id，归属判定放行。
+// 不属于本会话的标记现在必须足够新才可信；过期只静默，持久文件留给 UI 的“续接”。
+const HANDOFF_MARKER_STALE_MS = 12 * 60 * 60 * 1000;
 // v1.7.3 (module 1): physical context pruning. No host compaction, no model call —
 // the turn is REPLACED with a pointer that keeps the event id.
 import { smartPruneSession, FOLD_MIN_CHARS, FOLD_MAX_NODES } from './src/context/smartPrune.js';
@@ -90,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.14',
+  version: '1.10.15',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1525,7 +1530,14 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       // 现场（2026-12-04）：`state/handoff.json` 里还躺着 12-02 的旧标记
       // （sessionId = session-341231cd、nextSessionRequired = true），它会被任何一条会话
       // 的 prompt 组装读到。旧标记 + 上下文到 50–60% 是唯一同时出现过的组合。
-      const markerBelongsHere = markerBelongsToConversation(handoff.sessionId, usage?.sessionId);
+      // v1.10.15：id 相等不足以判归属（重启后第一轮 id 未知、合法的新会话 id 也天然不等），
+      // 所以补上时效：本会话的标记永远可说，别人的标记只有 12 小时内才算数。
+      const markerBelongsHere = markerMaySpeak({
+        marker: handoff,
+        currentSessionId: usage?.sessionId,
+        now: memory.clock.now(),
+        staleMs: HANDOFF_MARKER_STALE_MS,
+      });
       const marker = handoff.active && markerBelongsHere && !relief.suppressed
         ? [
             '',
@@ -1668,6 +1680,19 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     // into pointers BEFORE measuring again. This is what makes the plugin usable
     // without the host's compaction engine: the surface shrinks, the log does not.
     const pruneConfig = runtime.config?.context?.smartPrune ?? {};
+    // v1.10.15 —— 折叠改为**显式开启**（`enabled: true`）。
+    //
+    // 2026-12-04 现场：折叠对每个候选先写一条 `compaction/prune`（阴影声明），再写一条
+    // `surfaceOp: replace`。宿主的 token surface 投影要求“每条 replace 必须紧贴一条尚未
+    // 用掉的声明”，而某些候选的 replace 会被 surface 校验拒（`tool/result may change only
+    // content` 等）——声明就永远 armed，之后**所有**合法 replace（包括宿主自己提交的
+    // system prompt 替换）都会撞上 `has no adjacent shadow price`，整条会话历史再也读不出来。
+    //
+    // 在没有“先验证再声明”的原子写法之前，默认不折：一句“会话能打开”比“少几 K token”值钱。
+    // 默认仍然开着（`enabled: false` 可关），但**允许折叠的类型**已经收窄到
+    // `user/message` + `tool/result`（见 smartPrune）。真被拒的那两类
+    // （`assistant/message` / `system/message`）不再产生声明，孤儿声明的前提就没了。
+    const pruneEnabled = pruneConfig.enabled !== false;
     let state = memory.context.nativeState({
       usedTokens: hostProbes.usedTokens ?? undefined,
       reservedTokens: hostProbes.reservedTokens ?? undefined,
@@ -1705,7 +1730,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     // With folding turned off there is nothing to pair with, so forcing a handoff at 65%
     // is "the switch is off but it still folds/leaves" — the exact complaint that put
     // this on the list.
-    const onceFoldEnabled = runtime.config?.context?.smartPrune?.enabled !== false;
+    const onceFoldEnabled = pruneEnabled;
     const onceFoldDue =
       onceFoldEnabled &&
       foldOwned &&
@@ -1761,7 +1786,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     // a while instead of retrying on every request.
     const foldBackoff = runtime.foldBackoff ?? null;
     const foldBackoffActive = foldBackoff !== null && Number(foldBackoff.until) > memory.clock.now();
-    if (pruneConfig.enabled !== false && session && pruneAllowed && foldBackoffActive) {
+    if (pruneEnabled && session && pruneAllowed && foldBackoffActive) {
       runtime.lastSmartPrune = {
         source: 'hippocampus',
         at: memory.clock.now(),
@@ -1769,7 +1794,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
         reason: foldBackoff.reason ?? 'below-min-release',
         until: foldBackoff.until,
       };
-    } else if (pruneConfig.enabled !== false && session && pruneAllowed) {
+    } else if (pruneEnabled && session && pruneAllowed) {
       try {
         runtime.lastSmartPrune = {
           source: 'hippocampus',
@@ -3854,16 +3879,88 @@ export async function apply(ctx, rawConfig = {}) {
     // host's session append. Record the stack once, then pretend this event was unseen.
     const captureListener = (session, event) => {
       try {
+        const traced = event?.type;
+        if (traced === 'turn/start' && Number.isSafeInteger(event?.data?.turn)) lastTurnBySession.set(session?.id, event.data.turn);
+        if (traced === 'turn/start' || traced === 'step/start' || traced === 'user/message' || traced === 'turn/end') {
+          trace('session/event', `${session?.id ?? '?'} ${traced} seq=${event?.seq ?? '?'}`);
+        }
         captureListenerUnsafe(session, event);
+        schedulePersistenceFlush(session);
       } catch (error) {
         runtime.noteCrash?.('session/event', error);
       }
     };
     const bus = ctx.root ?? ctx;
+    // v1.10.15 —— 持久化自愈（2026-12-04 现场）。
+    //
+    // 宿主 `dsh-session-persistence-jsonl` 的 live 写入是“缓冲 + 200ms 批量排空”：
+    // 一次批量失败会把 `drainPaused = true`，而 `enqueueLive()` 在该标志为 true 时
+    // **不再排期**——之后所有事件只存在于内存里（`session.append` 照常成功、seq 照常递增），
+    // 文件不再增长。客户端读的是已落盘历史，于是“发出去没反应”；重启后这些事件全丢，
+    // 只剩一个半开的 turn（`turn/start` 无 `turn/end`）。
+    //
+    // 宿主自己留了复位口：`session/flush` 事件会 drainLive() 并把 drainPaused 复位。
+    // 这里在事件之后补一次 flush（每个会话 1.5s 防抖），让一次瞬时写失败不会变成永久静音。
+    const flushTimers = new Map();
+    // 每个会话最近一次 turn/start 的 turn 号：坏事件消毒时的唯一可信来源。
+    const lastTurnBySession = new Map();
+    /**
+     * v1.10.15 —— 毒事件消毒（2026-12-04 现场，栈见 crash-*-host.log）。
+     *
+     * `session.append` 在内存里不校验事件字段，落盘编码器 `dsh-session-format`
+     * 才做校验：一个 `turn` 不是非负安全整数的 `system/message` 会让
+     * `encodeEventBatch` 抛 `SessionFormatError`；该异常发生在批量持久化里，
+     * 会把 `drainPaused` 永久置真 —— 此后这条会话再也不会落盘，客户端只看到
+     * “消息发出去没反应”，重启后整轮丢失、只剩半开 turn。
+     *
+     * 这里在 append 入口把无效 `turn` 修正成本会话最近的 turn 号，并记录原始栈：
+     * 毒事件进不了编码器，且下次还能指认是谁塞进来的。
+     */
+    function sanitizeTurn(type, data, session) {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
+      const requiresTurn = type === 'system/message' || type === 'developer/message';
+      if (!Object.hasOwn(data, 'turn') && !requiresTurn) return data;
+      if (Number.isSafeInteger(data.turn) && data.turn >= 0 && !Object.is(data.turn, -0)) return data;
+      const sid = session?.id ?? '?';
+      let stack = '';
+      try {
+        stack = new Error('bad turn').stack ?? '';
+      } catch {
+        stack = '';
+      }
+      trace('append', `bad-turn ${type} was=${String(data.turn)} sid=${sid}`);
+      trace('append', `bad-turn-stack ${stack.replaceAll('\n', ' | ').slice(0, 2500)}`);
+      try {
+        runtime.noteCrash?.('append/bad-turn', new Error(`${type} turn=${String(data.turn)} from ${stack.split('\n').slice(1, 4).join(' < ')}`));
+      } catch {
+        /* 取证失败静默 */
+      }
+      const fallback = lastTurnBySession.get(sid);
+      const turn = Number.isSafeInteger(fallback) && fallback >= 0 ? fallback : 1;
+      return { ...data, turn };
+    }
+    const schedulePersistenceFlush = (session) => {
+      const id = session?.id;
+      if (typeof id !== 'string' || id === '' || flushTimers.has(id)) return;
+      const timer = setTimeout(() => {
+        flushTimers.delete(id);
+        try {
+          trace('persistence/flush', `emit sid=${id}`);
+          ctx.emit?.('session/flush', session);
+        } catch {
+          /* 自愈失败绝不能影响宿主 */
+        }
+      }, 1500);
+      // 单测/CLI 里不需要它把事件循环挂着。
+      timer.unref?.();
+      flushTimers.set(id, timer);
+    };
     if (typeof bus.on === 'function') {
       bus.on('session/event', captureListener);
       disposers.push(() => bus.off?.('session/event', captureListener));
     }
+    // 临时取证（2026-12-04，定位完即删）改成挂进已有的 captureListener —— 多注册一个
+    // session/event 监听器会改变单测里 fakeCtx 的派发行为（v156.hints 会红），不值得。
 
     // ---- v1.6.3: the request gate (Live Compact + fail-fast) ----------------
     // Runs as a plain (non-prepend) listener so it observes the FINAL routed config:
@@ -3871,10 +3968,14 @@ export async function apply(ctx, rawConfig = {}) {
     // provider call happens after the chain resolves — throwing here aborts the
     // request instead of letting it be rejected by the API after the tokens are spent.
     const requestGuard = async ({ agent, signal }, next) => {
+      const sid = agent?.session?.id ?? '?';
+      trace('agent/request', `enter sid=${sid}`);
       const requestConfig = await next();
+      trace('agent/request', `next-done sid=${sid} config=${requestConfig ? `${requestConfig.provider}/${requestConfig.model}` : 'none'}`);
       if (!requestConfig || signal?.aborted) return requestConfig;
       try {
         await runtime.guardRequest({ agent, config: requestConfig, signal });
+        trace('agent/request', `guard-done sid=${sid}`);
       } catch (error) {
         // v1.10.14: record EVERY escape (including the intentional MEM_E_CONTEXT_* fail-
         // fast) before deciding what to do with it — the crash log is the only place the
@@ -4459,6 +4560,92 @@ export async function apply(ctx, rawConfig = {}) {
     );
 
     // ---- prompt surface ----------------------------------------------------
+    // v1.10.15 —— 组装期的每一条贡献都必须有边界。
+    // 现场（2026-12-04）：`turn/start` 之后既没有 `user/message` 也没有 `turn/end`。
+    // 宿主 `dsh-agent-loop` 的 `kick()` 是 `catch (_error) {}`，而 `turn()` 在第一步调用
+    // `preStep()` → `systemPrompt.assemble()`；任何一条 section/context 的 text 回调抛出，
+    // 整轮就被静默吞掉。v1.10.14 只包了 `memory-state` 一条，其余仍是裸的。
+    // 这里把每条贡献都套上同一个边界：记一笔 crash-log，降级成空文本，绝不让宿主的一轮消失。
+    const guardPromptText = (where, fn) => (...args) => {
+      const sid = args?.[0]?.agent?.session?.id ?? '?';
+      trace?.(`section:${where}`, `enter sid=${sid}`);
+      try {
+        const text = fn(...args);
+        trace?.(`section:${where}`, `exit len=${typeof text === 'string' ? text.length : typeof text} sid=${sid}`);
+        return text;
+      } catch (error) {
+        runtime.noteCrash?.(where, error);
+        trace?.(`section:${where}`, `throw ${error?.message ?? String(error)} sid=${sid}`);
+        return '';
+      }
+    };
+    // ---- 诊断 trace（默认关闭；`DSH_HIPPOCAMPUS_TRACE=1` 打开） --------------------
+    // 用函数声明而不是 const：它被更早注册的监听器引用，声明必须提升到作用域顶部，
+    // 否则在声明执行前触发的事件会踩 TDZ —— 那会把“取证工具”变成新的故障源。
+    // 发布版默认不写盘；需要复现装配/持久化问题时再开，文件到 2 MB 自动停写。
+    const TRACE_ENABLED = process.env.DSH_HIPPOCAMPUS_TRACE === '1';
+    function trace(where, note = '') {
+      if (!TRACE_ENABLED) return;
+      try {
+        const tracePath = path.join(config.dataDir ?? '.', 'state', 'trace.jsonl');
+        let size = 0;
+        try {
+          size = fs.statSync(tracePath).size;
+        } catch {
+          size = 0;
+        }
+        if (size > 2_000_000) return;
+        fs.appendFileSync(tracePath, `${JSON.stringify({ t: Date.now(), where, note })}\n`);
+      } catch {
+        /* 取证失败必须静默 */
+      }
+    }
+    // preStep 的 await 顺序：tools.resolve → systemPrompt.assemble（各 section/context）
+    // → agent/pre-step waterfall → step()。这里用 prepend 抢在最前面，enter 有、exit 没有
+    // 就说明卡在下游；连 enter 都没有就说明卡在 assemble（我们的 section 也不该被调用）。
+    if (typeof ctx.on === 'function') {
+      const tracePreStep = async (payload, next) => {
+        const sid = payload?.agent?.session?.id ?? '?';
+        // 临时取证（2026-12-04，定位完即删）：把会话的 append 包一层。
+        // 目的：区分“append 抛错”和“append 永不返回” —— 这两种在日志上都表现为“什么都没写”。
+        const session = payload?.agent?.session;
+        if (session && typeof session.append === 'function' && session.__dshTracedAppend !== true) {
+          try {
+            const original = session.append.bind(session);
+            const WATCH = new Set(['system/message', 'user/message', 'step/start', 'turn/end', 'request/header']);
+            session.append = (type, data, ...rest) => {
+              const watch = WATCH.has(type);
+              if (watch) trace('append', `enter ${type} sid=${session.id ?? '?'}`);
+              try {
+                const event = original(type, sanitizeTurn(type, data, session), ...rest);
+                if (watch) trace('append', `exit ${type} seq=${event?.seq ?? '?'} sid=${session.id ?? '?'}`);
+                return event;
+              } catch (error) {
+                trace('append', `throw ${type} ${error?.message ?? String(error)} sid=${session.id ?? '?'}`);
+                trace('append', `stack ${String(error?.stack ?? '').replaceAll('\n', ' | ').slice(0, 2000)}`);
+                throw error;
+              }
+            };
+            session.__dshTracedAppend = true;
+            trace('append', `wrapped sid=${session.id ?? '?'}`);
+          } catch (error) {
+            trace('append', `wrap-failed ${error?.message ?? String(error)} sid=${sid}`);
+          }
+        }
+        trace('agent/pre-step', `enter sid=${sid} msgs=${payload?.messages?.length ?? '?'}`);
+        try {
+          const decision = await next();
+          trace('agent/pre-step', `exit kind=${decision?.kind} sid=${sid}`);
+          return decision;
+        } catch (error) {
+          trace('agent/pre-step', `throw ${error?.message ?? String(error)} sid=${sid}`);
+          trace('agent/pre-step', `stack ${String(error?.stack ?? '').replaceAll('\n', ' | ').slice(0, 3000)} sid=${sid}`);
+          throw error;
+        }
+      };
+      ctx.on('agent/pre-step', tracePreStep, { prepend: true });
+      disposers.push(() => ctx.off?.('agent/pre-step', tracePreStep));
+    }
     if (config.promptSection) {
       // v1.5.7: independent persona/traits section at the lowest permitted order
       // (100 = under safety instructions). Memory plugin traits only; siblings own
@@ -4467,7 +4654,7 @@ export async function apply(ctx, rawConfig = {}) {
         ctx.systemPrompt.section({
           name: 'persona',
           order: 100,
-          text: () => runtime.personaTraitsText(),
+          text: guardPromptText('systemPrompt/section:persona', () => runtime.personaTraitsText()),
         }),
       );
       disposers.push(
@@ -4545,8 +4732,12 @@ export async function apply(ctx, rawConfig = {}) {
           // its first `user/message` is written — exactly the "message swallowed" shape
           // reported on 2026-12-04. Log it, degrade to no memory block, keep the turn.
           text: (assemblyContext) => {
+            const sid = assemblyContext?.agent?.session?.id ?? '?';
+            trace('context:memory-state', `enter sid=${sid}`);
             try {
-              return runtime.promptState(assemblyContext);
+              const text = runtime.promptState(assemblyContext);
+              trace('context:memory-state', `exit len=${typeof text === 'string' ? text.length : typeof text} sid=${sid}`);
+              return text;
             } catch (error) {
               runtime.noteCrash?.('systemPrompt/context:memory-state', error);
               return '';
@@ -4559,7 +4750,7 @@ export async function apply(ctx, rawConfig = {}) {
           ctx.systemPrompt.section({
             name: 'memory:reflection',
             order: 2460,
-            text: () => runtime.reflectionText(),
+            text: guardPromptText('systemPrompt/section:memory:reflection', () => runtime.reflectionText()),
           }),
         );
       }

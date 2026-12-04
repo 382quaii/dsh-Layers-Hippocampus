@@ -73,7 +73,6 @@ test('v1101 the sidebar entry is a PAIR: one id, one icon, one main panel', () =
 test('v1101 every mounted component is actually defined in the bundle', () => {
   for (const name of [
     'SidebarMemoryAction',
-    'SidebarResumeButton',
     'MemoryOverlay',
     'MemorySettings',
     'MemoryPanelHost',

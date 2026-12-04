@@ -122,6 +122,30 @@ function textOfBlocks(content) {
 }
 
 /**
+ * v1.10.15: rebuild a replacement in the event's OWN data envelope.
+ *
+ * The host writes a `user/message` with the message as `data` itself, while
+ * `assistant/message`, `system/message` and `tool/result` carry it under
+ * `data.message`. Building every replacement as `{ message }` therefore produced a
+ * user event whose `data.source` was missing: the log accepted the append but the
+ * next read refused the whole session with `format v4 message requires a
+ * producer-owned source kind` (2026-12-04, both 0fbccdef and 51c27b57). Preserve
+ * the original envelope and change only `content`.
+ */
+function replacementData(data, message, content) {
+  const base = data;
+  if (base && typeof base === 'object' && !Array.isArray(base)) {
+    const nested = base.message;
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      return { ...base, message: { ...nested, content } };
+    }
+    return { ...base, content };
+  }
+  return { ...(message && typeof message === 'object' ? message : {}), content };
+}
+
+
+/**
  * Which surface nodes are eligible to be folded.
  *
  * Separated from the mutation so the decision is testable without a host session and
@@ -228,6 +252,9 @@ export function planSmartPrune(session, options = {}) {
       tags: Array.isArray(described?.tags) ? described.tags : [],
       tool: typeof described?.tool === 'string' ? described.tool : event_?.data?.name ?? null,
       message,
+      // v1.10.15: the replace must rebuild the event's OWN data shape, not a generic
+      // `{...data, message}` — `user/message` carries the message as `data` itself.
+      data: event_?.data ?? null,
     });
     if (candidates.length >= maxNodes) break;
   }
@@ -268,6 +295,17 @@ export function smartPruneSession(session, options = {}) {
     const pointer = microPointer({ count: group.turns, refs: group.refs });
     const first = Math.min(...group.seqs);
     const last = Math.max(...group.seqs);
+    // The aggregate is written back as a `user/message`; anchor it to the first real
+    // user turn it shadows so the event carries a producer-owned source (v1.10.15).
+    const anchorSeq = group.seqs.find((seq) => {
+      const found = messageOf(session, seq);
+      return found?.event?.type === 'user/message' && found.message !== null && found.message !== undefined;
+    });
+    if (anchorSeq === undefined) {
+      report.failed = 'micro group has no user/message anchor';
+      continue;
+    }
+    const anchor = messageOf(session, anchorSeq);
     try {
       session.append('compaction/prune', {
         shadowedRange: { start: first, end: last },
@@ -278,7 +316,7 @@ export function smartPruneSession(session, options = {}) {
       });
       session.append(
         'user/message',
-        { message: { role: 'user', content: [{ type: 'text', text: pointer }] } },
+        replacementData(anchor.event?.data, anchor.message, [{ type: 'text', text: pointer }]),
         { surfaceOp: { op: 'replace', startSeq: first, endSeq: last }, sourceEventSeqs: [...group.seqs] },
       );
       report.folded += group.seqs.length;
@@ -299,7 +337,21 @@ export function smartPruneSession(session, options = {}) {
   }
 
   const tagCount = Math.max(1, Number(options.turnsPerPointer ?? 1));
+  // v1.10.15 —— 折叠时的类型边界（2026-12-04 现场）。
+  // - `system/message`：替换能过 surface 校验，但落盘编码器的 `assertV4SystemMessageFields`
+  //   会抛 SessionFormatError；该异常发生在批量持久化里，会把该会话的 `drainPaused` 永久置真
+  //   （此后不再落盘、宿主最终退出 1）。形状对齐之前直接跳过这一种。
+  // - `assistant/message`：surface 明文拒绝带 sourceEventSeqs 的替换（"… cannot carry
+  //   sourceEventSeqs"），下面的 try/catch 记 failed，无害。
+  // - `tool/result` / `user/message`：用自身 envelope 重建后是合法替换，只改 content。
   for (const candidate of plan.candidates) {
+    // v1.10.15 —— 只折宿主**真正允许 replace** 的类型。
+    // 2026-12-04 现场（seq 4384/4389）：`assistant/message` 的 replace 被
+    // dsh-session 硬禁止（"embeds its source stream and cannot carry sourceEventSeqs"），
+    // 而 `compaction/prune` 声明已经先写下了 —— 声明永远 armed，之后所有合法 replace
+    // （包括宿主自己的 system prompt 改写）都撞 `has no adjacent shadow price`，
+    // 整条会话历史再也读不出来。`system/message` 同理（另一条禁线：编码器校验）。
+    if (candidate.type === 'system/message' || candidate.type === 'assistant/message') continue;
     const pointer = foldPointer({
       turns: tagCount,
       tags: candidate.tags,
@@ -318,7 +370,7 @@ export function smartPruneSession(session, options = {}) {
       });
       session.append(
         candidate.type,
-        { ...(candidate.message?.data ?? null), ...(options.eventData?.(candidate) ?? {}), message: { ...candidate.message, content } },
+        { ...replacementData(candidate.data, candidate.message, content), ...(options.eventData?.(candidate) ?? {}) },
         { surfaceOp: { op: 'replace', startSeq: candidate.seq, endSeq: candidate.seq }, sourceEventSeqs: [candidate.seq] },
       );
       report.folded += 1;

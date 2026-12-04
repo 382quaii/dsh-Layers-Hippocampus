@@ -1050,102 +1050,20 @@
         );
       }
 
-      // ---- v1.9.15 续接（handoff → new conversation） ---------------------------
+      // ---- v1.9.15 handoff → new conversation（v1.10.15 起不再有按钮） ----------
       //
-      // v1.5.6 shipped a controller that opened a new conversation BY ITSELF when a
-      // handoff fired; v1.6.3 deleted it (it fired mid-conversation and threw the
-      // person into an empty second conversation). This is the deliberate half: one
-      // button, visible only while a handoff summary is worth continuing, and the
-      // click does exactly what the "+" button does — the Host's own
-      // `uiWorkspace.startSession`. No polling controller, no timer that switches
-      // the screen under you.
-      const RESUME_POLL_MS = 20000;
+      // v1.9.15 在侧边栏放了一个「续接」按钮：点击 = 开新会话并（可选）把交接摘要写进草稿。
+      // v1.10.15 删除：交接现在由冷启动注入做到无感（新会话自动带 L1.5 摘要 + 前几轮原话），
+      // 再放一个按钮只会制造第二条路径和第二个真相。`resumeWanted` 保留为纯函数（API/测试
+      // 仍可判定“这条交接还值不值得继续”），但不再渲染任何 UI。
       /** A marker older than this is no longer "continue where you left off". */
       const RESUME_WINDOW_MS = 72 * 60 * 60 * 1000;
-      /** The Cordis context, kept for click-time service lookup (components render later). */
-      let hostContext = null;
 
       function resumeWanted(view, now = Date.now()) {
         if (!view || view.resumeAvailable !== true) return false;
         if (view.active !== true && view.nextSessionRequired !== true) return false;
         const at = Number(view.at);
         return !Number.isFinite(at) || at <= 0 || now - at <= RESUME_WINDOW_MS;
-      }
-
-      /**
-       * Polls the tiny /handoff view. Deliberately NOT the /stats payload: the panel
-       * payload is heavy, and this button sits in the sidebar whether the panel is
-       * open or closed.
-       */
-      function useHandoffResume() {
-        const [view, setView] = React.useState(null);
-        React.useEffect(() => {
-          let alive = true;
-          let timer = null;
-          const tick = async () => {
-            try {
-              const { body, hasJson } = await getJson(API.handoff);
-              if (alive && hasJson && body && typeof body === 'object') setView(body.handoff ?? null);
-            } catch (error) {
-              // An older Host without this route must never break the sidebar.
-            }
-            if (alive) timer = setTimeout(tick, RESUME_POLL_MS);
-          };
-          tick();
-          return () => {
-            alive = false;
-            if (timer) clearTimeout(timer);
-          };
-        }, []);
-        return view;
-      }
-
-      function SidebarResumeButton() {
-        const view = useHandoffResume();
-        const [busy, setBusy] = React.useState(false);
-        const [note, setNote] = React.useState(null);
-        if (!resumeWanted(view)) return null;
-        const start = () => {
-          const workspace = hostContext && typeof hostContext.get === 'function' ? hostContext.get('uiWorkspace') : null;
-          if (!workspace || typeof workspace.startSession !== 'function') {
-            setNote('宿主未提供 uiWorkspace.startSession');
-            return;
-          }
-          setBusy(true);
-          try {
-            const options = {};
-            if (view.agentPreset) options.agentPreset = view.agentPreset;
-            // Only when the Host will NOT cold-start inject the same text.
-            if (typeof view.prompt === 'string' && view.prompt.length > 0) options.prompt = view.prompt;
-            workspace.startSession(undefined, Object.keys(options).length > 0 ? options : undefined);
-          } catch (error) {
-            setNote(String((error && error.message) || error));
-          } finally {
-            setBusy(false);
-          }
-        };
-        return h(
-          'button',
-          {
-            type: 'button',
-            title: note
-              ? `续接失败：${note}`
-              : view.coldStartWillInject
-                ? '本会话已交接：开一个新会话继续（摘要与前几轮原话由冷启动自动注入）'
-                : '本会话已交接：开一个新会话继续，并把交接摘要写进草稿',
-            'aria-label': '续接',
-            onClick: start,
-            disabled: busy,
-            style: {
-              ...smallButtonStyle,
-              marginBottom: 0,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            },
-          },
-          h('span', { style: { fontSize: 12 } }, busy ? '续接中…' : '续接'),
-        );
       }
 
       // ---- v1.9.13 tag rail ---------------------------------------------------
@@ -5681,14 +5599,11 @@ h(
         // lock them without a browser: capability handshake + human error mapper.
         spaceCreateAvailable,
         describeSpaceError,
-        // v1.9.15: the 「续接」 button's visibility rule, pure so it is testable
-        // without a browser (a handoff marker that is days old must not render).
+        // v1.9.15 / v1.10.15: the handoff-continuation predicate, pure so it is
+        // testable without a browser (a handoff marker that is days old must not
+        // count). No component mounts it any more — the resume button was deleted.
         resumeWanted,
         apply(ctx) {
-          // v1.9.15: components render after this call, so the context is kept for
-          // click-time service lookup (the sidebar resume button asks it for the
-          // uiWorkspace service only when a person clicks).
-          hostContext = ctx ?? null;
           let slots = null;
           try {
             slots = ctx && ctx.slots;
@@ -5740,7 +5655,6 @@ h(
           //   settings.section                the settings page
           mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
           mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
-          mount('sidebar.footer.action', { id: 'hippocampus-resume', order: 31, label: '续接' }, SidebarResumeButton);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
           mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);
           mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings);

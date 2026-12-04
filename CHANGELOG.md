@@ -4,6 +4,42 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.15] — 2026-12-04
+
+**折叠不再写坏会话；交接标记按时间失效；「续接」按钮删除。**
+
+现场（同一天，两条会话）：折叠把 `user/message` 的替换写成 `data:{message:{…}}`，而 v4 里
+`user/message` 的 message 就是 `data` 本身 → 写路径放行、读路径整条会话被判 corrupt：
+`format v4 message requires a producer-owned source kind`。修好形状后又暴露第二层：
+折叠 `assistant/message` 的 replace 被宿主硬禁止，而 `compaction/prune` 声明已经先写，
+声明永远 armed → 之后所有合法 replace（含宿主自己的 system prompt 改写）都撞
+`token surface: … has no adjacent shadow price` → 历史加载失败。
+
+- **`src/context/smartPrune.js`**
+  - 新增 `replacementData(data, message, content)`：按事件**自身 envelope** 重建替换 ——
+    `user/message` 摊平，`assistant/system/tool` 保留 `data.message`，只换 `content`；
+  - 只折宿主真正允许 replace 的类型：`user/message` + `tool/result`；
+    `assistant/message`（禁 replace）与 `system/message`（编码器校验）一律跳过；
+  - micro 聚合锚定组内第一条真实 `user/message`，找不到锚点就不折。
+- **`src/handoff/markerScope.js`**：新增 `markerMaySpeak({ marker, currentSessionId, now, staleMs })`。
+  本会话的标记永远可说；**别的会话的标记只有 12 小时内才算数**，过期静默但保留文件。
+  只比会话 id 的旧判据两个洞都补上了：重启后第一轮 id 未知（旧标记会开口）、
+  合法新会话 id 天然不等（真该看到提示的反被挡）。
+- **`index.js`**
+  - `sanitizeTurn`：append 入口修正 `system/message` / `developer/message` 缺失或非法的
+    `turn`（用本会话最近一次 `turn/start`），并写 crash-log（含原始栈）；
+  - 持久化自愈：事件后 1.5s 补发 `session/flush` —— 宿主 `dsh-session-persistence-jsonl`
+    一次批量失败会把 `drainPaused` 永久置真、此后不再落盘，这是唯一让宿主自己复位的口子；
+  - prompt 组装期 4 条裸贡献（`persona` / `memory` / `memory:policy` / `memory:reflection`）
+    补边界：失败只写 crash-log 并降级空文本，绝不带走宿主的一轮；
+  - 诊断 trace 改为 `DSH_HIPPOCAMPUS_TRACE=1` 才写盘（发布版默认静默，2 MB 上限）。
+- **`ui/client.js`**：删除侧边栏「续接」按钮（v1.9.15）。交接现在由冷启动注入做到无感
+  （L1.5 摘要 + 前几轮原话），按钮只是第二条路径；`resumeWanted` 保留为纯函数供判定。
+  侧边栏注册从 6 个槽位降到 5 个。
+
+测试：**850/850**（新增 `v11015.smartprune.envelope.test.js`、`v11015.handoff.scope.test.js`，
+并把 UI 槽位契约测试从 6 改到 5）。
+
 ## [1.10.14] — 2026-12-04
 
 **边界取证 + 旧标记归属：插件不许把宿主的一轮带走。**

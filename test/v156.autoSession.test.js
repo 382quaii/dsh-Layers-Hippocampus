@@ -68,23 +68,17 @@ test('neither route keys nor capabilities advertise autoNewSession', async () =>
   }
 });
 
-test('the client half opens a conversation ONLY on a click, never on a timer', () => {
+test('the client half never opens a conversation itself: no controller, no timer, no button', () => {
   const source = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
   // The v1.5.6 controller is gone for good: no auto-open, no config keys.
   for (const needle of [...REMOVED, 'startAutoNewSession']) {
     assert.equal(source.includes(needle), false, `ui/client.js must not reference ${needle}`);
   }
-  // v1.9.15: opening a new conversation is a CLICK, so `uiWorkspace` may appear
-  // exactly once as a lookup and `startSession` exactly once as a call — both
-  // inside the one button. A second occurrence means a controller grew back.
-  assert.equal((source.match(/get\('uiWorkspace'\)/g) ?? []).length, 1, 'one click-time lookup');
-  assert.equal((source.match(/startSession\s*\(/g) ?? []).length, 1, 'one call, on the click path');
-  const start = source.indexOf('function SidebarResumeButton()');
-  assert.notEqual(start, -1, 'the resume button exists');
-  const next = source.indexOf('function ', start + 10);
-  const body = source.slice(start, next === -1 ? undefined : next);
-  assert.ok(body.includes("startSession("), 'the only call lives inside the resume button');
-  assert.equal(body.includes('setInterval'), false, 'the button must not poll-and-switch on a timer');
+  // v1.10.15: the 「续接」 button was deleted — handoff is seamless through cold-start
+  // injection, so the client half has NO path that starts a conversation at all.
+  assert.equal(source.includes('SidebarResumeButton'), false, 'the resume button is gone');
+  assert.equal((source.match(/get\('uiWorkspace'\)/g) ?? []).length, 0, 'no session-start lookup');
+  assert.equal((source.match(/startSession\s*\(/g) ?? []).length, 0, 'no session start from the client half');
   // Cold-start injection switches remain, and "previous turns" now defaults ON.
   assert.ok(source.includes('context.coldStartInjectSummary'));
   assert.ok(source.includes('context.coldStartInjectRecentTurns'));

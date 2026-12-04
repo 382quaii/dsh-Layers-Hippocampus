@@ -118,7 +118,7 @@ test('the factory survives a missing react module', () => {
   assert.doesNotThrow(() => module.apply({}));
 });
 
-test('apply registers the six slots through inject, never raw register', () => {
+test('apply registers the five slots through inject, never raw register', () => {
   const { makeModule } = loadBundle();
   const module = makeModule();
   assert.deepEqual(module.inject, ['slots']);
@@ -127,15 +127,15 @@ test('apply registers the six slots through inject, never raw register', () => {
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
   // v1.9.22: the pair (main + sidebar.panellist) registers THROUGH inject like every
   // other seat — a direct register at apply time is dropped on a cold boot.
+  // v1.10.15: five seats — the 「续接」 footer action was deleted (handoff is seamless).
   assert.deepEqual(host.injected, [
     'main',
     'sidebar.panellist',
     'sidebar.footer.action',
-    'sidebar.footer.action',
     'shell.overlay',
     'settings.section',
   ]);
-  assert.equal(host.registrations.length, 6);
+  assert.equal(host.registrations.length, 5);
 
   const byName = (name) => host.registrations.filter((entry) => entry.options.name === name).map((entry) => entry.options);
   // v1.9.16: the real entry is the PAIR — a `main` panel keyed by the panel id and
@@ -147,7 +147,6 @@ test('apply registers the six slots through inject, never raw register', () => {
   ]);
   const footer = byName('sidebar.footer.action');
   assert.deepEqual(footer, [
-    { name: 'sidebar.footer.action', id: 'hippocampus-resume', order: 31, label: '续接' },
     { name: 'sidebar.footer.action', id: 'hippocampus-open', order: 30, label: '海马体记忆' },
   ]);
   assert.deepEqual(byName('shell.overlay'), [
@@ -186,7 +185,6 @@ test('a throwing register is contained and the other slots still mount', () => {
   assert.deepEqual(registered, [
     'main',
     'sidebar.panellist',
-    'sidebar.footer.action',
     'sidebar.footer.action',
     'settings.section',
   ]);
@@ -394,6 +392,8 @@ test('the manifest points ./client at a real file and declares a web client', ()
   assert.equal(manifest.dsh.client.platform, 'web');
   assert.equal(manifest.dsh.client.immediately, undefined, 'the UI must not be boot-critical');
   assert.equal(manifest.name, 'dsh-layers-hippocampus');
-  assert.equal(manifest.version, '1.10.14');
+  // v1.10.15: don't pin the exact version here — the carrier-vs-manifest check
+  // (v2003.anchor: "A7 … no carrier drift") is the place that owns that equality.
+  assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   assert.ok(manifest.dsh.client.inject === undefined || Array.isArray(manifest.dsh.client.inject));
 });
