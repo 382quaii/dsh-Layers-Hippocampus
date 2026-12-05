@@ -1752,9 +1752,19 @@ export class Memory {
       // deliberately INDEPENDENT of the raw-retention gates below — the handoff must
       // still work when the black box is disabled or sampled.
       this.observeSessionTurn(session?.id ?? session?.sessionId ?? null, turn.text);
-      // v1.6.3: keep the verbatim-ish tail so the handoff marker can carry "the last
-      // few things said" into the next conversation (see _distillHandoffTail).
-      this._recordRecentTurn(turn.role, turn.text);
+      // v1.10.20 (A 批模块四：代码级降维) —— 交接骨架里的“最近 N 轮”只能说**人说的话**。
+      // 现场（2026-12-05）：标记的 tailTurns 里是 git 回显和两段 <system-reminder>，
+      // 因为 skill-catalog / catalog / 目录注入这些都以 user 角色进日志。
+      // 只收两类：source.kind === 'user' 的 user/message，以及 assistant/message。
+      const sourceKind =
+        event?.type === 'user/message'
+          ? event?.data?.source?.kind
+          : event?.type === 'assistant/message'
+            ? event?.data?.message?.source?.kind
+            : undefined;
+      const realUser = turn.role === 'user' && sourceKind === 'user';
+      const realAssistant = turn.role === 'assistant';
+      if (realUser || realAssistant) this._recordRecentTurn(turn.role, turn.text);
       this._maybeAutoHandoff();
     }
     const raw = this.config?.raw ?? {};

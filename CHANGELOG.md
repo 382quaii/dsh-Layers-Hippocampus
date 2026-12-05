@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.20] — 2026-12-05
+
+**A 批模块四的降维：交接骨架的“最近 N 轮”只收人说的话。**
+
+现场（2026-12-05 这次真实交接）：`state/handoff.json` 的 `tailTurns` 是 git 提交回显和两段
+`<system-reminder>`——因为 `skill-catalog` / `catalog` / 目录注入都以 `user` 角色进日志。
+新会话按“最近几轮”接上下文时，接到的就是噪声。
+
+- `captureSessionEvent` 现在只把两类写进 tailTurns：`source.kind === 'user'` 的 `user/message`，
+  以及 `assistant/message`；catalog / runtime-context / 目录注入一律不进。
+- 这正是 A 批模块四“代码级降维（Active Task + 最近 N 轮 + 活跃标签）”里“最近 N 轮”的正确性前提。
+- 测试：`v11020.tailturns.test.js` 三条（真用户收、注入不收、assistant 收），全套 862/862。
+- 方案原文与六模块对照已落盘：`_diag/report/abatch-plan-20261202.md` +
+  `abatch-module5-logical-relay.md`（模块五按“逻辑接力”修订）。
+
 ## [1.10.19] — 2026-12-05
 
 **模块五的两条路线做成开关：`context.compaction.mode` 三态（pointer / host / off）。**
