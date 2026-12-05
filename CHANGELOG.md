@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.19] — 2026-12-05
+
+**模块五的两条路线做成开关：`context.compaction.mode` 三态（pointer / host / off）。**
+
+- `pointer`（默认）：**自家折叠**，不依赖宿主后端。v1.10.18 起覆盖 user/tool/assistant（≈96%），
+  也是 recall 能共享上下文的那条路。
+- `host`（`acp` 为旧别名）：把就地压缩让给官方 `ctx.compaction` 后端（典型是
+  `dsh-compaction-basic`，0.8 用摘要替换整段），我们只保留阈值之上的交接兜底。
+- `host` 但**后端没挂载**时：记一条 warn，并**回落 pointer 折叠**（不出现“切换了却什么都不发生”）。
+- `off`：完全不折。
+- 观测：`runtime.lastCompactionChannel = { mode, hostBackend, fellBackToPointer }`。
+- 测试：`v11019.compaction.channel.test.js` 四条（pointer 折、host 交棒不折、host 无后端回落、
+  off 不折），全套 859/859。
+
 ## [1.10.18] — 2026-12-05
 
 **`assistant/message` 也能折叠了（形状契约收窄，不是宿主新增能力）。**

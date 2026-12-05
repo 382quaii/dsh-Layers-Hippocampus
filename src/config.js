@@ -318,13 +318,14 @@ export const DEFAULT_CONFIG = Object.freeze({
       tailChars: 2_000,
       maxNodesPerRequest: 4,
     },
-    // v1.10.16 —— compaction 后端选择：折叠走哪条通道（三条路线的开关）。
-    //   pointer（默认）：逐节点 `surfaceOp: replace` + 指针。能折 user/message 与
-    //     tool/result；宿主禁止 replace `assistant/message`，所以天花板约 59%。
-    //   off：完全不折，只做记忆/交接。
-    //   acp（预留）：范围压缩 + 模型自写摘要的后端（billion-context-dsh 走的就是这条
-    //     `ctx.compaction` 通道，一次可压 80%+ 且覆盖 assistant）。**当前未实现**：
-    //     引擎接受这个值但会降级为 off 并记一条 warn，绝不假装已生效。
+    // v1.10.19 —— compaction 通道的三态开关（模块五的两条路线）。
+    //   pointer（默认）：走**自家折叠**（逐节点 surface replace + 指针）。不依赖宿主后端，
+    //     v1.10.18 起可覆盖 user/tool/assistant（≈96%），也是 recall 共享上下文的那条路。
+    //   host：把「就地压缩」让给官方 compaction 后端（`ctx.get('compaction')`，典型是
+    //     dsh-compaction-basic 在 0.8 用摘要替换整段）。我们只保留阈值之上的交接兜底；
+    //     后端没挂载时记一条 warn 并回落 pointer —— 不做“静默什么都不发生”。
+    //   off：完全不折。
+    // `acp` 保留为 `host` 的旧别名（v1.10.16 的预留值），行为与 host 相同。
     compaction: {
       mode: 'pointer',
     },
@@ -1157,6 +1158,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
   const compactionMode = requireEnum(compactionIn.mode ?? defaults.context.compaction.mode, 'context.compaction.mode', [
     'pointer',
     'off',
+    'host',
     'acp',
   ]);
   const smartPruneIn = contextIn.smartPrune ?? {};

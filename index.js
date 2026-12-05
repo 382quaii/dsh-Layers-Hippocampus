@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.18',
+  version: '1.10.19',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1689,22 +1689,34 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     // system prompt 替换）都会撞上 `has no adjacent shadow price`，整条会话历史再也读不出来。
     //
     // 在没有“先验证再声明”的原子写法之前，默认不折：一句“会话能打开”比“少几 K token”值钱。
-    // 默认仍然开着（`enabled: false` 可关），但**允许折叠的类型**已经收窄到
-    // `user/message` + `tool/result`（见 smartPrune）。真被拒的那两类
-    // （`assistant/message` / `system/message`）不再产生声明，孤儿声明的前提就没了。
-    //
-    // v1.10.16 —— 通道开关 `context.compaction.mode`：
-    //   pointer（默认）→ 这里的折叠；off → 不折；acp → 预留（范围压缩后端，未实现），
-    //   接受配置但降级为 off 并只 warn 一次，避免“切过去就静默什么都不发生”。
+    // v1.10.19 —— 通道开关 `context.compaction.mode` 的三态（模块五的两条路线）：
+    //   pointer（默认）→ 自家折叠；host/acp → 交给官方 compaction 后端；off → 不折。
+    // host 模式下我们只保留阈值之上的交接兜底；后端没挂载就 warn 并回落 pointer，
+    // 不做“切过去就静默什么都不发生”。
     const compactionMode = runtime.config?.context?.compaction?.mode ?? 'pointer';
-    if (compactionMode === 'acp' && runtime.acpModeWarned !== true) {
-      runtime.acpModeWarned = true;
+    const hostCompactionMode = compactionMode === 'host' || compactionMode === 'acp';
+    let hostCompactionBackend = null;
+    if (hostCompactionMode) {
+      try {
+        hostCompactionBackend = ctx?.get?.('compaction') ?? null;
+      } catch {
+        hostCompactionBackend = null;
+      }
+    }
+    if (hostCompactionMode && hostCompactionBackend === null && runtime.hostModeWarned !== true) {
+      runtime.hostModeWarned = true;
       runtime.logger?.warn?.(
-        'hippocampus: context.compaction.mode="acp" is reserved and not implemented yet — folding stays off ' +
-          '(the pointer/fold path only runs in mode="pointer")',
+        `hippocampus: context.compaction.mode="${compactionMode}" but no ctx.compaction backend is mounted — ` +
+          'falling back to the pointer fold',
       );
     }
-    const pruneEnabled = pruneConfig.enabled !== false && compactionMode === 'pointer';
+    runtime.lastCompactionChannel = {
+      mode: compactionMode,
+      hostBackend: hostCompactionBackend !== null,
+      fellBackToPointer: hostCompactionMode && hostCompactionBackend === null,
+    };
+    const pruneEnabled =
+      pruneConfig.enabled !== false && (compactionMode === 'pointer' || (hostCompactionMode && hostCompactionBackend === null));
     let state = memory.context.nativeState({
       usedTokens: hostProbes.usedTokens ?? undefined,
       reservedTokens: hostProbes.reservedTokens ?? undefined,

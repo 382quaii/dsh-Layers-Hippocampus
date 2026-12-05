@@ -151,6 +151,8 @@ test('context.compaction.mode: pointer by default; off/acp accepted; typos are c
   // config layer must ACCEPT it — the engine is what downgrades it with one warning,
   // so switching the knob never bricks a profile before the backend exists.
   assert.equal(resolveConfig({ dataDir, context: { compaction: { mode: 'acp' } } }).context.compaction.mode, 'acp');
+  // v1.10.19: `host` is the real name of the official-backend route; `acp` stays as its alias.
+  assert.equal(resolveConfig({ dataDir, context: { compaction: { mode: 'host' } } }).context.compaction.mode, 'host');
   assert.throws(
     () => resolveConfig({ dataDir, context: { compaction: { mode: 'bogus' } } }),
     (error) => error.code === 'MEM_E_CONFIG_UNKNOWN_ENUM',
