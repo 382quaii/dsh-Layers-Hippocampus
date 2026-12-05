@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.15',
+  version: '1.10.16',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1692,7 +1692,19 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     // 默认仍然开着（`enabled: false` 可关），但**允许折叠的类型**已经收窄到
     // `user/message` + `tool/result`（见 smartPrune）。真被拒的那两类
     // （`assistant/message` / `system/message`）不再产生声明，孤儿声明的前提就没了。
-    const pruneEnabled = pruneConfig.enabled !== false;
+    //
+    // v1.10.16 —— 通道开关 `context.compaction.mode`：
+    //   pointer（默认）→ 这里的折叠；off → 不折；acp → 预留（范围压缩后端，未实现），
+    //   接受配置但降级为 off 并只 warn 一次，避免“切过去就静默什么都不发生”。
+    const compactionMode = runtime.config?.context?.compaction?.mode ?? 'pointer';
+    if (compactionMode === 'acp' && runtime.acpModeWarned !== true) {
+      runtime.acpModeWarned = true;
+      runtime.logger?.warn?.(
+        'hippocampus: context.compaction.mode="acp" is reserved and not implemented yet — folding stays off ' +
+          '(the pointer/fold path only runs in mode="pointer")',
+      );
+    }
+    const pruneEnabled = pruneConfig.enabled !== false && compactionMode === 'pointer';
     let state = memory.context.nativeState({
       usedTokens: hostProbes.usedTokens ?? undefined,
       reservedTokens: hostProbes.reservedTokens ?? undefined,

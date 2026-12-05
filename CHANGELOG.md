@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.16] — 2026-12-05
+
+**折叠通道开关骨架（`context.compaction.mode`）：给“折多少”这件事一个显式的选择。**
+
+背景（2026-12-05 实测）：当前会话 1.87M 字符里，折叠只覆盖 **1.3%**。原因不是"折得太频繁"，
+而是结构上的三重上限——每次最多 8 个节点、单节点 ≥1200 字符、以及宿主**禁止 replace
+`assistant/message`**（占 37.6%）。billion-context-dsh 能折掉大部分，是因为它走宿主的
+`ctx.compaction` 后端通道（模型自写摘要替换一整段 seq 范围），不是逐节点 replace。
+
+- 新增 `context.compaction.mode`：
+  - `pointer`（默认）：逐节点 `surfaceOp: replace` + 指针，现状；
+  - `off`：完全不折（记忆/交接不受影响）；
+  - `acp`：**预留**——范围压缩 + 模型自写摘要的后端（billion-context 的那条路，能覆盖
+    `assistant/message`、一次压 80%+）。配置层接受这个值，引擎**降级为 off 并 warn 一次**，
+    绝不静默假装生效；后端落地后只需替换这一处判定。
+- 折叠允许的类型不变：`user/message` + `tool/result`（宿主契约）；`system/message` 与
+  `assistant/message` 继续跳过。
+- 新增 config 测试 5 条：默认值、`off`、`acp`、未知值 fail-fast、非对象 fail-fast。
+
 ## [1.10.15] — 2026-12-04
 
 **折叠不再写坏会话；交接标记按时间失效；「续接」按钮删除。**

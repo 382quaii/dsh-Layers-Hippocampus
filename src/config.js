@@ -318,6 +318,16 @@ export const DEFAULT_CONFIG = Object.freeze({
       tailChars: 2_000,
       maxNodesPerRequest: 4,
     },
+    // v1.10.16 —— compaction 后端选择：折叠走哪条通道（三条路线的开关）。
+    //   pointer（默认）：逐节点 `surfaceOp: replace` + 指针。能折 user/message 与
+    //     tool/result；宿主禁止 replace `assistant/message`，所以天花板约 59%。
+    //   off：完全不折，只做记忆/交接。
+    //   acp（预留）：范围压缩 + 模型自写摘要的后端（billion-context-dsh 走的就是这条
+    //     `ctx.compaction` 通道，一次可压 80%+ 且覆盖 assistant）。**当前未实现**：
+    //     引擎接受这个值但会降级为 off 并记一条 warn，绝不假装已生效。
+    compaction: {
+      mode: 'pointer',
+    },
     // v1.7.3 (module 1): physical pruning of the conversation surface. This is the
     // replacement for "hope the host compacts": at `threshold` of the REAL window the
     // oldest verbose turns are rewritten into `[System: …已折叠。原文 ID: ev_x]` pointers.
@@ -1130,6 +1140,19 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
   // v1.6.3 Live Compact tunables. `thresholdChars` is compared against the total
   // characters of ONE tool result's text blocks.
   // v1.7.3 physical pruning (module 1).
+  // v1.10.16 —— compaction 后端选择（见 context.compaction 注释）。`acp` 是预留值，
+  // 校验上先放行，语义由引擎降级并 warn；这样“切过去”不会把 profile 卡死。
+  const compactionIn = contextIn.compaction ?? {};
+  if (!isPlainObject(compactionIn)) {
+    throw configError(ErrorCodes.CONFIG_INVALID_TYPE, 'config.context.compaction must be an object', {
+      got: typeof compactionIn,
+    });
+  }
+  const compactionMode = requireEnum(compactionIn.mode ?? defaults.context.compaction.mode, 'context.compaction.mode', [
+    'pointer',
+    'off',
+    'acp',
+  ]);
   const smartPruneIn = contextIn.smartPrune ?? {};
   const smartPruneEnabled = requireBoolean(
     smartPruneIn.enabled === undefined ? defaults.context.smartPrune.enabled : smartPruneIn.enabled,
@@ -1921,6 +1944,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
         minChars: smartPruneMinChars,
         maxNodes: smartPruneMaxNodes,
       },
+      compaction: { mode: compactionMode },
       requireExplicitConsentForTransfer: contextRequireExplicitConsentForTransfer,
     },
     temp: { ttlDays: tempTtlDays, promotionWindowDays: tempPromotionWindowDays },

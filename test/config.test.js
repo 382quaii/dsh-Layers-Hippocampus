@@ -142,3 +142,22 @@ test('toMemoryOptions maps config onto the Memory constructor without losing key
   assert.equal(options.config.identity.eventTimePolicy, 'explicit');
   assert.equal(config.retrieval.topK, 12, 'retrieval.topK stays in the config namespace (the tools read it)');
 });
+
+test('context.compaction.mode: pointer by default; off/acp accepted; typos are config errors', () => {
+  const dataDir = path.resolve('.');
+  assert.equal(resolveConfig({ dataDir }).context.compaction.mode, 'pointer');
+  assert.equal(resolveConfig({ dataDir, context: { compaction: { mode: 'off' } } }).context.compaction.mode, 'off');
+  // `acp` is the reserved range-compaction backend (billion-context's channel). The
+  // config layer must ACCEPT it — the engine is what downgrades it with one warning,
+  // so switching the knob never bricks a profile before the backend exists.
+  assert.equal(resolveConfig({ dataDir, context: { compaction: { mode: 'acp' } } }).context.compaction.mode, 'acp');
+  assert.throws(
+    () => resolveConfig({ dataDir, context: { compaction: { mode: 'bogus' } } }),
+    (error) => error.code === 'MEM_E_CONFIG_UNKNOWN_ENUM',
+    'an unknown mode must fail fast, not silently mean "pointer"',
+  );
+  assert.throws(
+    () => resolveConfig({ dataDir, context: { compaction: 'pointer' } }),
+    (error) => error.code === 'MEM_E_CONFIG_INVALID_TYPE',
+  );
+});
