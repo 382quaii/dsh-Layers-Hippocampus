@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.24] — 2026-12-05
+
+**A 批模块三的验证落地：最小释放 2% + 15 分钟退避（新增三条断言）。**
+
+- `foldReleaseGuard({ savedTokens, window })`：阈值 = `round(窗口 × 0.02)`；
+  `window` 缺失时**不否决**（`reason: 'no-window'`），旧宿主/测试替身不会被数字卡死。
+- 折叠后按 `chars/4` 估算释放量；低于阈值 → `runtime.foldBackoff` 15 分钟，
+  下一次请求记 `skipped: 'backoff'` —— 防止 fold storm（billion-context #2671）。
+- 单次 pass 能释放多少受 `smartPrune.maxNodes` 限制；测试里用 `maxNodes: 40` 才能越过 2%。
+- 测试：`v11024.module3.release.test.js` 三条，全套 877/877。
+- **决定（未改行为）**：`handoff.mode` 保持默认 `new-session`（按你的要求先不开）。
+  转正只需把 `src/config.js` 里默认值改成 `'relay'`，并跑 `v11021` 两条 prompt 断言；
+  转正前的风险点：relay 的骨架注入走 `agent.inject`，与本次崩溃无关但尚未在真实长会话里连跑验证。
+
 ## [1.10.23] — 2026-12-05
 
 **A 批模块二：`tool/result` 超过 8000 字符就折，不再等到 200k / 不再等压力。**
