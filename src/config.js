@@ -1265,6 +1265,13 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     'handoff.requestBudgetMs',
     { min: 200, max: 30_000 },
   );
+  // v1.10.21 (A 批模块五，逻辑接力) —— 交接之后怎么继续：
+  //   new-session（默认，旧行为）：marker 置 nextSessionRequired，提示新建对话续接。
+  //   relay：**不换会话**，摘要落库后把骨架注入当前 agent 的下一轮。
+  // ⚠️ 2026-12-05 20:47/20:49 两次宿主崩溃发生在 relay 注入上线之后（写路径
+  // `format v4 message requires a producer-owned source kind`，磁盘上无坏行），
+  // 因此在查清那条注入消息的来源之前，relay 只做**显式开启**，默认不走。
+  const handoffMode = requireEnum(handoffIn.mode ?? 'new-session', 'handoff.mode', ['relay', 'new-session']);
   const handoffFailFastBudgetMs = requireInteger(
     handoffIn.failFastBudgetMs === undefined ? 800 : handoffIn.failFastBudgetMs,
     'handoff.failFastBudgetMs',
@@ -2005,6 +2012,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       failFastBudgetMs: handoffFailFastBudgetMs,
       commandBudgetMs: handoffCommandBudgetMs,
       maxRunMs: handoffMaxRunMs,
+      mode: handoffMode,
     },
     identity: { eventTimePolicy },
     tools: toolsConfig,

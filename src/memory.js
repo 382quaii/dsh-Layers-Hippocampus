@@ -2289,8 +2289,25 @@ export class Memory {
    * predate this feature (or the mode may be learned after the rollover fired);
    * patching is idempotent and only touches state/, never durable memories.
    */
-  patchHandoffPreset(preset) {
-    if (typeof preset !== 'string' || preset.length === 0) return null;
+  /**
+   * v1.10.21 — patch arbitrary fields on the ACTIVE handoff marker.
+   *
+   * Used by the logical-relay path (A 批模块五): after the summary lands, the marker's
+   * `nextSessionRequired` must be cleared so neither the prompt nor the UI keeps asking
+   * for a new conversation. Marker-only, never touches durable memories.
+   */
+  patchHandoffMarker(fields = {}) {
+    const current = readJson(this.handoffPath(), null);
+    if (!current || typeof current !== 'object' || current.active !== true) return null;
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length === 0) return current;
+    const next = { ...current, ...fields };
+    ensureDir(this.paths.state);
+    writeJsonAtomic(this.handoffPath(), next);
+    this._markBriefingDirty();
+    return next;
+  }
+
+  patchHandoffPreset(preset) {    if (typeof preset !== 'string' || preset.length === 0) return null;
     const current = readJson(this.handoffPath(), null);
     if (!current || current.active !== true) return null;
     if (current.agentPreset === preset) return current;

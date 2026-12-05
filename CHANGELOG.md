@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.21] — 2026-12-05
+
+**A 批模块五（逻辑接力）落地，但默认关闭：relay 是显式开关，默认仍是 new-session。**
+
+- 新增 `handoff.mode: relay | new-session`（默认 `new-session`）。
+- `relay`：交接完成后**不换会话**——用代码拼装骨架（L1.5 摘要 eventId + 最近真实对话 + 当前任务），
+  经 `agent.inject()`/`steer()` 送进下一轮；同时把 marker 的 `nextSessionRequired` 清掉，
+  prompt 与通知都不再要求“新建对话”。不调 `startSession`、不改 `sessionId`、不物理清空。
+- ⚠️ 默认关的原因：2026-12-05 20:47 / 20:49 两次宿主崩溃（写路径
+  `format v4 message requires a producer-owned source kind`）与 relay 注入上线同一时间窗；
+  33 条会话磁盘复验全部 `RESTORE OK`、无 `kind:"plugin"` 行，说明坏行只在运行期产生。
+  在拿到那条注入消息的确切形状之前，relay 只做显式开启。
+- 测试：`v11021.relay.test.js` 四条（默认 new-session、relay 注入骨架并清标记、两种 prompt
+  文案、无 marker 时拒绝），全套 866/866。
+
 ## [1.10.20] — 2026-12-05
 
 **A 批模块四的降维：交接骨架的“最近 N 轮”只收人说的话。**

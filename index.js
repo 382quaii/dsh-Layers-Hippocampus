@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.20',
+  version: '1.10.21',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -545,16 +545,59 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     return outcome;
   };
   runtime.notifyHandoff = ({ phase, source = 'handoff', agent = null, error = null } = {}) => {
+    const relayMode = (runtime.config?.handoff?.mode ?? 'new-session') === 'relay';
     const text =
       phase === 'start'
         ? '正在固化本会话记忆（交接），请求会被短暂放行。完成前请不要关闭窗口。'
         : phase === 'failed' || phase === 'degraded'
           ? `记忆固化失败（${error?.code ?? 'MEM_E_HANDOFF_FAILED'}），本会话未交接，可继续对话。`
-          : '记忆已固化。本会话已交接，请新建对话续接。';
+          : relayMode
+            ? '记忆已固化，本会话已就地压缩。继续当前任务即可，不必新建对话。'
+            : '记忆已固化。本会话已交接，请新建对话续接。';
     const outcome = runtime.injectNotice(agent, text);
     const notice = { at: runtime.memory?.clock?.now?.() ?? Date.now(), phase, source, ...outcome };
     runtime.lastHandoffNotice = notice;
     return notice;
+  };
+
+  /**
+   * v1.10.21（A 批模块五：逻辑接力）—— 交接之后在**同一个会话**里续写。
+   *
+   * 历史已经被折成锚点（surface replace / compaction），这里只做“把起点交还给模型”：
+   * 代码拼装三件套（L1.5 摘要 eventId / 最近真实对话 / 当前任务），0 token 模型调用，
+   * 通过 `agent.inject()`/`steer()` 送进下一轮。不调 `startSession`、不改 `sessionId`、
+   * 不物理清空 —— append-only 的底线不碰。
+   */
+  runtime.relayHandoff = ({ agent = null } = {}) => {
+    const marker = runtime.memory?.handoffState?.() ?? null;
+    if (!marker || marker.active !== true) return { relayed: false, reason: 'no-active-marker' };
+    const tails = (runtime.memory?.recentTurns?.(5) ?? [])
+      .map((turn) => `${turn.role === 'user' ? '用户' : '助手'}：${String(turn.text ?? '').replace(/\s+/g, ' ').slice(0, 300)}`)
+      .join('\n');
+    let task = '';
+    try {
+      task = String(runtime.memory?.promptActiveTask?.()?.text ?? '').trim();
+    } catch {
+      task = '';
+    }
+    const text = [
+      '【交接骨架 · 本会话内继续】',
+      `1. 上下文摘要：${marker.summaryEventId ?? '（未落库）'}（L1.5，需要原文可用 recall 回读）`,
+      '2. 最近对话：',
+      tails || '（无）',
+      `3. 当前任务：${task || '无'}`,
+      '历史轮次已折为指针；不要另开新对话，直接继续手上的工作。',
+    ].join('\n');
+    const now = runtime.memory?.clock?.now?.() ?? Date.now();
+    const outcome = deliverNotice(agent, text, { id: `hippocampus_skeleton_${now}` });
+    try {
+      // relay 之后不再要求新会话：prompt 与 UI 都不该继续催用户“新建对话”。
+      runtime.memory.patchHandoffMarker?.({ nextSessionRequired: false, relayed: true, relayedAt: now });
+    } catch {
+      /* marker patching is advisory only */
+    }
+    runtime.lastRelay = { at: now, sent: outcome.sent, channel: outcome.channel, messageId: outcome.messageId };
+    return { relayed: outcome.sent === true, ...outcome };
   };
 
   /**
@@ -614,6 +657,14 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
         agent: context?.agent ?? null,
         error: outcome?.error ?? null,
       });
+      // v1.10.21（A 批模块五）：默认 relay —— 不换会话，把交接骨架直接注入下一轮。
+      if (!failed && (runtime.config?.handoff?.mode ?? 'new-session') === 'relay') {
+        try {
+          runtime.relayHandoff({ agent: context?.agent ?? null });
+        } catch (error) {
+          runtime.logger?.warn?.(`hippocampus: relay injection failed: ${asMemoryError(error).code}`);
+        }
+      }
     },
   });
   memory.setHandoffCoordinator?.(runtime.handoff);
@@ -1547,7 +1598,12 @@ const ANCHOR_TIMEOUT_MS = 120_000;
             // v1.9.10 (marker v2): the summary exists, so the conversation is EXPECTED
             // to continue elsewhere. Saying it in the prompt is the only way a model
             // learns it without the person explaining it again.
-            handoff.nextSessionRequired ? '本会话已交接：请提示用户新建对话续接，不要在本会话里继续长任务。' : null,
+            // v1.10.21（A 批模块五）：relay 模式下不再要求新会话，改成“就地继续”。
+            (runtime.config?.handoff?.mode ?? 'new-session') === 'relay'
+              ? '本会话已就地压缩：历史已折为锚点，继续当前任务即可；不要另开新对话。'
+              : handoff.nextSessionRequired
+                ? '本会话已交接：请提示用户新建对话续接，不要在本会话里继续长任务。'
+                : null,
           ]
             .filter(Boolean)
             .join('\n')
