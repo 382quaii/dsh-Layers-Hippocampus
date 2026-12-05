@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.17] — 2026-12-05
+
+**折叠与交接解耦：交接只由 `autoRolloverThreshold` 决定（默认 0.85，本机配 0.75）。**
+
+现场（2026-12-05 20:04）：把交接阈值改成 0.75 之后，`state/handoff.json` 仍然在
+`ratio 0.7044` 就写了标记，`reason: "once-fold"`——说明 0.75 从未生效。原因在
+v1.9.5 的一个耦合：一次性折叠（`onceFoldAt`，默认 0.65）折完会**强制 EARLY 交接**
+（`force: FORCE.EARLY` + `rolloverDue: true`），与阈值无关。
+
+- 现在：一次性折叠只消费“折叠额度”，**不再触发交接**；交接仍由三条独立路径决定：
+  `autoRolloverThreshold`（回合边界 offer）、≥ hardStop 的强制、fail-fast。
+- 例：`onceFoldAt=0.65`、阈值 `0.75` 时，0.70 只会折叠一次、不写标记；
+  越过 0.75 才交接。折叠额度仍是一次性的（不会反复缩小表面）。
+- `runtime.lastOnceFoldHandoff` 在延后时记录
+  `{ deferred: 'below-autoRolloverThreshold', threshold }`，面板/诊断可据此解释“为什么还没交接”。
+- 测试：v195 新增一条“低于阈值只折不交”，全套 852/852。
+
 ## [1.10.16] — 2026-12-05
 
 **折叠通道开关骨架（`context.compaction.mode`）：给“折多少”这件事一个显式的选择。**

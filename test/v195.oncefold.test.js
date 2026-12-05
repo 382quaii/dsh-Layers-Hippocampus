@@ -139,6 +139,30 @@ test('v195 once: at 66% the session folds ONCE and is handed off immediately', a
   });
 });
 
+test('v1.10.17: a fold BELOW the handoff threshold no longer forces a handoff', async () => {
+  const surface = surfaceWith(12);
+  await withRuntime(
+    { usedTokens: 660_000, config: { context: { autoRolloverThreshold: 0.8 } } },
+    async ({ runtime }) => {
+      await runtime.guardRequest({
+        agent: { session: surface.session },
+        config: { provider: 'deepseek', model: 'deepseek-flash', maxTokens: 32_000 },
+      });
+
+      // The fold is a shrinking action of its own; the handoff is a DIFFERENT judgement
+      // (`context.autoRolloverThreshold`). v1.9.5 coupled them and fired an EARLY
+      // handoff at the fold point, which is why a configured 75% never took effect.
+      assert.ok(runtime.lastSmartPrune?.folded > 0, 'the fold itself still runs');
+      const record = runtime.lastOnceFoldHandoff;
+      assert.equal(record?.deferred, 'below-autoRolloverThreshold');
+      assert.equal(record?.threshold, 0.8);
+      assert.equal(record?.handoffActive, undefined);
+      assert.equal(runtime.memory.handoffState().active, false, 'no marker below the threshold');
+      assert.equal(runtime.onceFoldedSessions.has('session-v195'), true, 'the allowance is still consumed');
+    },
+  );
+});
+
 test('v195 once: the SAME session never folds a second time (no repeat shrinking)', async () => {
   const surface = surfaceWith(12);
   await withRuntime({ usedTokens: 660_000 }, async ({ runtime }) => {

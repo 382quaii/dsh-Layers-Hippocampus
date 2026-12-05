@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.16',
+  version: '1.10.17',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1887,14 +1887,31 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       /* advisory only: never block a request on marker upkeep */
     }
 
-    // ---- 2.6 one-shot fold -> immediate handoff (v1.9.5) ------------------
-    // The fold above made the conversation smaller ONCE; now hand it over, so the
-    // smaller surface is what gets summarised and the next session starts clean.
+    // ---- 2.6 one-shot fold (v1.9.5; decoupled from handoff in v1.10.17) ------
     // The allowance may only be SPENT where folding was actually permitted. At the
     // hard stop the fold was refused, so consuming it here would silently steal the
     // session's single chance to shrink (caught by v195's "cannot be consumed" test).
+    //
+    // v1.10.17 —— 折叠与交接解耦。v1.9.5 把“折一次”和“立刻 EARLY 交接”绑在一起，
+    // 现场表现为 50–70% 就要求换会话：`state/handoff.json` 实测
+    // `ratio 0.7044 / threshold 0.75 / reason "once-fold"` —— 用户配的 75% 从未生效。
+    // 折叠只是一次“把上下文变小”的动作；交接是另一条独立判定
+    // （`context.autoRolloverThreshold`，以及 >=hardStop 的强制与回合边界 offer）。
+    // 所以这里只消费折叠额度；只有**已经越过交接阈值**时才顺带交接。
     if (onceFoldDue && foldGate.allowed) {
       if (sessionKey !== null) runtime.onceFoldedSessions.add(sessionKey);
+      const rolloverAt = Number(runtime.config?.context?.autoRolloverThreshold ?? 0.85);
+      const handoffDueNow = Number.isFinite(rolloverAt) && gateRatio >= rolloverAt;
+      if (!handoffDueNow) {
+        runtime.lastOnceFoldHandoff = {
+          at: memory.clock.now(),
+          ratio: gateRatio,
+          onceFoldAt,
+          folded: runtime.lastSmartPrune?.folded ?? 0,
+          deferred: 'below-autoRolloverThreshold',
+          threshold: rolloverAt,
+        };
+      } else {
       // v1.9.8: through the coordinator, with the REQUEST-path budget. If distillation
       // outlives it, this request goes out anyway and the marker lands for the next
       // turn — blocking the provider call is what used to read as "no reply".
@@ -1924,6 +1941,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       };
       if (outcome.error) record.error = outcome.error.code;
       runtime.lastOnceFoldHandoff = record;
+      }
     }
 
     // ---- 2.7 forced handoff at the folding hard stop (v1.9.4) -------------
