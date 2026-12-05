@@ -337,21 +337,18 @@ export function smartPruneSession(session, options = {}) {
   }
 
   const tagCount = Math.max(1, Number(options.turnsPerPointer ?? 1));
-  // v1.10.15 —— 折叠时的类型边界（2026-12-04 现场）。
-  // - `system/message`：替换能过 surface 校验，但落盘编码器的 `assertV4SystemMessageFields`
-  //   会抛 SessionFormatError；该异常发生在批量持久化里，会把该会话的 `drainPaused` 永久置真
-  //   （此后不再落盘、宿主最终退出 1）。形状对齐之前直接跳过这一种。
-  // - `assistant/message`：surface 明文拒绝带 sourceEventSeqs 的替换（"… cannot carry
-  //   sourceEventSeqs"），下面的 try/catch 记 failed，无害。
-  // - `tool/result` / `user/message`：用自身 envelope 重建后是合法替换，只改 content。
+  // v1.10.18 —— `assistant/message` 也能折，但**不能带 `sourceEventSeqs`**。
+  //
+  // v1.10.15 的结论要收窄：宿主的禁令是 `assertSourceEventReferences` 里那一条——
+  // “assistant/message … cannot carry sourceEventSeqs”，不是“不能 replace”。
+  // 只改 content、不带 sourceEventSeqs 的替换在类型上（`SurfaceIntent`）是允许的。
+  // 所以：`system/message` 永远跳过（编码器校验那条禁线），`assistant/message` 由
+  // `options.includeAssistant` 决定，且替换时省略 sourceEventSeqs。
+  // 默认关：先小范围实测，再决定是否改成默认开。
+  const includeAssistant = options.includeAssistant === true;
   for (const candidate of plan.candidates) {
-    // v1.10.15 —— 只折宿主**真正允许 replace** 的类型。
-    // 2026-12-04 现场（seq 4384/4389）：`assistant/message` 的 replace 被
-    // dsh-session 硬禁止（"embeds its source stream and cannot carry sourceEventSeqs"），
-    // 而 `compaction/prune` 声明已经先写下了 —— 声明永远 armed，之后所有合法 replace
-    // （包括宿主自己的 system prompt 改写）都撞 `has no adjacent shadow price`，
-    // 整条会话历史再也读不出来。`system/message` 同理（另一条禁线：编码器校验）。
-    if (candidate.type === 'system/message' || candidate.type === 'assistant/message') continue;
+    if (candidate.type === 'system/message') continue;
+    if (candidate.type === 'assistant/message' && !includeAssistant) continue;
     const pointer = foldPointer({
       turns: tagCount,
       tags: candidate.tags,
@@ -368,10 +365,13 @@ export function smartPruneSession(session, options = {}) {
         reason: 'hippocampus:smart-context-prune',
         pointer,
       });
+      const intent = { surfaceOp: { op: 'replace', startSeq: candidate.seq, endSeq: candidate.seq } };
+      // 宿主的类型契约：assistant/message 不能携带 sourceEventSeqs（见上）。
+      if (candidate.type !== 'assistant/message') intent.sourceEventSeqs = [candidate.seq];
       session.append(
         candidate.type,
         { ...replacementData(candidate.data, candidate.message, content), ...(options.eventData?.(candidate) ?? {}) },
-        { surfaceOp: { op: 'replace', startSeq: candidate.seq, endSeq: candidate.seq }, sourceEventSeqs: [candidate.seq] },
+        intent,
       );
       report.folded += 1;
       report.charsBefore += candidate.chars;

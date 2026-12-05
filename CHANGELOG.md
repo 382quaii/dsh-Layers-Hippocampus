@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.18] — 2026-12-05
+
+**`assistant/message` 也能折叠了（形状契约收窄，不是宿主新增能力）。**
+
+v1.10.15 的结论是“assistant 的 replace 被宿主硬禁止”。逐字复核宿主类型契约后要订正：
+`assertSourceEventReferences` 拒绝的是**携带 `sourceEventSeqs`** 的 assistant 替换
+（“assistant/message … cannot carry sourceEventSeqs”），而
+`SurfaceIntent<'assistant/message'>` 本身就把 `sourceEventSeqs` 声明为 `never`——
+只改 content、不带引用列表的替换是合法形状。
+
+- 新增 `context.smartPrune.includeAssistant`（默认 **false**）：开启后 assistant 轮次也参与
+  折叠，替换时不写 `sourceEventSeqs`；`system/message` 仍然永久跳过（编码器校验那条线）。
+- 折叠可覆盖的份额从“user + tool/result ≈ 59%”提升到“≈96%”（assistant 在长会话里通常
+  占 35–40%），这是“把大部分上下文折掉”真正缺的那一块。
+- 测试：`v11018.assistant.fold.test.js` 三条（默认关 / 开启后不带 sourceEventSeqs /
+  user 折叠仍带引用列表），全套 855/855。
+
 ## [1.10.17] — 2026-12-05
 
 **折叠与交接解耦：交接只由 `autoRolloverThreshold` 决定（默认 0.85，本机配 0.75）。**

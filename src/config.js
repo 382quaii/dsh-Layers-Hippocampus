@@ -337,6 +337,12 @@ export const DEFAULT_CONFIG = Object.freeze({
     // The hard stop (0.85) stays the ceiling where folding is refused outright.
     smartPrune: {
       enabled: true,
+      // v1.10.18: allow FOLDING assistant/message too (content-only replace, no
+      // sourceEventSeqs — the host's ban is about the reference list, not the type).
+      // Default off until it has been observed in the field; assistant is the biggest
+      // share of a long conversation, so this is the knob that decides whether folding
+      // can ever cover "most of the context".
+      includeAssistant: false,
       // v1.10.0: 0.80, NOT 0.85. The gate refuses to fold at/above the hard stop
       // (0.85), so a threshold of 0.85 could never be satisfied: `ratio >= 0.85` and
       // `ratio < 0.85` are mutually exclusive and the knob was dead. The one-shot
@@ -1158,6 +1164,12 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     smartPruneIn.enabled === undefined ? defaults.context.smartPrune.enabled : smartPruneIn.enabled,
     'context.smartPrune.enabled',
   );
+  const smartPruneIncludeAssistant = requireBoolean(
+    smartPruneIn.includeAssistant === undefined
+      ? defaults.context.smartPrune.includeAssistant
+      : smartPruneIn.includeAssistant,
+    'context.smartPrune.includeAssistant',
+  );
   const smartPruneThreshold = requireNumberInRange(
     smartPruneIn.threshold === undefined ? defaults.context.smartPrune.threshold : smartPruneIn.threshold,
     'context.smartPrune.threshold',
@@ -1937,6 +1949,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       },
       smartPrune: {
         enabled: smartPruneEnabled,
+        includeAssistant: smartPruneIncludeAssistant,
         threshold: smartPruneThreshold,
         hardStopRatio: smartPruneHardStop,
         onceFoldAt: smartPruneOnceFoldAt,

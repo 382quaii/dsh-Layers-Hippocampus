@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.17',
+  version: '1.10.18',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1817,6 +1817,9 @@ const ANCHOR_TIMEOUT_MS = 120_000;
             keepRecentTurns: pruneConfig.keepRecentTurns ?? 3,
             minChars: pruneConfig.minChars ?? FOLD_MIN_CHARS,
             maxNodes: pruneConfig.maxNodes ?? FOLD_MAX_NODES,
+            // v1.10.18: assistant/message is foldable too (content-only replace without
+            // sourceEventSeqs — the host's ban is about the reference list).
+            includeAssistant: pruneConfig.includeAssistant === true,
             logger: runtime.logger,
             // The pointer must name something a reader can actually resolve. The raw
             // store keys its turns deterministically (`turn_<seq>_<role>`), so the fold
