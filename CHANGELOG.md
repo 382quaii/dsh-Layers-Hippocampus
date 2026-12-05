@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.23] — 2026-12-05
+
+**A 批模块二：`tool/result` 超过 8000 字符就折，不再等到 200k / 不再等压力。**
+
+- `context.liveCompact.toolResultChars`（默认 **8000**，0 = 只用 `thresholdChars`）：
+  pointer 通道下实际阈值 = `min(thresholdChars, toolResultChars)`；host/off 通道不变。
+- `context.liveCompact.protectTurns`（默认 **2**）：最近 2 轮的工具输出**原样保留**，
+  避免“模型刚执行完就看不到自己的工具输出”。`0` 表示连当前轮也折。
+- “立刻”的准确语义：落在**下一个请求边界**。宿主在 turn 打开期间禁止写 surface
+  （v1.10.12 R0），所以不能在本轮中途替换；但不再需要压力门槛，低压力下也会折。
+- 测试：`v11023.module2.bigtool.test.js` 五条（默认值 / 旧结果折 / 新轮保护 / protectTurns=0 /
+  低压力请求路径也折）；v164 的“健康请求不重写”固定为 5k 普通结果（8k 阈值以下的语义）。
+  全套 **874/874**。
+- 另：给 DSH 维护者的 host 级 issue 已写好：
+  `_diag/report/issue-host-fatal-on-retired-source.md`（单条坏行不应让宿主 exit 1、
+  写时准入应与读时一致、错误需带 seq/会话定位）。
+
 ## [1.10.22] — 2026-12-05
 
 **A 批模块六：补齐原文要求的缺口断言（三条）。**

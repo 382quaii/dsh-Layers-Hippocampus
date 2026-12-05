@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.22',
+  version: '1.10.23',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1845,7 +1845,16 @@ const ANCHOR_TIMEOUT_MS = 120_000;
           source: 'hippocampus',
           at: memory.clock.now(),
           ...liveCompactSession(session, {
-            thresholdChars: liveConfig.thresholdChars ?? LIVE_COMPACT_DEFAULTS.thresholdChars,
+            // v1.10.23 (A 批模块二): in the pointer channel a tool result larger than
+            // `toolResultChars` is pointerized on the next request, without waiting for
+            // pressure. The large `thresholdChars` still applies as an upper cap.
+            thresholdChars: pruneEnabled
+              ? Math.min(
+                  liveConfig.thresholdChars ?? LIVE_COMPACT_DEFAULTS.thresholdChars,
+                  liveConfig.toolResultChars > 0 ? liveConfig.toolResultChars : Number.POSITIVE_INFINITY,
+                )
+              : liveConfig.thresholdChars ?? LIVE_COMPACT_DEFAULTS.thresholdChars,
+            protectTurns: liveConfig.protectTurns ?? LIVE_COMPACT_DEFAULTS.protectTurns,
             headChars: liveConfig.headChars ?? LIVE_COMPACT_DEFAULTS.headChars,
             tailChars: liveConfig.tailChars ?? LIVE_COMPACT_DEFAULTS.tailChars,
             maxNodesPerRequest: liveConfig.maxNodesPerRequest ?? LIVE_COMPACT_DEFAULTS.maxNodesPerRequest,

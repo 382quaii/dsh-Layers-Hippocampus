@@ -314,6 +314,13 @@ export const DEFAULT_CONFIG = Object.freeze({
     liveCompact: {
       enabled: true,
       thresholdChars: 200_000,
+      // v1.10.23 (A 批模块二): a tool/result whose text exceeds this is pointerized on the
+      // NEXT request boundary, without waiting for pressure (the old 200k gate meant a
+      // giant output could sit in the context for many turns). 0 = use thresholdChars only.
+      toolResultChars: 8_000,
+      // Newest N turns keep their tool output verbatim: the model must be able to read
+      // what it just executed.
+      protectTurns: 2,
       headChars: 4_000,
       tailChars: 2_000,
       maxNodesPerRequest: 4,
@@ -1227,6 +1234,19 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     'context.liveCompact.thresholdChars',
     { min: 1000, max: 50_000_000 },
   );
+  // v1.10.23 (A 批模块二): the small tool-result threshold and the live-turn protection.
+  const liveCompactToolResultChars = requireInteger(
+    liveCompactIn.toolResultChars === undefined
+      ? defaults.context.liveCompact.toolResultChars
+      : liveCompactIn.toolResultChars,
+    'context.liveCompact.toolResultChars',
+    { min: 0, max: 50_000_000 },
+  );
+  const liveCompactProtectTurns = requireInteger(
+    liveCompactIn.protectTurns === undefined ? defaults.context.liveCompact.protectTurns : liveCompactIn.protectTurns,
+    'context.liveCompact.protectTurns',
+    { min: 0, max: 50 },
+  );
   const liveCompactHeadChars = requireInteger(
     liveCompactIn.headChars === undefined ? defaults.context.liveCompact.headChars : liveCompactIn.headChars,
     'context.liveCompact.headChars',
@@ -1952,6 +1972,8 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       liveCompact: {
         enabled: liveCompactEnabled,
         thresholdChars: liveCompactThresholdChars,
+        toolResultChars: liveCompactToolResultChars,
+        protectTurns: liveCompactProtectTurns,
         headChars: liveCompactHeadChars,
         tailChars: liveCompactTailChars,
         maxNodesPerRequest: liveCompactMaxNodesPerRequest,

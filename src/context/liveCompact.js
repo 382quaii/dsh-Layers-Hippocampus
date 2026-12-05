@@ -152,6 +152,9 @@ export function liveCompactSession(session, options = {}) {
     headChars = LIVE_COMPACT_DEFAULTS.headChars,
     tailChars = LIVE_COMPACT_DEFAULTS.tailChars,
     maxNodesPerRequest = LIVE_COMPACT_DEFAULTS.maxNodesPerRequest,
+    // v1.10.23 (A 批模块二) — `tool/result` 超过小阈值就折，但**最近 N 轮的结果不动**：
+    // 模型刚拿到的工具输出必须能在下一步完整看到，否则等于“刚执行完就失忆”。
+    protectTurns = 2,
     logger = null,
   } = options;
   const report = { scanned: 0, pruned: 0, charsRemoved: 0, nodes: [], failed: null };
@@ -160,10 +163,21 @@ export function liveCompactSession(session, options = {}) {
   }
   try {
     const seqs = [...(session.surface.nodes ?? [])];
+    // Highest turn present on the surface: anything within the last `protectTurns`
+    // turns is still "live" for the model.
+    let maxTurn = -Infinity;
+    for (const seq of seqs) {
+      const turn = Number(session.eventAt(seq)?.data?.turn);
+      if (Number.isFinite(turn) && turn > maxTurn) maxTurn = turn;
+    }
+    const protectedFromTurn = Number.isFinite(maxTurn) ? maxTurn - Math.max(0, protectTurns) + 1 : Infinity;
     for (const seq of seqs) {
       if (report.pruned >= maxNodesPerRequest) break;
       const event = session.eventAt(seq);
       if (!event || event.type !== 'tool/result') continue;
+      // The newest turns keep their tool output verbatim.
+      const turn = Number(event.data?.turn);
+      if (Number.isFinite(turn) && turn >= protectedFromTurn) continue;
       report.scanned += 1;
       const original = typeof session.deriveEventMessage === 'function' ? session.deriveEventMessage(event) : null;
       if (!original || !Array.isArray(original.content)) continue;

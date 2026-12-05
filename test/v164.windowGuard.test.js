@@ -307,7 +307,7 @@ test('the guard never rewrites an ordinary tool result on a healthy request', as
     surface: { nodes: [1] },
     eventAt: () => ({
       type: 'tool/result',
-      data: { message: { source: { callId: 'c1' }, content: [{ type: 'text', text: 'x'.repeat(20_000) }] } },
+      data: { message: { source: { callId: 'c1' }, content: [{ type: 'text', text: 'x'.repeat(5_000) }] } },
     }),
     deriveEventMessage: (event) => event.data.message,
     append: (type, data, options) => {
