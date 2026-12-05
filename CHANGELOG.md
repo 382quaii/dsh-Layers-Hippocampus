@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.22] — 2026-12-05
+
+**A 批模块六：补齐原文要求的缺口断言（三条）。**
+
+- **100 个长块折完后 prompt 不暴增**：100 × 4k 字符全部折成指针，剩余文本 < 原文 35%，
+  指针总量 < 100×200 字符；100 条 `compaction/prune` 声明与替换一一对应。
+- **安全红线永不被折**：带 `[Hippocampus Policy]` 的消息不进候选，也不会被 micro 聚合吞掉；
+  断言“没有任何替换区间覆盖它”。
+- **最近 N 轮身份不变**：`keepRecentTurns=3` 时最后三轮的 `id` 与折叠前逐一相等，
+  且所有指针都以 `FOLD_MARKER` 开头（替换只重写它指名的那个节点）。
+- 测试：`v11022.module6.assertions.test.js` 三条，全套 869/869。
+- 现场补记（同日下午）：宿主 `compaction-basic` 在 0.8 完成一次完整的就地压缩
+  （`compaction/start → summary → end`，turn 38），会话从 ~83% 降到 ~20%，**未发生交接、未换会话**；
+  `batch-tool-calls` 的 `source.kind` 修复后不再崩溃。
+
 ## [1.10.21] — 2026-12-05
 
 **A 批模块五（逻辑接力）落地，但默认关闭：relay 是显式开关，默认仍是 new-session。**
