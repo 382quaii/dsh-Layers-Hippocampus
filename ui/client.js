@@ -89,6 +89,14 @@
 .mem-ui button:focus-visible { outline: 2px solid var(--mem-focus); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .mem-ui button { transition: none !important; }
+  /* v1.10.35 (UI 阶段 4): all three animations (glow pulse, graph reveal, button
+     transitions) respect the OS preference, not just the ones we remembered to list. */
+  .mem-ui *, .mem-ui *::before, .mem-ui *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 `;
       let memUiStyleInstalled = false;
@@ -1230,7 +1238,7 @@
           ),
           error ? h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.warn } }, error) : null,
           tags.length === 0 && !error
-            ? h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted } }, '暂无标签')
+            ? h('div', { role: 'status', style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted } }, '暂无标签')
             : null,
           tags.map(([tag, count]) => {
             const active = pick === tag;
@@ -1239,6 +1247,8 @@
               {
                 key: tag,
                 type: 'button',
+                // v1.10.35 (UI 阶段 4): the chip is a toggle filter — announce the state.
+                'aria-pressed': active,
                 onClick: () => onPick?.(active ? null : tag),
                 title: `按「${tag}」筛选（${count} 条）`,
                 style: {
@@ -2400,6 +2410,10 @@
               width: '100%',
               height,
               viewBox: `0 0 ${width} ${height}`,
+              // v1.10.35 (UI 阶段 4): the canvas is a picture of a graph, so it announces
+              // itself as one instead of being an unlabelled <svg>.
+              role: 'img',
+              'aria-label': `知识图谱：${nodes.length} 个节点、${edges.length} 条边`,
               style: { display: 'block', touchAction: 'none', background: canvasBackground, borderRadius: 'var(--mem-r-sm)' },
               onPointerDown: (evt) => {
                 // Empty canvas: plain drag pans, no modifier needed.
@@ -3268,7 +3282,17 @@
                 spaceId: activeSpace || null,
                 ghosts: (graphState.tagTree && graphState.tagTree.ghosts) || [],
               })
-            : h('div', { style: { ...cardStyle, color: palette.muted, fontSize: 'var(--mem-fs-body)' } }, graphState.error ? `图谱不可用：${graphState.error.code}` : '正在读取图谱缓存…'),
+            : h(
+                'div',
+                {
+                  // v1.10.35 (UI 阶段 4): loading is a status, failure is an alert — a
+                  // screen reader should hear the difference, not just see a colour.
+                  role: graphState.error ? 'alert' : 'status',
+                  'aria-live': graphState.error ? 'assertive' : 'polite',
+                  style: { ...cardStyle, color: palette.muted, fontSize: 'var(--mem-fs-body)' },
+                },
+                graphState.error ? `图谱不可用：${graphState.error.code}` : '正在读取图谱缓存…',
+              ),
           // UI_TASK_1/3: business rows are CHECKBOXES for the regulated mover. The
           // old per-row transfer button and the raw event_ids text box are gone.
           h(

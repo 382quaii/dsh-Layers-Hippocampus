@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.35] — 2026-12-06
+
+**UI 阶段 4：无障碍与降级（aria / reduced-motion / 空错态），四阶段收尾。**
+
+- `prefers-reduced-motion` 从“只关按钮过渡”扩到**全部**动画与过渡
+  （`animation-duration/transition-duration: 0.001ms`），图谱光晕脉冲、节点揭示动画一起关；
+- 图谱画布 `role="img"` + `aria-label="知识图谱：N 个节点、M 条边"`（原来是无标注 `<svg>`）；
+- 图谱加载/失败占位：`role=status`/`aria-live=polite`，失败时 `role=alert`/`assertive`；
+- 标签 chip 是 toggle 按钮：补 `aria-pressed`；空态“暂无标签”补 `role=status`。
+- 测试：`v11035.ui.a11y.test.js` 四条，全套 **907/907**。
+
 ## [1.10.34] — 2026-12-06
 
 **UI 阶段 3：图谱光效颜色跟随主题 token（不再写死深色 hex）。**
