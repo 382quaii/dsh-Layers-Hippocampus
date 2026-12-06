@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.30] — 2026-12-06
+
+**UI 阶段 2：指标卡改自适应网格 + 窄容器断点（抽屉里不再挤成两列）。**
+
+- 8 张指标卡原来 `flex: 1 1 120px`（抽屉 360px 下挤成两列且高度参差）；现在由
+  `.mem-statgrid` 的 `grid-template-columns: repeat(auto-fit, minmax(132px, 1fr))` 决定列数，
+  StatCard 不再自带 flex 基准。
+- 断点用**容器查询**而不是 `@media`：宽度取决于宿主槽位。为此内容型 surface（主栏/抽屉/设置）
+  用 `.mem-ui--box`（`display:block + container-type:inline-size`）包一层真实盒子；
+  侧栏图标仍 `display:contents`，不改宿主布局。
+- ≤480px：网格固定两列；`.`mem-hide-narrow` 隐藏长说明（先用于图谱那段 200 字操作说明）。
+- 测试：`v11030.ui.grid.test.js` 四条 + 更新 v11028 的作用域断言，全套 **899/899**。
+
 ## [1.10.29] — 2026-12-06
 
 **UI 阶段 1：数值收敛到 token，`labelStyle` 拆成四种语义。**

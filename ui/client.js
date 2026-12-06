@@ -50,6 +50,18 @@
       // 阶段 1+（labelStyle 拆分、三级卡片、图谱 currentColor）另做。
       const MEM_UI_CSS = String.raw`
 .mem-ui { display: contents; }
+/* 内容型 surface（主栏/抽屉/设置）需要一个真实盒子才能做容器查询；
+   侧栏图标仍用 display:contents，不改变宿主布局。 */
+.mem-ui--box { display: block; width: 100%; min-width: 0; container-type: inline-size; }
+.mem-statgrid {
+  display: grid;
+  gap: var(--mem-5);
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+}
+@container (max-width: 480px) {
+  .mem-statgrid { grid-template-columns: repeat(2, 1fr); }
+  .mem-hide-narrow { display: none; }
+}
 .mem-ui {
   --mem-1: 2px; --mem-2: 4px; --mem-3: 6px; --mem-4: 8px; --mem-5: 12px; --mem-6: 16px;
   --mem-fs-caption: 11px; --mem-fs-sm: 12px; --mem-fs-body: 13px; --mem-fs-title: 16px; --mem-fs-display: 20px;
@@ -100,10 +112,10 @@
       }
 
       /** Wrap a surface so the CSS scope exists without changing the host's layout. */
-      const memSurface = (Component) =>
+      const memSurface = (Component, { box = false } = {}) =>
         function MemUiSurface(props) {
           ensureMemUiStyles();
-          return h('div', { className: 'mem-ui' }, h(Component, props));
+          return h('div', { className: box ? 'mem-ui mem-ui--box' : 'mem-ui' }, h(Component, props));
         };
 
 
@@ -756,7 +768,9 @@
       function StatCard(props) {
         return h(
           'div',
-          { style: { ...cardStyle, minWidth: 120, flex: '1 1 120px' } },
+          // v1.10.30 (UI 阶段 2): the grid decides the column count now (auto-fit minmax),
+          // so the card must not carry its own flex basis any more.
+          { style: { ...cardStyle } },
           h('div', { style: labelStyle }, props.label),
           h('div', { style: { fontSize: 'var(--mem-fs-display)', fontWeight: 600, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' } }, props.value),
           props.hint ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, props.hint) : null,
@@ -2477,7 +2491,7 @@
             }),
             ),
           ),
-          h('div', { style: { ...labelStyle, marginTop: 6, marginBottom: 0 } }, '空白处拖拽平移 · Ctrl+滚轮缩放 · 双击空白或「适应视图」回到全貌；拖拽节点可移动，节点能被拖出可见范围（画布不会跟着跑，点「适应视图」就能把它找回来）；单击查看标签；核心节点常显。虚线框是布局边界，随节点数自动扩大。最近 recall 命中的标签会亮起，相邻标签弱亮。幽灵节点＝宽限期内的层级记忆，仅在"历史全貌"可见（半透明、虚线、挂在父 root 下）。'),
+          h('div', { className: 'mem-hide-narrow', style: { ...labelStyle, marginTop: 6, marginBottom: 0 } }, '空白处拖拽平移 · Ctrl+滚轮缩放 · 双击空白或「适应视图」回到全貌；拖拽节点可移动，节点能被拖出可见范围（画布不会跟着跑，点「适应视图」就能把它找回来）；单击查看标签；核心节点常显。虚线框是布局边界，随节点数自动扩大。最近 recall 命中的标签会亮起，相邻标签弱亮。幽灵节点＝宽限期内的层级记忆，仅在"历史全貌"可见（半透明、虚线、挂在父 root 下）。'),
         );
       }
 
@@ -3117,7 +3131,7 @@
             }),
             h(
               'div',
-              { style: { display: 'flex', flexWrap: 'wrap', gap: 'var(--mem-5)', flex: '1 1 320px', alignContent: 'flex-start' } },
+              { className: 'mem-statgrid' },
               h(StatCard, { label: '总记忆数', value: fmtNumber(global.events), hint: '当前空间日志内事件' }),
               h(StatCard, { label: '活跃标签', value: fmtNumber(global.activeTags), hint: '当前空间常驻集合' }),
               h(StatCard, { label: '累计节省 Token', value: fmtNumber(tokens.cumulativeSavedTokens), hint: `${fmtNumber(tokens.evictedBlocks)} 块已驱逐` }),
@@ -5689,7 +5703,7 @@ h(
           if (!slots || typeof slots.inject !== 'function' || typeof slots.register !== 'function') return;
           ensureMemUiStyles();
 
-          const mount = (name, options, component, onInjected = null) => {
+          const mount = (name, options, component, onInjected = null, surfaceOptions = undefined) => {
             try {
               slots.inject(name, () => {
                 try {
@@ -5700,7 +5714,7 @@ h(
                       report(`inject hook ${name}`, error);
                     }
                   }
-                  return slots.register({ name, ...options }, memSurface(component));
+                  return slots.register({ name, ...options }, memSurface(component, surfaceOptions));
                 } catch (error) {
                   report(`register ${name}`, error);
                   return undefined;
@@ -5730,11 +5744,11 @@ h(
           //   sidebar.footer.action           fallback entry (hides once the icon renders)
           //   shell.overlay                   the fallback sheet that entry opens
           //   settings.section                the settings page
-          mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost);
+          mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost, null, { box: true });
           mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
-          mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay);
-          mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings);
+          mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay, null, { box: true });
+          mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings, null, { box: true });
         },
       };
     },

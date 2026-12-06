@@ -32,8 +32,14 @@ test('v11028 ui: the stylesheet carries tokens, the four button states and reduc
 
 test('v11028 ui: the scope is display:contents so the host layout does not change', () => {
   assert.match(source, /\.mem-ui \{ display: contents; \}/);
-  assert.match(source, /const memSurface = \(Component\) =>/, 'surface wrapper helper');
-  assert.match(source, /h\('div', \{ className: 'mem-ui' \}, h\(Component, props\)\)/, 'wrapper renders .mem-ui');
+  assert.match(source, /const memSurface = \(Component/, 'surface wrapper helper');
+  // v1.10.30 added the `--box` variant (a real box for container queries); the default
+  // scope must still be display:contents.
+  assert.match(
+    source,
+    /className: box \? 'mem-ui mem-ui--box' : 'mem-ui'/,
+    'wrapper renders .mem-ui (plus --box for content surfaces)',
+  );
 });
 
 test('v11028 ui: injection is idempotent, guarded, and runs at mount time', () => {
