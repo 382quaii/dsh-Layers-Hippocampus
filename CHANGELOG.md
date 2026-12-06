@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.38] — 2026-12-06
+
+**设置页 P1：跨字段阈值顺序校验（死参数终于拦在保存前）。**
+
+引擎的真实约束：`smartPrune.threshold ≥ hardStopRatio` 时折叠门**永远打不开**——≥ 硬停被禁止折，
+< 硬停又够不到阈值。这就是 2026-12-02 审阅里那条“默认配置下 threshold 是死参数”。
+
+- 新增纯函数 `validateFoldOrdering()`（已导出）：一次折叠 ≤ 折叠阈值 < 硬停 ≤ 交接；
+  `threshold ≥ hardStop` 是**错误**，`onceFoldAt > threshold` 与 `autoRollover < threshold` 是**警告**；
+- 字段旁实时显示四条线的顺序：`✓ 阈值顺序：0.5 ≤ 0.55 < 0.85 ≤ 0.9`，错误时红字并显示原因；
+- 错误会**拦保存**：`validateDraft()` 返回该错误，保存按钮同时 `disabled`；
+- 测试：`v11038.settings.thresholds.test.js` 四条（含非数字降级），全套 **919/919**。
+
 ## [1.10.37] — 2026-12-06
 
 **设置页 P0：搜索过滤 + “N 项未保存” + Ctrl+S + 离开提醒。**

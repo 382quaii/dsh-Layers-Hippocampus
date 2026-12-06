@@ -3623,6 +3623,45 @@
         return hay.includes(query);
       }
 
+      /**
+       * v1.10.38（设置页 P1）——跨字段阈值顺序校验。
+       *
+       * 四条线的关系由引擎决定（index.js 的 foldGate / pruneAllowed / 交接守卫）：
+       *   一次折叠点 onceFoldAt ≤ 折叠阈值 threshold < 硬停 hardStopRatio；
+       *   交接阈值 autoRolloverThreshold 不应早于折叠阈值（否则还没折就交接）。
+       * 违反“threshold < hardStop”是**错误**（那个阈值永远够不到）；
+       * 其余是警告，不拦保存。
+       */
+      function validateFoldOrdering({ onceFoldAt = 0, threshold = 0.85, hardStopRatio = 0.85, autoRolloverThreshold = 0.85 } = {}) {
+        const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+        const once = num(onceFoldAt);
+        const thr = num(threshold);
+        const hard = num(hardStopRatio);
+        const roll = num(autoRolloverThreshold);
+        const errors = [];
+        const warnings = [];
+        if (thr !== null && hard !== null && thr >= hard) {
+          errors.push(`折叠阈值 ${thr} 必须低于硬停线 ${hard}，否则永远不会触发折叠`);
+        }
+        if (once !== null && thr !== null && once > thr) {
+          warnings.push(`一次性折叠点 ${once} 高于折叠阈值 ${thr}`);
+        }
+        if (roll !== null && thr !== null && roll < thr) {
+          warnings.push(`交接阈值 ${roll} 早于折叠阈值 ${thr}，折叠还没发生就要交接`);
+        }
+        return {
+          ok: errors.length === 0,
+          errors,
+          warnings,
+          order: [
+            { key: 'onceFoldAt', value: once },
+            { key: 'threshold', value: thr },
+            { key: 'hardStopRatio', value: hard },
+            { key: 'autoRolloverThreshold', value: roll },
+          ],
+        };
+      }
+
       function draftFromConfig(config) {        return {
           maintenanceCron: config.maintenanceCron,
           briefing: Boolean(config.briefing),
@@ -3741,6 +3780,8 @@
             ownership: (config.context && config.context.ownership) || 'auto',
             smartPruneEnabled: (config.context && config.context.smartPrune ? config.context.smartPrune.enabled !== false : true),
             smartPruneOnceFoldAt: Number(config.context?.smartPrune?.onceFoldAt),
+            smartPruneThreshold: Number(config.context?.smartPrune?.threshold),
+            smartPruneHardStop: Number(config.context?.smartPrune?.hardStopRatio),
             liveCompactEnabled: (config.context && config.context.liveCompact ? config.context.liveCompact.enabled !== false : true),
             // v1.10.36: the knobs added by the A-batch work finally reach the settings page.
             // Before this, `compaction.mode`, `handoff.mode`, the tool-result threshold and
@@ -4673,6 +4714,17 @@
               onChange: (value) => edit('context.smartPruneOnceFoldAt', value),
               disabled,
             }),
+            h('div', {
+              // v1.10.38（设置页 P1）：把四条阈值线的关系摆在字段旁边。
+              style: { ...bodyMutedStyle, color: foldOrder.ok ? palette.muted : palette.danger },
+            },
+              `${foldOrder.ok ? '✓' : '✗'} 阈值顺序：一次折叠 ${draft.context.smartPruneOnceFoldAt} ≤ 折叠 ${draft.context.smartPruneThreshold} < 硬停 ${draft.context.smartPruneHardStop} ≤ 交接 ${draft.context.autoRolloverThreshold}` +
+                (foldOrder.errors[0]
+                  ? ` —— ${foldOrder.errors[0]}`
+                  : foldOrder.warnings[0]
+                    ? ` —— 注意：${foldOrder.warnings[0]}`
+                    : ''),
+            ),
             h(Toggle, {
               label: '指针化超大工具结果（context.liveCompact.enabled）',
               hint: '把单个超长工具结果换成头尾 + 可恢复指针。与宿主 tool-result-pruner 同时开启会重复裁剪，auto 归属下会自动让出。',
@@ -5410,6 +5462,15 @@
             if (number < rule.min || number > rule.max) return `${rule.label} 必须在 ${rule.min} – ${rule.max} 之间（当前 ${number}）`;
           }
           if (!simpleMode && !String(draft.maintenanceCron || '').trim()) return 'Cron 表达式不能为空';
+          // v1.10.38（设置页 P1）：跨字段阈值顺序。threshold ≥ hardStop 时那个阈值永远够不到，
+          // 是真正的“死参数”——拦在保存前，并在字段旁实时显示顺序。
+          const ordering = validateFoldOrdering({
+            onceFoldAt: draft.context.smartPruneOnceFoldAt,
+            threshold: draft.context.smartPruneThreshold,
+            hardStopRatio: draft.context.smartPruneHardStop,
+            autoRolloverThreshold: draft.context.autoRolloverThreshold,
+          });
+          if (ordering.errors.length > 0) return ordering.errors[0];
           return null;
         };
 
@@ -5563,6 +5624,13 @@
         latestDisabledRef.current = disabled;
         const dirtyCount = draft && savedDraft ? countDraftChanges(draft, savedDraft) : 0;
         latestDirtyRef.current = dirtyCount;
+        // v1.10.38（设置页 P1）：阈值顺序的实时判定，既显示在字段旁，也拦在 validateDraft 里。
+        const foldOrder = validateFoldOrdering({
+          onceFoldAt: draft.context.smartPruneOnceFoldAt,
+          threshold: draft.context.smartPruneThreshold,
+          hardStopRatio: draft.context.smartPruneHardStop,
+          autoRolloverThreshold: draft.context.autoRolloverThreshold,
+        });
         const discardChanges = () => {
           if (!savedDraft) return;
           setDraft(savedDraft);
@@ -5861,7 +5929,7 @@ h(
               {
                 type: 'button',
                 onClick: save,
-                disabled: saving,
+                disabled: saving || !foldOrder.ok,
                 style: {
                   padding: '7px 18px',
                   borderRadius: 'var(--mem-r-md)',
@@ -5911,7 +5979,7 @@ h(
         // view fitting are pure functions, so the tests assert real numbers.
         graphGeometry: { computeLayout, separateOverlaps, layoutWorld, fitView, computeRadius, graphBounds, glowColors, mixHex },
         // v1.10.37: pure settings-page helpers, exported so they are testable without a DOM.
-        settingsTools: { countDraftChanges, settingMatches },
+        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering },
         // v1.5.0 pure helpers. The panel/settings can only be exercised in a
         // browser, but these three carry every decision worth locking: the session
         // status line, query filtering (edge consistency) and soft space-follow.
