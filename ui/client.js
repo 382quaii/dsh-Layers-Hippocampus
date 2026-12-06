@@ -98,6 +98,8 @@
 }
 .mem-ui button:active:not([disabled]) { transform: translateY(.5px); }
 .mem-ui button:focus-visible { outline: 2px solid var(--mem-focus); outline-offset: 1px; }
+/* v1.10.44（设置页 P2）：被报错点名的控件短暂高亮，配合滚动定位。 */
+.mem-setting-hit { outline: 2px solid var(--mem-danger); outline-offset: 2px; border-radius: var(--mem-r-sm); }
 @media (prefers-reduced-motion: reduce) {
   .mem-ui button { transition: none !important; }
   /* v1.10.35 (UI 阶段 4): all three animations (glow pulse, graph reveal, button
@@ -611,7 +613,7 @@
        * before READY, so the settings form is populated during startup while a
        * POST is still refused with MEM_E_NOT_READY.
        */
-      function useConfig() {
+      function useConfig({ pollMs = 3000 } = {}) {
         const [state, setState] = React.useState({ config: null, state: 'pending', error: null });
 
         React.useEffect(() => {
@@ -637,14 +639,14 @@
           load();
           // A background migration swaps dataDir without a POST from this page;
           // poll so the form (address field, raw limits) converges on the truth.
-          const timer = setInterval(load, 3000);
+          const timer = setInterval(load, pollMs);
           bus.addEventListener('config-changed', load);
           return () => {
             alive = false;
             clearInterval(timer);
             bus.removeEventListener('config-changed', load);
           };
-        }, []);
+        }, [pollMs]);
 
         return state;
       }
@@ -3413,10 +3415,16 @@
 
       // ---- settings ----------------------------------------------------------
 
+      /** v1.10.44: pull the config key out of a label like 「阈值（context.x）」. */
+      function settingKeyFromLabel(label) {
+        const match = String(label ?? '').match(/[（(]([A-Za-z][A-Za-z0-9_.]*)[）)]/);
+        return match ? match[1] : null;
+      }
+
       function Toggle(props) {
         return h(
           'label',
-          { style: { display: 'flex', alignItems: 'flex-start', gap: 'var(--mem-5)', padding: '8px 0', cursor: props.disabled ? 'default' : 'pointer' } },
+          { style: { display: 'flex', alignItems: 'flex-start', gap: 'var(--mem-5)', padding: '8px 0', cursor: props.disabled ? 'default' : 'pointer' }, 'data-setting-key': settingKeyFromLabel(props.label) || undefined },
           h('input', {
             type: 'checkbox',
             checked: Boolean(props.checked),
@@ -3431,7 +3439,7 @@
       function Field(props) {
         return h(
           'label',
-          { style: { display: 'block', padding: '8px 0' } },
+          { style: { display: 'block', padding: '8px 0' }, 'data-setting-key': settingKeyFromLabel(props.label) || undefined },
           h('div', { style: { fontSize: 'var(--mem-fs-body)', marginBottom: 4 } }, props.label),
           h(
             'div',
@@ -3455,7 +3463,7 @@
       function Select(props) {
         return h(
           'label',
-          { style: { display: 'block', padding: '8px 0' } },
+          { style: { display: 'block', padding: '8px 0' }, 'data-setting-key': settingKeyFromLabel(props.label) || undefined },
           h('div', { style: { fontSize: 'var(--mem-fs-body)', marginBottom: 4 } }, props.label),
           h(
             'select',
@@ -3474,7 +3482,7 @@
       function TextInput(props) {
         return h(
           'label',
-          { style: { display: 'block', padding: '8px 0' } },
+          { style: { display: 'block', padding: '8px 0' }, 'data-setting-key': settingKeyFromLabel(props.label) || undefined },
           h('div', { style: { fontSize: 'var(--mem-fs-body)', marginBottom: 4 } }, props.label),
           h('input', {
             type: 'text',
@@ -3505,7 +3513,7 @@
         };
         return h(
           'label',
-          { style: { display: 'block', padding: '8px 0' }, title: props.hint || '' },
+          { style: { display: 'block', padding: '8px 0' }, title: props.hint || '', 'data-setting-key': settingKeyFromLabel(props.label) || undefined },
           h(
             'div',
             { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--mem-4)', marginBottom: 4 } },
@@ -5358,7 +5366,7 @@
       function MemorySettings() {
         const activeSpace = useActiveSpace();
         const state = useMemoryStats(activeSpace);
-        const configState = useConfig();
+        const configState = useConfig({ pollMs: 15000 });
         const serverConfig = configState.config;
         const shellState = state.state;
         const [draft, setDraft] = React.useState(null);
@@ -5403,6 +5411,20 @@
           window.addEventListener('beforeunload', onBeforeUnload);
           return () => window.removeEventListener('beforeunload', onBeforeUnload);
         }, []);
+        // v1.10.44（设置页 P2）：保存失败如果点名了字段，就滚到那个控件并闪一下。
+        React.useEffect(() => {
+          if (!status || status.tone !== 'error' || !status.key) return undefined;
+          try {
+            const node = document.querySelector(`[data-setting-key="${String(status.key)}"]`);
+            if (!node || typeof node.scrollIntoView !== 'function') return undefined;
+            node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            node.classList.add('mem-setting-hit');
+            const timer = setTimeout(() => node.classList.remove('mem-setting-hit'), 2200);
+            return () => clearTimeout(timer);
+          } catch {
+            return undefined;
+          }
+        }, [status]);
         const groupRefs = React.useRef({});
         // v1.7.2 (fixed): the Host shell gives this page no scroll container of its own, so the
         // two panes are sized from the viewport: measure the shell's top edge once and hand the
@@ -5668,7 +5690,7 @@
               announce('config-changed');
             } else {
               const error = (body && body.error) || {};
-              setStatus({ tone: 'error', text: `${error.code || 'MEM_E_UNKNOWN'}: ${error.message || '保存失败'}${error.key ? `（字段 ${error.key}）` : ''}` });
+      setStatus({ tone: 'error', text: `${error.code || 'MEM_E_UNKNOWN'}: ${error.message || '保存失败'}${error.key ? `（字段 ${error.key}）` : ''}`, key: error.key ?? null });
             }
           } catch (error) {
             setStatus({ tone: 'error', text: String((error && error.message) || error) });
@@ -6041,7 +6063,7 @@ h(
         // view fitting are pure functions, so the tests assert real numbers.
         graphGeometry: { computeLayout, separateOverlaps, layoutWorld, fitView, computeRadius, graphBounds, glowColors, mixHex },
         // v1.10.37: pure settings-page helpers, exported so they are testable without a DOM.
-        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering },
+        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering, settingKeyFromLabel },
         // v1.5.0 pure helpers. The panel/settings can only be exercised in a
         // browser, but these three carry every decision worth locking: the session
         // status line, query filtering (edge consistency) and soft space-follow.

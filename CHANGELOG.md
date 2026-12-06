@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.44] — 2026-12-06
+
+**设置页 P2 收尾：错误能滚到字段、设置页轮询降频。**
+
+- **字段定位**：每个控件从 label 里的「（key）」抽出配置键并挂 `data-setting-key`；
+  保存失败且服务端回了 `error.key` 时，页面滚动到该控件并短暂高亮
+  （`.mem-setting-hit`，2.2 秒后自动消失）。之前只有文案里的“（字段 xxx）”，长表单里仍要自己找。
+- **降频**：`useConfig({ pollMs })` 参数化，设置页用 **15s**（面板仍 3s）；保存后依旧靠
+  `config-changed` 事件立即刷新，不牺牲“改完马上看到”。
+- 测试：`v11044.settings.p2.test.js` 四条（键提取、四个控件都挂属性、滚动+高亮接线、轮询参数），
+  全套 **936/936**。
+
 ## [1.10.43] — 2026-12-06
 
 **倒排索引的截断不再静默：面板卡片 + 状态行 + admin 状态都看得到。**
