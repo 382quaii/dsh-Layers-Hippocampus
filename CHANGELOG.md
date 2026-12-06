@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.39] — 2026-12-06
+
+**设置页 P1/P2 收尾：危险区折叠 + 窄容器导轨 + 错误带字段名。**
+
+- **「高级与危险」折叠区**（默认收起）：逃生舱（强制重置交接）从常调项里收进去；
+  展开后仍是原来的按钮与说明，行为未变，只改披露面；
+- **窄容器**：`≤480px` 时设置页导轨从 148px 竖条变成横向 chip 条（容器查询，复用阶段 2 的 `.mem-ui--box`）；
+- **错误定位**：保存失败时如果服务端回了 `error.key`，横幅显示“（字段 xxx）”，不再只给一句 code；
+- 测试：`v11039.settings.danger.test.js` 三条，全套 **922/922**。
+- 另交付：`docs/ARCHITECTURE.md`（整篇架构，供宣传与接手）。
+
 ## [1.10.38] — 2026-12-06
 
 **设置页 P1：跨字段阈值顺序校验（死参数终于拦在保存前）。**

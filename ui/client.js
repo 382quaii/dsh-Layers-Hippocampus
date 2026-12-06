@@ -61,6 +61,17 @@
 @container (max-width: 480px) {
   .mem-statgrid { grid-template-columns: repeat(2, 1fr); }
   .mem-hide-narrow { display: none; }
+  /* v1.10.39（设置页 P2）：设置页导轨在窄容器里横过来，不再占 148px 竖条。 */
+  .mem-settings-nav {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    flex-direction: row !important;
+    align-self: auto !important;
+    max-height: none !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-right: 0;
+  }
 }
 .mem-ui {
   --mem-1: 2px; --mem-2: 4px; --mem-3: 6px; --mem-4: 8px; --mem-5: 12px; --mem-6: 16px;
@@ -5102,6 +5113,8 @@
             // v1.5.4 ESCAPE HATCH: the recovery path for a stuck handoff. Only
             // state/ is rewritten (baseline + in-flight guard + marker); memories
             // are never touched, so it is always safe to click.
+            // v1.10.39：默认收进 DangerZone，展开后才出现按钮。
+            h(DangerZone, null,
             h(
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap', margin: '2px 0 8px' } },
@@ -5122,6 +5135,7 @@
                     escapeStatus.text,
                   )
                 : null,
+            ),
             ),
             h(Toggle, {
               label: '强制用户授权（context.requireExplicitConsentForTransfer）',
@@ -5205,6 +5219,33 @@
 
 
       /**
+       * v1.10.39（设置页 P1）——「高级与危险」折叠区。
+       *
+       * 逃生舱（强制重置交接）一改就动会话状态基线，不该和常调项平铺在一屏里；
+       * 默认收起，展开时保留原有按钮与说明（不改变任何行为）。
+       */
+      function DangerZone(props) {
+        const [open, setOpen] = React.useState(false);
+        return h(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: 'var(--mem-4)' } },
+          h(
+            'button',
+            {
+              type: 'button',
+              onClick: () => setOpen((value) => !value),
+              'aria-expanded': open,
+              style: { ...smallButtonStyle, textAlign: 'left', width: '100%' },
+            },
+            `${open ? '▾' : '▸'} 高级与危险（默认收起）`,
+          ),
+          open
+            ? props.children
+            : h('div', { style: bodyMutedStyle }, '展开后可强制重置交接状态（逃生舱）。只重置 state/ 下的基线、in-flight 锁与 handoff 标记，不删除任何记忆。'),
+        );
+      }
+
+      /**
        * v1.7.2: the rail. Sticky, narrow, and always the same five (four in 简洁模式) items:
        * a settings page people visit twice a year is not the place for a menu that shrinks
        * and grows with capability flags.
@@ -5213,6 +5254,8 @@
         return h(
           'div',
           {
+            // v1.10.39（设置页 P2）：窄容器里这条导轨变成横向 chip 条（见容器查询）。
+            className: 'mem-settings-nav',
             style: {
               // v1.7.2 (fixed): the rail owns its own scrollbar and stretches to the shell
               // height, so it stays put while the cards scroll in the sibling pane.
@@ -5606,7 +5649,7 @@
               announce('config-changed');
             } else {
               const error = (body && body.error) || {};
-              setStatus({ tone: 'error', text: `${error.code || 'MEM_E_UNKNOWN'}: ${error.message || '保存失败'}` });
+              setStatus({ tone: 'error', text: `${error.code || 'MEM_E_UNKNOWN'}: ${error.message || '保存失败'}${error.key ? `（字段 ${error.key}）` : ''}` });
             }
           } catch (error) {
             setStatus({ tone: 'error', text: String((error && error.message) || error) });
