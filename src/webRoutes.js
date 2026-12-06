@@ -226,6 +226,8 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'tagTree.midGracePeriodDays',
   'tagTree.pruneBatchSize',
   'tagTree.leafDecayFloor',
+  // v1.10.42: how colon namespaces are read in the L1.5 tree ('slash' | 'slash+colon').
+  'tagTree.hierarchy',
   'identity.eventTimePolicy',
 ]);
 

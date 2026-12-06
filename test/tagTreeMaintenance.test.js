@@ -270,6 +270,7 @@ test('toMemoryOptions carries the tagTree group into the Memory config', () => {
     midGracePeriodDays: 30,
     pruneBatchSize: 100,
     leafDecayFloor: 0,
+    hierarchy: 'slash',
   });
 });
 

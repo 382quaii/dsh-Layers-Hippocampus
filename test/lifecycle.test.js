@@ -225,7 +225,7 @@ test('ui payload: the host serves data only, the client half owns rendering', as
     assert.equal(payload.phase, 'ready');
     // The settings form renders the L1.5 knobs from the same uiConfig projection.
     assert.deepEqual(Object.keys(payload.config.tagTree).sort(), [
-      'leafDecayFloor', 'midGracePeriodDays', 'midHalfLifeMultiplier', 'pruneBatchSize',
+      'hierarchy', 'leafDecayFloor', 'midGracePeriodDays', 'midHalfLifeMultiplier', 'pruneBatchSize',
     ]);
     // The graph route carries the ghost metadata for the history view, in the same
     // response as the cached graph (one request, no second pass).

@@ -434,7 +434,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   migration: Object.freeze({ timeoutMs: 600_000 }),
   // L1.5 lifecycle knobs are user-facing on purpose (charter v3.0): no silent
   // hard-coded half-lives. leafDecayFloor 0 keeps the strict forget-driven mode.
-  tagTree: Object.freeze({ midHalfLifeMultiplier: 3.0, midGracePeriodDays: 30, pruneBatchSize: 100, leafDecayFloor: 0 }),
+  tagTree: Object.freeze({ midHalfLifeMultiplier: 3.0, midGracePeriodDays: 30, pruneBatchSize: 100, leafDecayFloor: 0, hierarchy: 'slash' }),
   identity: Object.freeze({ eventTimePolicy: 'content' }),
   // Tool schema pruning: each registered tool's JSON schema is paid on EVERY turn.
   // Default is "everything on" so behaviour is unchanged unless an operator opts
@@ -1553,11 +1553,22 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     }
     return value;
   };
+  // v1.10.42: how the L1.5 tree reads a tag path.
+  //   'slash'       — only `root/mid/leaf`; colon tags (`project:dsh`) stay flat roots.
+  //   'slash+colon' — ALSO read `namespace:name` as root/mid, so an operator whose
+  //                   conventions use colon namespaces gets a real mid level.
+  // Default 'slash' keeps every existing tree byte-identical.
+  const tagTreeHierarchy = requireEnum(
+    treeIn.hierarchy ?? defaults.tagTree.hierarchy,
+    'tagTree.hierarchy',
+    ['slash', 'slash+colon'],
+  );
   const tagTreeConfig = {
     midHalfLifeMultiplier: treeNumber('midHalfLifeMultiplier', defaults.tagTree.midHalfLifeMultiplier, 1, 10),
     midGracePeriodDays: treeNumber('midGracePeriodDays', defaults.tagTree.midGracePeriodDays, 7, 180),
     pruneBatchSize: treeNumber('pruneBatchSize', defaults.tagTree.pruneBatchSize, 10, 500),
     leafDecayFloor: treeNumber('leafDecayFloor', defaults.tagTree.leafDecayFloor, 0, 1),
+    hierarchy: tagTreeHierarchy,
   };
 
   // ---- tool schema pruning (v1.5.3) ---------------------------------------

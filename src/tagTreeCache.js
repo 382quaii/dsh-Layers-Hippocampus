@@ -208,7 +208,7 @@ export class TagTreeCache {
     const previous = this.read();
     const previousTree = treeFromRecord(previous);
 
-    const tree = rebuildTree({ events, now, config: { midHalfLifeMultiplier: config.midHalfLifeMultiplier } });
+    const tree = rebuildTree({ events, now, config: { midHalfLifeMultiplier: config.midHalfLifeMultiplier, hierarchy: config.hierarchy } });
     const { carried } = mergePreviousTree(tree, previousTree, {
       now,
       midGracePeriodDays: config.midGracePeriodDays,

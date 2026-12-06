@@ -3699,6 +3699,8 @@
             midGracePeriodDays: Number(config.tagTree?.midGracePeriodDays),
             pruneBatchSize: Number(config.tagTree?.pruneBatchSize),
             leafDecayFloor: Number(config.tagTree?.leafDecayFloor),
+            // v1.10.42: 'slash'（默认）| 'slash+colon'
+            hierarchy: config.tagTree?.hierarchy,
           },
           // Tool schema pruning: suffixes only (no toolPrefix). Core tools are never
           // persisted as disabled; validation rejects them server-side anyway.
@@ -4961,6 +4963,17 @@
               hint: '层级标签的生死节奏：root 永生、leaf 引用归零即死、mid 在宽限期内变"幽灵"（recall 只给元数据、引导 deep_raw），过期未复活才消亡。四个值都在下一次维护生效。',
               hidden: simpleMode,
             },
+            h(Select, {
+              label: '标签层级解析（tagTree.hierarchy）',
+              hint: 'slash（默认）：只有 a/b/c 这类斜杠标签会拆出 mid；namespace:name（如 project:dsh）保持为扁平 root。slash+colon：同时把命名空间冒号读成两级，mid 层才会长出来。',
+              value: draft.tagTree.hierarchy,
+              options: [
+                { value: 'slash', label: 'slash — 只认斜杠（默认）' },
+                { value: 'slash+colon', label: 'slash+colon — 冒号也当层级' },
+              ],
+              onChange: (value) => edit('tagTree.hierarchy', value),
+              disabled,
+            }),
             h(Slider, {
               label: 'mid 半衰期倍率（tagTree.midHalfLifeMultiplier）',
               hint: 'mid 半衰期 = 倍率 × leaf 半衰期（1 天）。默认 3：mid 比叶子多活 3 倍。调大→幽灵留存更久，历史更完整；调小→层级更快被清理。',
@@ -5627,6 +5640,8 @@
             'tagTree.midGracePeriodDays': Number(draft.tagTree.midGracePeriodDays),
             'tagTree.pruneBatchSize': Number(draft.tagTree.pruneBatchSize),
             'tagTree.leafDecayFloor': Number(draft.tagTree.leafDecayFloor),
+            // v1.10.42: hierarchy mode for the L1.5 tree.
+            'tagTree.hierarchy': draft.tagTree.hierarchy,
             'identity.eventTimePolicy': draft.eventTimePolicy,
           };
           // v1.6.3: 简洁模式只提交可见键，隐藏项在文件里保持原值（不重置为默认值）。

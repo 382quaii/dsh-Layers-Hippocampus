@@ -16,14 +16,27 @@ export const DAY_MS = 86_400_000;
 export const MID_DECAY_FLOOR = 0.05;
 export const FLAT_PREFIX = 'flat:';
 
+/**
+ * v1.10.42: hierarchy mode.
+ *   'slash'        (default)  only `root/mid/leaf`; every colon tag is a flat root.
+ *   'slash+colon'  ALSO read `namespace:name` as a two-level path
+ *                  (`project:dsh` -> root 'project', mid 'dsh').
+ * The mode is config, not a hard-coded behaviour: flat tags are still protected and
+ * the default keeps every existing tree byte-identical.
+ */
 export function isFlatTag(tag) {
   return !String(tag).includes('/');
 }
 
 /** Split one tag into the three-level path (or null for a flat tag). */
-export function parseTagPath(tag) {
+export function parseTagPath(tag, { colon = false } = {}) {
   const text = String(tag ?? '');
-  if (!text || isFlatTag(text)) return null;
+  if (!text) return null;
+  if (colon && !text.includes('/')) {
+    const match = text.match(/^([A-Za-z0-9_-]{2,32}):([^:]{1,64})$/);
+    if (match) return { root: match[1], mid: match[2], leaf: null };
+  }
+  if (isFlatTag(text)) return null;
   const parts = text.split('/').filter(Boolean);
   if (parts.length === 0) return null;
   if (parts.length === 1) return null;
@@ -48,6 +61,7 @@ export function rebuildTree({ events = [], parents = {}, now = 0, config = {} } 
   const nodes = new Map();
   const parentMap = parents || {}; // optional: { mid: root } for tags that need a hint
   const midHalfLifeDays = Number.isFinite(config?.midHalfLifeMultiplier) ? config.midHalfLifeMultiplier : 3;
+  const colon = config?.hierarchy === 'slash+colon';
   const touch = (level, name, parentId, halfLifeDays) => {
     const id = `${level}:${name}`;
     let node = nodes.get(id);
@@ -62,7 +76,7 @@ export function rebuildTree({ events = [], parents = {}, now = 0, config = {} } 
     for (const tag of tags) {
       // v1.5.6: reserved bookkeeping tags are not part of the user's tag tree.
       if (isSystemReservedTag(tag)) continue;
-      const path = parseTagPath(tag);
+      const path = parseTagPath(tag, { colon });
       if (!path) {
         const flat = touch('root', String(tag), null, Infinity);
         flat.flat = true;

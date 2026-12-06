@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.42] — 2026-12-06
+
+**标签树的 mid 层：不是 bug，是缺一条“冒号命名空间”的读法。**
+
+现场：`tag-tree.json` 是 106 root / 0 mid / 0 leaf。`parseTagPath` 只按 `/` 拆层，
+而现有标签几乎都是 `project:dsh`、`lesson` 这类扁平写法 → 全部成为受保护的扁平 root，
+mid 永远不会出现。
+
+- 新增 `tagTree.hierarchy`（`slash` 默认 / `slash+colon`）：`slash+colon` 时把
+  `namespace:name` 读成两级（`project:dsh` → root `project` + mid `dsh`），mid 层才会长出来；
+- 默认值 `slash` 保证现有树**逐字节不变**；切到 `slash+colon` 后下一次 `maintain` 重建生效；
+- 设置页「标签树」组新增下拉；HTTP 可编辑；`parseTagPath(tag, {colon})` 纯函数带参数；
+- 测试：`v11042.tagtree.hierarchy.test.js` 四条（两种模式分层、枚举校验、设置页接线），
+  并更新两处 enumerating 断言，全套 **930/930**。
+
 ## [1.10.41] — 2026-12-06
 
 **Dream 的“非 JSON 回复”只纠正一次，而不是立刻降级。**
