@@ -22,6 +22,14 @@ test('v11030 ui: the stat grid is auto-fit and its cards no longer carry a flex 
   assert.ok(!source.includes("flex: '1 1 120px'"), 'StatCard must not carry its own flex basis');
 });
 
+test('v11030 ui: the grid keeps its own basis as the flex item of the ring+stats row', () => {
+  // Live regression (2026-12-06): dropping the basis made the grid shrink to content, so
+  // auto-fit could only ever produce one column. The basis belongs to the container, not
+  // to the cards.
+  assert.match(source, /className: 'mem-statgrid', style: \{ flex: '1 1 320px', minWidth: 0 \}/);
+  assert.match(source, /display: 'flex', gap: 'var\(--mem-5\)', flexWrap: 'wrap', alignItems: 'flex-start'/);
+});
+
 test('v11030 ui: the narrow breakpoint is a container query on a real box', () => {
   assert.match(source, /\.mem-ui--box \{[^}]*container-type: inline-size/);
   assert.match(source, /@container \(max-width: 480px\)/);

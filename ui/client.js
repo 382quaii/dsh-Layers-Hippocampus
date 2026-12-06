@@ -3124,14 +3124,17 @@
           ),
           h(
             'div',
-            { style: { display: 'flex', gap: 'var(--mem-5)', flexWrap: 'wrap' } },
+            { style: { display: 'flex', gap: 'var(--mem-5)', flexWrap: 'wrap', alignItems: 'flex-start' } },
             h(StorageRing, {
               used: storage.diskBytes || 0,
               budget: (payload.config && payload.config.storageBudgetMb ? payload.config.storageBudgetMb : DEFAULT_BUDGET_MB) * 1024 * 1024,
             }),
             h(
               'div',
-              { className: 'mem-statgrid' },
+              // v1.10.30: the grid decides the column count, but this element is still the
+              // flex ITEM of the ring+stats row — it must keep a basis, or it shrinks to
+              // content and auto-fit can only produce one column (seen live 2026-12-06).
+              { className: 'mem-statgrid', style: { flex: '1 1 320px', minWidth: 0 } },
               h(StatCard, { label: '总记忆数', value: fmtNumber(global.events), hint: '当前空间日志内事件' }),
               h(StatCard, { label: '活跃标签', value: fmtNumber(global.activeTags), hint: '当前空间常驻集合' }),
               h(StatCard, { label: '累计节省 Token', value: fmtNumber(tokens.cumulativeSavedTokens), hint: `${fmtNumber(tokens.evictedBlocks)} 块已驱逐` }),

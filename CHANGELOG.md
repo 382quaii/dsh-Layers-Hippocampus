@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.31] — 2026-12-06
+
+**修复阶段 2 的现场回归：指标卡只剩一列（2026-12-06 截图）。**
+
+阶段 2 把统计容器换成 `.mem-statgrid` 时，顺手删掉了它的 `flex: 1 1 320px`——但那不是卡片的
+尺寸，是**这一列作为“环 + 统计”外层 flex 行的 flex 项**的基准。没有基准 → 列宽度收缩到内容
+（约 205px）→ `auto-fit minmax(132px,1fr)` 只能排出一列，于是 8 张卡竖着排成一条，右侧大片空白。
+
+- 统计容器恢复 `flex: 1 1 320px; minWidth: 0`（网格列数仍由 `.mem-statgrid` 决定）；
+- 外层“环 + 统计”行加 `alignItems: 'flex-start'`，环卡不再被拉成整列高度；
+- 测试补一条：网格容器必须保留自己的 flex 基准（防止再次被当成“卡片样式”删掉）。
+
 ## [1.10.30] — 2026-12-06
 
 **UI 阶段 2：指标卡改自适应网格 + 窄容器断点（抽屉里不再挤成两列）。**
