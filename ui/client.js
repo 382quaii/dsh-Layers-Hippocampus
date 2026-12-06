@@ -38,6 +38,75 @@
       }
       const h = React.createElement;
 
+      // v1.10.28 (UI 阶段 0) —— 视觉 token + 按钮四态。
+      //
+      // 现场体检（2026-12-05，session-8d8bc7a6 的方案）：client.js 里 8 档字号、6 档圆角、
+      // 8 档间距、9 种手调灰，且 hover 0 处、focus-visible 0 处 —— 因为全部是内联 style，
+      // 而内联 style 无法表达 :hover / :focus-visible / @container。所以视觉优化的第一步
+      // 不是调颜色，而是补一层 CSS；这里只做**最小可用**的一层：
+      //   - token（尺寸/字号/圆角/字体/语义色）挂在 .mem-ui 上；
+      //   - 各 surface 用 display:contents 包一层 .mem-ui，不改变宿主布局；
+      //   - 按钮补齐 hover / active / focus-visible / disabled 四态。
+      // 阶段 1+（labelStyle 拆分、三级卡片、图谱 currentColor）另做。
+      const MEM_UI_CSS = String.raw`
+.mem-ui { display: contents; }
+.mem-ui {
+  --mem-1: 2px; --mem-2: 4px; --mem-3: 6px; --mem-4: 8px; --mem-5: 12px; --mem-6: 16px;
+  --mem-fs-caption: 11px; --mem-fs-sm: 12px; --mem-fs-body: 13px; --mem-fs-title: 16px; --mem-fs-display: 20px;
+  --mem-r-sm: 6px; --mem-r-md: 8px; --mem-r-lg: 12px; --mem-r-pill: 999px;
+  --mem-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mem-raised: var(--dsh-surface-raised, rgba(127,127,127,0.08));
+  --mem-sunken: var(--dsh-surface, rgba(127,127,127,0.04));
+  --mem-line:   var(--dsh-border-subtle, rgba(127,127,127,0.22));
+  --mem-text:   var(--dsh-text-primary, currentColor);
+  --mem-muted:  var(--dsh-text-muted, rgba(127,127,127,0.9));
+  --mem-accent: var(--dsh-accent, #4f8cff);
+  --mem-ok:     var(--dsh-success, #38a169);
+  --mem-warn:   var(--dsh-warning, #d99b2b);
+  --mem-danger: var(--dsh-danger, #d9534f);
+  --mem-focus:  color-mix(in oklab, var(--mem-accent) 70%, transparent);
+}
+.mem-ui button:not([disabled]) {
+  transition: background-color .12s ease-out, border-color .12s ease-out, transform .06s ease-out;
+}
+.mem-ui button:hover:not([disabled]) {
+  border-color: var(--mem-accent) !important;
+  background: var(--mem-sunken) !important;
+}
+.mem-ui button:active:not([disabled]) { transform: translateY(.5px); }
+.mem-ui button:focus-visible { outline: 2px solid var(--mem-focus); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .mem-ui button { transition: none !important; }
+}
+`;
+      let memUiStyleInstalled = false;
+      /** Idempotent, never throws (hard rule 2: the factory must not break the Web boot). */
+      function ensureMemUiStyles() {
+        if (memUiStyleInstalled) return;
+        try {
+          if (typeof document === 'undefined' || !document.head || typeof document.createElement !== 'function') return;
+          if (document.querySelector('style[data-mem-ui]')) {
+            memUiStyleInstalled = true;
+            return;
+          }
+          const style = document.createElement('style');
+          style.setAttribute('data-mem-ui', '');
+          style.textContent = MEM_UI_CSS;
+          document.head.appendChild(style);
+          memUiStyleInstalled = true;
+        } catch {
+          /* styles are cosmetic: a failure must not stop the panel */
+        }
+      }
+
+      /** Wrap a surface so the CSS scope exists without changing the host's layout. */
+      const memSurface = (Component) =>
+        function MemUiSurface(props) {
+          ensureMemUiStyles();
+          return h('div', { className: 'mem-ui' }, h(Component, props));
+        };
+
+
       const API = {
         stats: '/api/hippocampus/stats',
         config: '/api/hippocampus/config',
@@ -5611,6 +5680,7 @@ h(
             slots = null;
           }
           if (!slots || typeof slots.inject !== 'function' || typeof slots.register !== 'function') return;
+          ensureMemUiStyles();
 
           const mount = (name, options, component, onInjected = null) => {
             try {
@@ -5623,7 +5693,7 @@ h(
                       report(`inject hook ${name}`, error);
                     }
                   }
-                  return slots.register({ name, ...options }, component);
+                  return slots.register({ name, ...options }, memSurface(component));
                 } catch (error) {
                   report(`register ${name}`, error);
                   return undefined;

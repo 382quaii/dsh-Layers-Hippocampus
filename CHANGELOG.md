@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.28] — 2026-12-06
+
+**UI 阶段 0：补一层 CSS —— 视觉 token + 按钮四态（来自 8d8bc7a6 的视觉方案）。**
+
+背景：`ui/client.js` 里 8 档字号、6 档圆角、8 档间距、9 种手调灰，且 hover 0 处、
+focus-visible 0 处——因为所有样式都是内联 `style`，而内联 style 无法表达
+`:hover` / `:focus-visible` / `@container`。所以视觉优化的第一步是补 CSS 层，不是调颜色。
+
+- 新增 `MEM_UI_CSS`（单个可检查的 `String.raw` 字符串）：尺寸阶、5 档字号、3 档圆角 + pill、
+  `--mem-mono`、语义色（补 `--mem-raised/sunken/line/ok/warn/danger/focus`）。
+- 按钮补齐四态：hover（边框 accent + sunken 背景）、active（下沉 0.5px）、
+  focus-visible（2px 焦点环）、disabled（宿主样式不动）；`prefers-reduced-motion` 关闭过渡。
+- 作用域：`memSurface()` 在**每个 surface 外**包一层 `.mem-ui`，且 `display: contents`，
+  不改宿主布局；注入幂等（`style[data-mem-ui]` 去重）、失败不抛（factory 不许炸 Web boot）。
+- 静态样张（先看效果再落地）：`docs/visual-tokens.html`。
+- 测试：`v11028.ui.tokens.test.js` 三条（token/四态/作用域/幂等注入），全套 891/891。
+
 ## [1.10.27] — 2026-12-06
 
 **借鉴 weave 的两条工程做法（只借工程，不借它的压缩架构）。**
