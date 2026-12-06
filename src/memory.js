@@ -55,6 +55,7 @@ import { TempSemanticStore } from './semantic/tempSemantic.js';
 import { ContextEngine } from './context/contextEngine.js';
 import { HANDOFF_CLEAR_RATIO, relievedDecision, rehandoffDecision } from './context/windowGuard.js';
 import { FOLD_MARKER, stripFoldPointers } from './context/smartPrune.js';
+import { composeHandoffSummary, extractConstraints } from './context/constraints.js';
 import { DEFAULT_SPACE_ID, SpaceRouter, normaliseSpaceId, validateNewSpaceId } from './spaces/singleSpace.js';
 import { nextRun, parseCron } from './cron.js';
 
@@ -2609,19 +2610,21 @@ export class Memory {
     const points = sourceTexts.map((text) => firstSentence(text)).filter(Boolean).slice(-5);
     const names = extractNames(sourceTexts.join('\n'));
     const tasks = extractTasks(sourceTexts.join('\n'));
+    // v1.10.26: hard constraints are extracted by REGEX and pinned verbatim. They are the
+    // part a compressed conversation loses most expensively — a port, a profile name, a
+    // "never force-push" — and the fixture is deliberately model-free.
+    const constraints = extractConstraints(sourceTexts);
     const tags = new Set([FOLDED_TAG, 'folded_summary', HANDOFF_TAG]);
     for (const block of eligibleBlocks) if (block.kind && block.kind !== 'recall') tags.add(`kind:${block.kind}`);
-    const content = [
-      `交接摘要（${new Date(now).toISOString().slice(0, 10)}，tokens≈${native.tokens}/${native.nativeTokenLimit}，ratio=${native.ratio}）`,
-      points.length ? `要点：${points.join('；')}` : '要点：无',
-      names.length ? `人名：${names.join('、')}` : null,
-      tasks.length ? `任务：${tasks.join('、')}` : null,
-      `会话：${usage.sessionId ?? '(context-window)'}`,
-    ]
-      .filter(Boolean)
-      .join('；')
-      // Hard cap: a handoff summary must stay small; recursion used to grow it.
-      .slice(0, 1200);
+    const content = composeHandoffSummary({
+      header: `交接摘要（${new Date(now).toISOString().slice(0, 10)}，tokens≈${native.tokens}/${native.nativeTokenLimit}，ratio=${native.ratio}）`,
+      constraints,
+      points,
+      names,
+      tasks,
+      session: usage.sessionId ?? '(context-window)',
+      maxChars: 1200,
+    });
     try {
       const result = await this._rememberLocal({
         content,

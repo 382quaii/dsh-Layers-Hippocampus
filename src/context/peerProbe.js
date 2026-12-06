@@ -14,7 +14,7 @@
  */
 
 /** Ids we recognise as "someone else folds turns". */
-const FOREIGN_FOLDER_NAMES = ['dsh-context-fold', 'context-fold'];
+const FOREIGN_FOLDER_NAMES = ['dsh-context-fold', 'context-fold', 'dsh-compaction-weave', 'compaction-weave'];
 const HOST_COMPACTION_NAMES = ['dsh-compaction-basic', 'compaction-basic'];
 
 /**

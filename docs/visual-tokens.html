@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>海马体 · 视觉 token 样张（阶段 0）</title>
+<style>
+  /* ========= 1. token 层：宿主 --dsh-* 之上补自己的尺度 ========= */
+  :root {
+    color-scheme: light dark;
+    --mem-1: 2px; --mem-2: 4px; --mem-3: 6px; --mem-4: 8px; --mem-5: 12px; --mem-6: 16px;
+
+    --mem-fs-caption: 11px;
+    --mem-fs-sm: 12px;
+    --mem-fs-body: 13px;
+    --mem-fs-title: 16px;
+    --mem-fs-display: 20px;
+
+    --mem-r-sm: 6px; --mem-r-md: 8px; --mem-r-lg: 12px; --mem-r-pill: 999px;
+    --mem-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --mem-raised: var(--dsh-surface-raised, rgba(127,127,127,.08));
+    --mem-sunken: var(--dsh-surface, rgba(127,127,127,.04));
+    --mem-line:   var(--dsh-border-subtle, rgba(127,127,127,.22));
+    --mem-text:   var(--dsh-text-primary, currentColor);
+    --mem-muted:  var(--dsh-text-muted, rgba(127,127,127,.9));
+    --mem-accent: var(--dsh-accent, #4f8cff);
+    --mem-ok:     var(--dsh-success, #38a169);
+    --mem-warn:   var(--dsh-warning, #d99b2b);
+    --mem-danger: var(--dsh-danger, #d9534f);
+    --mem-focus:  color-mix(in oklab, var(--mem-accent) 70%, transparent);
+  }
+  /* 演示用深/浅主题底：真实插件跟随宿主，不写死 */
+  body { margin: 0; font: var(--mem-fs-body)/1.55 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+         color: var(--mem-text); background: var(--mem-sunken); }
+  body[data-theme="light"] { --dsh-surface: #ffffff; --dsh-surface-raised: #f5f6f8;
+    --dsh-border-subtle: #e3e6ea; --dsh-text-primary: #1d2125; --dsh-text-muted: #5b6470;
+    --dsh-accent: #2f6fed; --dsh-success: #1f8a53; --dsh-warning: #a86a00; --dsh-danger: #c0392b; }
+  body[data-theme="dark"] { --dsh-surface: #101317; --dsh-surface-raised: #191d23;
+    --dsh-border-subtle: #2a3038; --dsh-text-primary: #e8ecf1; --dsh-text-muted: #9aa4b0;
+    --dsh-accent: #6ea0ff; --dsh-success: #4cc38a; --dsh-warning: #e0a63c; --dsh-danger: #ff6b61; }
+
+  /* ========= 2. 布局 ========= */
+  .stage { max-width: 980px; margin: 0 auto; padding: var(--mem-6); display: grid; gap: var(--mem-6); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: var(--mem-3); align-items: center; }
+  .stage-title { font-size: var(--mem-fs-display); font-weight: 650; margin: 0; }
+  .stage-sub { font-size: var(--mem-fs-sm); color: var(--mem-muted); margin: 0 0 var(--mem-5); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--mem-4); align-items: center; }
+  .grid { display: grid; gap: var(--mem-4); grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+
+  /* ========= 3. 三级视觉层级 ========= */
+  .mem-section { display: grid; gap: var(--mem-4); padding-top: var(--mem-5); border-top: 1px solid var(--mem-line); }
+  .mem-section > h2 { margin: 0; font-size: var(--mem-fs-title); font-weight: 600; }
+  .mem-card { background: var(--mem-raised); border: 1px solid var(--mem-line);
+              border-radius: var(--mem-r-lg); padding: var(--mem-5); }
+  .mem-card[data-tone="danger"] { border-color: var(--mem-danger); }
+  .mem-card[data-tone="ok"] { border-color: var(--mem-ok); }
+  .mem-row { display: grid; gap: var(--mem-1); padding: var(--mem-2) 0; font-size: var(--mem-fs-sm); }
+  .mem-row + .mem-row { border-top: 1px solid var(--mem-line); }
+
+  /* ========= 4. 按钮四态（阶段 0 的主角） ========= */
+  .mem-btn {
+    display: inline-flex; align-items: center; gap: var(--mem-2);
+    padding: 4px 10px; border-radius: var(--mem-r-md);
+    border: 1px solid var(--mem-line); background: transparent; color: var(--mem-text);
+    font-size: var(--mem-fs-sm); font-family: inherit; cursor: pointer;
+    transition: background-color .12s ease-out, border-color .12s ease-out, transform .06s ease-out;
+  }
+  .mem-btn:hover:not(:disabled)  { background: var(--mem-sunken); border-color: var(--mem-accent); }
+  .mem-btn:active:not(:disabled) { transform: translateY(.5px); }
+  .mem-btn:focus-visible         { outline: 2px solid var(--mem-focus); outline-offset: 1px; }
+  .mem-btn:disabled              { opacity: .5; cursor: not-allowed; }
+  .mem-btn[data-variant="primary"] { border-color: var(--mem-accent); color: var(--mem-accent); }
+  .mem-btn[data-variant="danger"]  { border-color: var(--mem-danger); color: var(--mem-danger); }
+
+  /* ========= 5. 排版 ========= */
+  .caption { font-size: var(--mem-fs-caption); color: var(--mem-muted); }
+  .hint    { font-size: var(--mem-fs-caption); color: color-mix(in oklab, var(--mem-muted) 85%, var(--mem-text)); line-height: 1.5; }
+  .num     { font-family: var(--mem-mono); font-variant-numeric: tabular-nums; }
+
+  /* ========= 6. 响应式（容器查询） ========= */
+  .mem-wrap { container-type: inline-size; }
+  @container (max-width: 480px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .mem-hide-narrow { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mem-btn { transition: none; }
+  }
+</style>
+</head>
+<body data-theme="dark">
+<div class="mem-wrap">
+<div class="stage">
+  <div>
+    <h1 class="stage-title">海马体 · 视觉 token 样张</h1>
+    <p class="stage-sub">阶段 0：token 表 + 三级卡片 + 按钮四态。切换主题、悬停/聚焦按钮、把窗口拖到 480px 以下看容器查询。</p>
+  </div>
+
+  <div class="toolbar">
+    <button class="mem-btn" onclick="document.body.dataset.theme='dark'">深色</button>
+    <button class="mem-btn" onclick="document.body.dataset.theme='light'">浅色</button>
+    <button class="mem-btn" data-variant="primary" onclick="alert('primary')">主要操作</button>
+    <button class="mem-btn" data-variant="danger" onclick="alert('danger')">危险操作</button>
+    <button class="mem-btn" disabled>禁用态</button>
+    <span class="hint mem-hide-narrow">Tab 键走一遍：焦点环应可见；悬停：边框变 accent；按下：下沉 0.5px。</span>
+  </div>
+
+  <section class="mem-section">
+    <h2>数据卡（一级：真正要看的指标）</h2>
+    <div class="grid">
+      <div class="mem-card"><div class="caption">记忆总量</div><div class="num" style="font-size:var(--mem-fs-display)">1,284</div></div>
+      <div class="mem-card"><div class="caption">今日新增</div><div class="num" style="font-size:var(--mem-fs-display)">37</div></div>
+      <div class="mem-card" data-tone="ok"><div class="caption">交接状态</div><div class="num" style="font-size:var(--mem-fs-display)">已固化</div></div>
+      <div class="mem-card" data-tone="danger"><div class="caption">待删除</div><div class="num" style="font-size:var(--mem-fs-display)">2</div></div>
+    </div>
+  </section>
+
+  <section class="mem-section">
+    <h2>行级明细（三级：排障数据）</h2>
+    <div class="mem-card" style="background:transparent;border-style:dashed">
+      <div class="mem-row"><span>最近记忆</span><span class="num">ev_f76161…</span><span class="caption">2026-12-05 21:4x</span></div>
+      <div class="mem-row"><span>折叠释放</span><span class="num">6,311 token</span><span class="caption">backoff 15m</span></div>
+      <div class="mem-row"><span>压缩通道</span><span class="num">pointer</span><span class="caption">lastRelease 1.2%</span></div>
+    </div>
+  </section>
+
+  <section class="mem-section">
+    <h2>排版尺度</h2>
+    <div class="mem-card">
+      <p class="caption">caption 11px —— 标签、时间戳</p>
+      <p style="font-size:var(--mem-fs-sm);margin:0">sm 12px —— 次要信息、hint</p>
+      <p style="font-size:var(--mem-fs-body);margin:0">body 13px / 1.55 —— 正文唯一档</p>
+      <p style="font-size:var(--mem-fs-title);margin:0;font-weight:600">title 16px —— 分区标题</p>
+      <p class="hint">hint 11px：对比度用 color-mix 提到 4.5:1 以上，长句在窄容器自动隐藏（.mem-hide-narrow）。</p>
+    </div>
+  </section>
+</div>
+</div>
+</body>
+</html>

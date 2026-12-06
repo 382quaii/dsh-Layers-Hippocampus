@@ -4,6 +4,32 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.26] — 2026-12-06
+
+**交接骨架里加一行「约束」，并把 dsh-compaction-weave 认成折叠者。**
+
+### 1. 约束保留（借鉴 dsh-compaction-weave 的 A1，但只借确定性部分）
+
+压缩后最贵的丢失不是“聊了什么”，而是“不能再做什么”：端口、profile 名、插件目录、
+`禁止强推已发布的 tag`。新增 `src/context/constraints.js`：
+
+- `extractConstraints()`：正则逐字提取 —— 禁令整句（中英）、`--flag`、绝对/仓库路径、
+  端口；每条 ≤120 字、最多 6 条、去重，**不经过任何模型**；
+- `composeHandoffSummary()`：约束行排在抬头之后（**第二行**）。1200 字上限截的是尾部，
+  硬约束不许被截掉（K2 用溢出用例锁住）。
+
+### 2. 认领 weave（这条是防御，不是功能）
+
+`peerProbe` 原来只认 `dsh-context-fold` / `context-fold`。Weave 是专职压缩插件（README 明写
+“严禁与其他压缩插件同时启用”），不认它 → 装了会让两个折叠者同时动 surface，正是我们刚
+修过的那类事故。现已加入 `dsh-compaction-weave` / `compaction-weave`：`ownership=auto` 时
+折叠让位给它，记忆与交接照旧。
+
+### Tests
+
+`test/v2030.constraints.test.js`（5 例：提取 / 空输入不发明 / 截断保住约束 / 真实骨架带约束 /
+weave 认领）。全套 **884/884**。
+
 ## [1.10.25] — 2026-12-06
 
 **折叠写坏了一个会话：替换件不许继承「压缩检查点」的 source。**
