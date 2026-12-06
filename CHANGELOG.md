@@ -4,6 +4,26 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.36] — 2026-12-06
+
+**设置页配置审计：A 批新增的 5 个开关此前根本存不进宿主。**
+
+审计方法：把 `save()` 实际发送的 71 个 patch key 与 `EDITABLE_CONFIG_KEYS` 逐一对照
+（用 `validatePatch` 直接探针，而不是读代码猜）。结果：
+
+| 键 | 之前 | 现在 |
+|---|---|---|
+| `context.compaction.mode` | `validatePatch` 直接拒绝（not editable） | 可编辑 + 设置页下拉（pointer/host/off） |
+| `handoff.mode` | 同上 | 可编辑 + 下拉（new-session/relay，默认 new-session） |
+| `context.liveCompact.toolResultChars` | 同上 | 可编辑 + 数字输入（0 = 只用 200k） |
+| `context.liveCompact.protectTurns` | 同上 | 可编辑 + 数字输入（0–10） |
+| `context.smartPrune.includeAssistant` | 同上 | 可编辑 + 开关 |
+
+- 新增测试 `v11036.settings.audit.test.js`（4 条），其中一条是**防漂移**：
+  `save()` 里出现的每个 patch key 必须在该清单里——以后加键忘登记会直接红。
+- 同时遵守既有契约（测试 B5“表单不自造默认值”）：draft 只读 GET /config 送来的值。
+- 全套 **911/911**。
+
 ## [1.10.35] — 2026-12-06
 
 **UI 阶段 4：无障碍与降级（aria / reduced-motion / 空错态），四阶段收尾。**

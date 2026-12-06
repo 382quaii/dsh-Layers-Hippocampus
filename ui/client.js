@@ -3715,9 +3715,18 @@
             smartPruneEnabled: (config.context && config.context.smartPrune ? config.context.smartPrune.enabled !== false : true),
             smartPruneOnceFoldAt: Number(config.context?.smartPrune?.onceFoldAt),
             liveCompactEnabled: (config.context && config.context.liveCompact ? config.context.liveCompact.enabled !== false : true),
+            // v1.10.36: the knobs added by the A-batch work finally reach the settings page.
+            // Before this, `compaction.mode`, `handoff.mode`, the tool-result threshold and
+            // the live-turn protection were only settable by hand-editing the profile.
+            compactionMode: config.context?.compaction?.mode,
+            liveCompactToolResultChars: Number(config.context?.liveCompact?.toolResultChars),
+            liveCompactProtectTurns: Number(config.context?.liveCompact?.protectTurns),
+            smartPruneIncludeAssistant: Boolean(config.context?.smartPrune?.includeAssistant),
           },
           // v1.9.13: coordinator budgets (ms). 0 for minInterval = no wall-clock floor.
           handoff: {
+            // v1.10.36: relay is opt-in; the default stays "open a new conversation".
+            mode: config.handoff?.mode,
             minIntervalMs: Number(config.handoff?.minIntervalMs),
             requestBudgetMs: Number(config.handoff?.requestBudgetMs),
             failFastBudgetMs: Number(config.handoff?.failFastBudgetMs),
@@ -4644,9 +4653,58 @@
               onChange: (value) => edit('context.liveCompactEnabled', value),
               disabled,
             }),
+            h(Select, {
+              label: '折叠通道（context.compaction.mode）',
+              hint: 'pointer（默认）：自家逐节点折叠，不依赖宿主后端；host：把就地压缩交给官方 ctx.compaction（宿主 compaction-basic 在 0.8 用摘要替换整段）；off：完全不折。host 模式下没有后端会自动回落 pointer。',
+              value: draft.context.compactionMode,
+              options: [
+                { value: 'pointer', label: 'pointer — 自家折叠（默认）' },
+                { value: 'host', label: 'host — 交给宿主 compaction' },
+                { value: 'off', label: 'off — 完全不折' },
+              ],
+              onChange: (value) => edit('context.compactionMode', value),
+              disabled,
+            }),
             h(Field, {
-              label: '请求路径最多等待交接（handoff.requestBudgetMs）',
-              hint: '毫秒。超时即放行请求，蒸馏在后台继续；这是「不回话」的直接解药，调大等于让它更久地卡住这一轮。',
+              label: '单个工具结果折叠阈值（context.liveCompact.toolResultChars）',
+              hint: '字符数。超过它的 tool/result 会在下一个请求边界折成「头 + 尾 + 指针」，不必等压力；0 = 只用 thresholdChars（200k）。默认 8000。',
+              value: draft.context.liveCompactToolResultChars,
+              min: 0,
+              max: 200000,
+              step: 1000,
+              onChange: (value) => edit('context.liveCompactToolResultChars', value),
+              disabled,
+            }),
+            h(Field, {
+              label: '最近几轮工具输出保持原样（context.liveCompact.protectTurns）',
+              hint: '默认 2：模型刚执行完的工具输出必须完整可见，否则等于“刚拿到就失忆”。0 = 连当前轮也折。',
+              value: draft.context.liveCompactProtectTurns,
+              min: 0,
+              max: 10,
+              step: 1,
+              onChange: (value) => edit('context.liveCompactProtectTurns', value),
+              disabled,
+            }),
+            h(Toggle, {
+              label: '允许折叠助手消息（context.smartPrune.includeAssistant）',
+              hint: '默认关。开启后 assistant/message 也参与折叠（只改 content、不带 sourceEventSeqs）；长会话可折份额从约 59% 升到约 96%。',
+              checked: draft.context.smartPruneIncludeAssistant,
+              onChange: (value) => edit('context.smartPruneIncludeAssistant', value),
+              disabled,
+            }),
+            h(Select, {
+              label: '交接之后怎么继续（handoff.mode）',
+              hint: 'new-session（默认）：写交接标记、提示新建对话续接；relay：摘要落库后把「交接骨架」注入当前会话，不换会话（实验性，先小范围验证）。',
+              value: draft.handoff.mode,
+              options: [
+                { value: 'new-session', label: 'new-session — 新建对话续接（默认）' },
+                { value: 'relay', label: 'relay — 本会话内继续（实验性）' },
+              ],
+              onChange: (value) => edit('handoff.mode', value),
+              disabled,
+            }),
+            h(Field, {
+              label: '请求路径最多等待交接（handoff.requestBudgetMs）',              hint: '毫秒。超时即放行请求，蒸馏在后台继续；这是「不回话」的直接解药，调大等于让它更久地卡住这一轮。',
               value: draft.handoff.requestBudgetMs,
               min: 300,
               max: 5000,
@@ -5344,6 +5402,13 @@
             'context.smartPrune.enabled': Boolean(draft.context.smartPruneEnabled),
             'context.smartPrune.onceFoldAt': Number(draft.context.smartPruneOnceFoldAt),
             'context.liveCompact.enabled': Boolean(draft.context.liveCompactEnabled),
+            // v1.10.36: the A-batch knobs are now writable from the settings page (and the
+            // route list below accepts them).
+            'context.compaction.mode': draft.context.compactionMode,
+            'context.liveCompact.toolResultChars': Number(draft.context.liveCompactToolResultChars),
+            'context.liveCompact.protectTurns': Number(draft.context.liveCompactProtectTurns),
+            'context.smartPrune.includeAssistant': Boolean(draft.context.smartPruneIncludeAssistant),
+            'handoff.mode': draft.handoff.mode,
             'handoff.minIntervalMs': Number(draft.handoff.minIntervalMs),
             'handoff.requestBudgetMs': Number(draft.handoff.requestBudgetMs),
             'handoff.failFastBudgetMs': Number(draft.handoff.failFastBudgetMs),

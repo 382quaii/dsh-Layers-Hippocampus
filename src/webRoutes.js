@@ -142,6 +142,13 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'context.smartPrune.keepRecentTurns',
   'context.smartPrune.minChars',
   'context.smartPrune.maxNodes',
+  // v1.10.36 (settings audit): the A-batch knobs were added to the resolver but never to
+  // this list, so the settings page could not save them — validatePatch rejected them.
+  'context.smartPrune.includeAssistant',
+  'context.compaction.mode',
+  'context.liveCompact.toolResultChars',
+  'context.liveCompact.protectTurns',
+  'handoff.mode',
   // v1.9.13 — the 1.9.8–1.9.11 knobs become the operator's. All of them are bounded,
   // reversible, and have a visible effect in the status card; keeping them file-only
   // meant the four most confusing behaviours of this plugin had no switch in the UI.
