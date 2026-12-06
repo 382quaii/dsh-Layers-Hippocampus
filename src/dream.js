@@ -753,6 +753,9 @@ export class DreamEngine {
       sourceEventIds,
       fallbackReason,
       errorCode: failure?.code ?? null,
+      // v1.10.40: the distilled text travels with the result so the L2.5 observer
+      // (memory.executeDream) can quarantine it instead of losing it.
+      summary,
     };
   }
 

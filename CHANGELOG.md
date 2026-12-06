@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.40] — 2026-12-06
+
+**L3 语义层终于有生产者：按已敲定的规则把 Dream 接进 L2.5 晋升链。**
+
+现场审计：`semanticSummaries = 0`、`semantic/` 目录 0 文件。原因不是阈值配错，而是两条入口都没走到：
+删除围栏从未触发（tombstones 1 条、无待删任务），而 **Dream 只产出 L2 合并记录，从不写 L3**
+（`src/dream.js` 里没有任何 `semanticStore` 调用）——`ARCHITECTURE.zh.md` 里“Dream → L3”的箭头与实现不符。
+
+按已定稿规则（L2.5 隔离层：到期时「最后窗口内被强化 且 `hitCount ≥ 2`」→ 晋升 L3；否则物理删除，无第三态）：
+
+- `_distillGroup()` 的结果补上 `summary` 文本字段；
+- `executeDream()` 把每个合并组作为**一次 L2.5 观测**写入 `tempStore`（`sourceEvents=组内事件`、
+  `tags=[组标签]`、`ttlDays=config.temp.ttlDays`），绝不直接 upsert L3；晋升/淘汰仍由
+  `tempSemantic.adjudicate()` 判定；
+- 报告新增 `trendObservations`，可观测“这次 Dream 往隔离层送了几组”；
+- 文档同步：主架构表 L3 的“写入时机”改为两条入口，`ARCHITECTURE.zh.md` 的 Dream 箭头改为先入 L2.5。
+- 测试：`v11040.l3.promotion.test.js` 两条（Dream 组只进隔离层不写 L3；窗口内强化→晋升 / 单次→淘汰），
+  全套 **924/924**。
+
 ## [1.10.39] — 2026-12-06
 
 **设置页 P1/P2 收尾：危险区折叠 + 窄容器导轨 + 错误带字段名。**

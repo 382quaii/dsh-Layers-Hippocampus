@@ -69,7 +69,7 @@ flowchart TD
     IDXA --> DT["L2 日记 journal/ + archive/<br/>按天滚动，pinned 合并"]
     IDXA --> L15["L1.5 段记 state/tag-tree.json<br/>活树 + 幽灵节点（日记下一级）"]
 
-    DT -->|"离线 Dream：LLM 蒸馏 / 本地降级"| L3["L3 语义 semantic/sem.log.jsonl<br/>置信度 + 来源事件溯源"]
+    DT -->|"离线 Dream：LLM 蒸馏 / 本地降级（合并组先入 L2.5 观测，不直接写 L3）"| L25["L2.5 趋势隔离层"]
 
     T -->|"is_transient_trend / 爆发检测"| L25["L2.5 防热词隔离 semantic/temp.log.jsonl<br/>TTL 考察，永不直接晋升"]
     L25 -->|"窗口内强化 且 hitCount≥2 → 晋升"| L3

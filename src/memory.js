@@ -3105,6 +3105,31 @@ export class Memory {
       run.monthlyError = error instanceof Error ? error.message : String(error);
     }
     const report = await this.dream.run(options);
+    // v1.10.40（按已敲定的 L3 规则补上 Dream 这条入口）：Dream 的每个合并组作为**一次
+    // L2.5 观测**进入趋势隔离层，绝不直接写 L3 —— 是否晋升仍由 tempSemantic.adjudicate
+    // 的「到期时窗口内被强化 且 hitCount ≥ 2」决定；不够就随隔离期一起被物理删除。
+    // 这样 Dream（离线蒸馏）、burst 检测、显式 is_transient_trend 三条入口最终都汇到
+    // 同一套晋升判定，没有第二套规则。
+    let trendObservations = 0;
+    if (this.tempStore && typeof this.tempStore.observe === 'function') {
+      for (const result of report.results ?? []) {
+        if (!result || !result.eventId || !result.summary) continue;
+        try {
+          const observed = await this.tempStore.observe({
+            content: String(result.summary),
+            sourceEvents: Array.isArray(result.sourceEventIds) ? result.sourceEventIds : [],
+            tags: result.tag ? [String(result.tag)] : [],
+            occurredAt: options.now ?? this.clock.now(),
+            isTransientTrend: true,
+            ttlDays: this.config?.temp?.ttlDays,
+            now: options.now ?? this.clock.now(),
+          });
+          if (observed?.action === 'observed' || observed?.action === 'reinforced') trendObservations += 1;
+        } catch {
+          /* an advisory quarantine write must never fail the Dream run */
+        }
+      }
+    }
     // v1.6.9 (module 1.3): synonym clustering is part of the SAME offline scheduler —
     // one night, one pass, one place to look. A failure here never fails the run.
     let entityAliases = null;
@@ -3124,7 +3149,7 @@ export class Memory {
     } catch (error) {
       entityAliasError = error instanceof Error ? error.message : String(error);
     }
-    return { ...report, monthly: run.monthly, monthlyError: run.monthlyError, entityAliases, entityAliasError };
+    return { ...report, monthly: run.monthly, monthlyError: run.monthlyError, entityAliases, entityAliasError, trendObservations };
   }
 
   /** Circuit + last-run snapshot for the panel / admin surface. */
