@@ -124,10 +124,17 @@ test('fitView never blows a tiny graph up past the safe scale', () => {
 });
 
 test('glow colours answer for every preset and for a custom accent', () => {
+  // v1.10.34: presets are theme token expressions now (var()/color-mix), not hexes —
+  // the values must still be resolvable colour expressions, and the custom hex path
+  // must keep producing a concrete hex.
   for (const preset of ['accent', 'vivid', 'warm']) {
     const colors = module.graphGeometry.glowColors({ preset });
     for (const key of ['strong', 'weak', 'capture']) {
-      assert.match(colors[key], /^#[0-9a-f]{6}$/, `${preset}.${key} must be a hex colour`);
+      assert.match(
+        colors[key],
+        /^(#[0-9a-f]{6}|var\(--mem-[a-z]+\)|color-mix\(in oklab, var\(--mem-[a-z]+\) [0-9]+%, transparent\))$/,
+        `${preset}.${key} must be a colour expression`,
+      );
     }
   }
   const custom = module.graphGeometry.glowColors({ preset: 'accent', custom: '#ff0066' });

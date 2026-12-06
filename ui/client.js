@@ -1788,10 +1788,27 @@
 
       // ---- v1.7.4 activity glow ---------------------------------------------
 
+      // v1.10.34 (UI 阶段 3): glow 颜色不再写死深色 hex，而是引用主题 token。
+      // 现场体检（session-8d8bc7a6 的方案）：`#0a1b3d`/`#ffe3b0`/`#ffb481`/`#5a2b00`
+      // 这几组写死在 JS 里，浅色主题下会和暖橙撞成脏色，而且没法随主题调。
+      // 现在 strong 直接用主题语义色，weak/capture 用 color-mix 与透明混合；
+      // 「自定义 glow 色」那条路仍走 hex（用户显式给的颜色），保持原样。
       const GLOW_PRESETS = {
-        accent: { strong: '#0a2f6b', weak: '#7fb0ff', capture: '#bfe0ff' },
-        vivid: { strong: '#0b3d1f', weak: '#63e6a4', capture: '#c8ffe0' },
-        warm: { strong: '#5a2b00', weak: '#ffb481', capture: '#ffe3b0' },
+        accent: {
+          strong: 'var(--mem-accent)',
+          weak: 'color-mix(in oklab, var(--mem-accent) 45%, transparent)',
+          capture: 'color-mix(in oklab, var(--mem-accent) 28%, transparent)',
+        },
+        vivid: {
+          strong: 'var(--mem-ok)',
+          weak: 'color-mix(in oklab, var(--mem-ok) 45%, transparent)',
+          capture: 'color-mix(in oklab, var(--mem-ok) 28%, transparent)',
+        },
+        warm: {
+          strong: 'var(--mem-warn)',
+          weak: 'color-mix(in oklab, var(--mem-warn) 45%, transparent)',
+          capture: 'color-mix(in oklab, var(--mem-warn) 28%, transparent)',
+        },
       };
       const GLOW_STRONG_TAG_LIMIT = 6;
       const GLOW_WEAK_TAG_LIMIT = 24;

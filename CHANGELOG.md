@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.34] — 2026-12-06
+
+**UI 阶段 3：图谱光效颜色跟随主题 token（不再写死深色 hex）。**
+
+- `GLOW_PRESETS` 三套（accent/vivid/warm）从 `#0a2f6b`、`#63e6a4`、`#ffb481` 这类写死值
+  改为 `var(--mem-accent/ok/warn)` + `color-mix(in oklab, … , transparent)`；
+  浅色主题下不再出现深蓝叠暖橙的脏色，也不需要为两套主题各抄一份。
+- 解析路径不变：preset 值写入 `--hip-glow-*` 自定义属性，由 `GRAPH_STYLE` 的 CSS 规则消费
+  （SVG attribute 不解析 `var()`，但这些不是 attribute）。
+- 用户自定义 glow 色（`ui.graphGlowCustom`）仍走 hex 混合路径，行为不变。
+- 测试：`v11034.ui.glow.test.js` 三条 + 更新 v174 的 preset 断言，全套 **903/903**。
+
 ## [1.10.33] — 2026-12-06
 
 **指标区收紧：固定四列 + 更小间距 + 更矮的卡。**
