@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.29] — 2026-12-06
+
+**UI 阶段 1：数值收敛到 token，`labelStyle` 拆成四种语义。**
+
+- 机械替换（一次性、可复查）：`fontSize` 69 处（8 档 → 5 档 token）、`borderRadius` 33 处
+  （6 档 → 3 档 + pill）、`gap` 53 处（8 档 → 6 档）——client.js 里**已无内联数值字号/圆角/间距**。
+- `labelStyle` 原来同时承担 field label / hint / 说明段落 / 标题副行，51 处引用里 32 处是
+  `{...labelStyle, marginBottom: 0}` 这类覆盖。拆成 `captionStyle` / `hintStyle` /
+  `bodyMutedStyle` / `titleSubStyle`，覆盖模式改成显式语义对象；剩下的 16 处保留自定义
+  margin/display（调用点确有布局需求，测试要求它们必须带显式覆盖，不能裸复制）。
+- 测试：`v11029.ui.scale.test.js` 四条（无内联数值 / token 真被使用 / 四个语义对象存在 /
+  剩余引用必须带显式覆盖），全套 **895/895**。
+
 ## [1.10.28] — 2026-12-06
 
 **UI 阶段 0：补一层 CSS —— 视觉 token + 按钮四态（来自 8d8bc7a6 的视觉方案）。**

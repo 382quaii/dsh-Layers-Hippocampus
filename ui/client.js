@@ -633,10 +633,17 @@
       const cardStyle = {
         background: palette.card,
         border: `1px solid ${palette.border}`,
-        borderRadius: 12,
+        borderRadius: 'var(--mem-r-lg)',
         padding: '12px 14px',
       };
-      const labelStyle = { fontSize: 12, color: palette.muted, marginBottom: 4 };
+      // v1.10.29 (UI 阶段 1): `labelStyle` 原来同时承担 field label / hint / 说明段落 /
+      // 标题副行四种语义，51 处引用几乎都带 `bodyMutedStyle` 覆盖 ——
+      // 覆盖本身就是“语义层缺失”的证据。拆成四个名字后，调用点不再靠覆写猜语义。
+      const labelStyle = { fontSize: 'var(--mem-fs-sm)', color: palette.muted, marginBottom: 4 };
+      const captionStyle = { fontSize: 'var(--mem-fs-caption)', color: palette.muted };
+      const hintStyle = { fontSize: 'var(--mem-fs-caption)', color: palette.muted, lineHeight: 1.5 };
+      const bodyMutedStyle = { fontSize: 'var(--mem-fs-sm)', color: palette.muted, marginBottom: 0 };
+      const titleSubStyle = { fontSize: 'var(--mem-fs-sm)', color: palette.muted, marginBottom: 2 };
 
       const fmtNumber = (value) =>
         typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('en-US') : '—';
@@ -751,8 +758,8 @@
           'div',
           { style: { ...cardStyle, minWidth: 120, flex: '1 1 120px' } },
           h('div', { style: labelStyle }, props.label),
-          h('div', { style: { fontSize: 20, fontWeight: 600, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' } }, props.value),
-          props.hint ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, props.hint) : null,
+          h('div', { style: { fontSize: 'var(--mem-fs-display)', fontWeight: 600, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' } }, props.value),
+          props.hint ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, props.hint) : null,
         );
       }
 
@@ -763,10 +770,10 @@
             style: {
               display: 'flex',
               justifyContent: 'space-between',
-              gap: 12,
+              gap: 'var(--mem-5)',
               padding: '5px 0',
               borderBottom: `1px solid ${palette.border}`,
-              fontSize: 13,
+              fontSize: 'var(--mem-fs-body)',
             },
           },
           h('span', { style: { color: palette.muted } }, props.label),
@@ -784,15 +791,15 @@
             style: {
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
-              fontSize: 12,
+              gap: 'var(--mem-3)',
+              fontSize: 'var(--mem-fs-sm)',
               color: tones[phase] || palette.muted,
               border: `1px solid ${tones[phase] || palette.border}`,
-              borderRadius: 999,
+              borderRadius: 'var(--mem-r-pill)',
               padding: '2px 10px',
             },
           },
-          h('span', { style: { width: 6, height: 6, borderRadius: 999, background: tones[phase] || palette.muted } }),
+          h('span', { style: { width: 6, height: 6, borderRadius: 'var(--mem-r-pill)', background: tones[phase] || palette.muted } }),
           text[phase] || String(phase || '未知'),
         );
       }
@@ -825,18 +832,18 @@
 
         return h(
           'div',
-          { style: { ...cardStyle, borderColor: palette.danger, display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between' } },
+          { style: { ...cardStyle, borderColor: palette.danger, display: 'flex', gap: 'var(--mem-5)', alignItems: 'center', justifyContent: 'space-between' } },
           h(
             'div',
             null,
             h('div', { style: { fontWeight: 600, marginBottom: 4, color: palette.danger } }, '记忆库启动失败'),
-            h('div', { style: { fontSize: 13 } }, `${failure.code || 'MEM_E_UNKNOWN'}: ${failure.message || '未知错误'}`),
-            props.attempts ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, `已自动重试 ${props.attempts} 次`) : null,
-            result ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, result.text) : null,
+            h('div', { style: { fontSize: 'var(--mem-fs-body)' } }, `${failure.code || 'MEM_E_UNKNOWN'}: ${failure.message || '未知错误'}`),
+            props.attempts ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, `已自动重试 ${props.attempts} 次`) : null,
+            result ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, result.text) : null,
           ),
           h(
             'div',
-            { style: { display: 'flex', gap: 8 } },
+            { style: { display: 'flex', gap: 'var(--mem-4)' } },
             h(
               'button',
               {
@@ -844,12 +851,12 @@
                 onClick: reconnect,
                 style: {
                   padding: '6px 14px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--mem-r-md)',
                   border: `1px solid ${palette.border}`,
                   background: 'transparent',
                   color: palette.text,
                   cursor: 'pointer',
-                  fontSize: 13,
+                  fontSize: 'var(--mem-fs-body)',
                   whiteSpace: 'nowrap',
                 },
               },
@@ -863,12 +870,12 @@
                 disabled: busy,
                 style: {
                   padding: '6px 14px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--mem-r-md)',
                   border: `1px solid ${palette.danger}`,
                   background: 'transparent',
                   color: palette.danger,
                   cursor: busy ? 'default' : 'pointer',
-                  fontSize: 13,
+                  fontSize: 'var(--mem-fs-body)',
                   whiteSpace: 'nowrap',
                 },
               },
@@ -890,12 +897,12 @@
           { style: cardStyle },
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } },
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', fontSize: 'var(--mem-fs-body)' } },
             h('span', {
               style: {
                 width: 12,
                 height: 12,
-                borderRadius: 999,
+                borderRadius: 'var(--mem-r-pill)',
                 border: `2px solid ${palette.accent}`,
                 borderTopColor: 'transparent',
                 display: 'inline-block',
@@ -906,7 +913,7 @@
           ),
           h('div', { style: { ...labelStyle, marginTop: 8 } }, '启动在后台进行，检索就绪后本卡片会自动刷新。'),
           props.error
-            ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, `${props.error.code || 'MEM_E_NETWORK'}: ${props.error.message || ''}`)
+            ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, `${props.error.code || 'MEM_E_NETWORK'}: ${props.error.message || ''}`)
             : null,
         );
       }
@@ -1024,7 +1031,7 @@
               const error = this.state.error;
               return h(
                 'div',
-                { style: { padding: 16, fontFamily: 'ui-monospace, monospace', fontSize: 12, color: '#d9534f' } },
+                { style: { padding: 16, fontFamily: 'ui-monospace, monospace', fontSize: 'var(--mem-fs-sm)', color: '#d9534f' } },
                 h('div', { style: { fontWeight: 700, marginBottom: 6 } }, '海马体面板渲染失败'),
                 h('div', null, `${(error && error.name) || 'Error'}: ${(error && error.message) || String(error)}`),
                 h('pre', { style: { marginTop: 8, whiteSpace: 'pre-wrap', opacity: 0.75 } }, String((error && error.stack) || '').slice(0, 1200)),
@@ -1104,18 +1111,18 @@
             style: {
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
+              gap: 'var(--mem-3)',
               padding: '5px 9px',
               background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
               border: 'none',
-              borderRadius: 8,
+              borderRadius: 'var(--mem-r-md)',
               color: palette.text,
               cursor: 'pointer',
               font: 'inherit',
             },
           },
           h(MemoryIcon, { size: 16, active: open }),
-          h('span', { style: { fontSize: 12 } }, '记忆'),
+          h('span', { style: { fontSize: 'var(--mem-fs-sm)' } }, '记忆'),
         );
       }
 
@@ -1200,16 +1207,16 @@
               overflow: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              gap: 4,
+              gap: 'var(--mem-2)',
             },
           },
           h('div', { style: { ...labelStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
             h('span', null, `标签（${tags.length}）`),
             pick ? h('button', { type: 'button', style: smallButtonStyle, onClick: () => onPick?.(null) }, '清除') : null,
           ),
-          error ? h('div', { style: { fontSize: 11, color: palette.warn } }, error) : null,
+          error ? h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.warn } }, error) : null,
           tags.length === 0 && !error
-            ? h('div', { style: { fontSize: 11, color: palette.muted } }, '暂无标签')
+            ? h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted } }, '暂无标签')
             : null,
           tags.map(([tag, count]) => {
             const active = pick === tag;
@@ -1223,14 +1230,14 @@
                 style: {
                   display: 'flex',
                   justifyContent: 'space-between',
-                  gap: 6,
+                  gap: 'var(--mem-3)',
                   padding: '3px 6px',
                   background: active ? 'var(--dsh-surface-raised, rgba(127,127,127,0.16))' : 'transparent',
                   border: 'none',
-                  borderRadius: 6,
+                  borderRadius: 'var(--mem-r-sm)',
                   color: active ? palette.accent : palette.text,
                   cursor: 'pointer',
-                  fontSize: 11,
+                  fontSize: 'var(--mem-fs-caption)',
                   textAlign: 'left',
                   overflow: 'hidden',
                 },
@@ -1292,15 +1299,15 @@
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: 12,
+                  gap: 'var(--mem-5)',
                   padding: '10px 14px',
                   borderBottom: `1px solid ${palette.border}`,
                 },
               },
-              h('strong', { style: { fontSize: 14 } }, '海马体记忆'),
+              h('strong', { style: { fontSize: 'var(--mem-fs-body)' } }, '海马体记忆'),
               h(
                 'div',
-                { style: { display: 'flex', gap: 8 } },
+                { style: { display: 'flex', gap: 'var(--mem-4)' } },
                 h(
                   'button',
                   {
@@ -1325,7 +1332,7 @@
                       padding: '4px 10px',
                       background: 'transparent',
                       border: `1px solid ${palette.border}`,
-                      borderRadius: 8,
+                      borderRadius: 'var(--mem-r-md)',
                       color: palette.text,
                       cursor: 'pointer',
                       font: 'inherit',
@@ -1353,7 +1360,7 @@
                 'div',
                 { style: { flex: 1, minWidth: 0, overflow: 'auto' } },
                 pick
-                  ? h('div', { style: { padding: '8px 14px', fontSize: 12, color: palette.muted } }, `当前筛选标签：${pick}（仅作导航，面板内搜索请用面板自己的查询框）`)
+                  ? h('div', { style: { padding: '8px 14px', fontSize: 'var(--mem-fs-sm)', color: palette.muted } }, `当前筛选标签：${pick}（仅作导航，面板内搜索请用面板自己的查询框）`)
                   : null,
                 h(MemoryPanel),
               ),
@@ -1402,12 +1409,12 @@
             }),
             h(
               'text',
-              { x: '50%', y: '47%', textAnchor: 'middle', fill: palette.text, style: { fontSize: 17, fontWeight: 600, fontVariantNumeric: 'tabular-nums' } },
+              { x: '50%', y: '47%', textAnchor: 'middle', fill: palette.text, style: { fontSize: 'var(--mem-fs-title)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' } },
               fmtBytes(used),
             ),
             h(
               'text',
-              { x: '50%', y: '62%', textAnchor: 'middle', fill: over ? palette.danger : palette.muted, style: { fontSize: 12, fontVariantNumeric: 'tabular-nums' } },
+              { x: '50%', y: '62%', textAnchor: 'middle', fill: over ? palette.danger : palette.muted, style: { fontSize: 'var(--mem-fs-sm)', fontVariantNumeric: 'tabular-nums' } },
               `${rawPercent.toFixed(0)}%${over ? ' !' : ''}`,
             ),
           ),
@@ -1669,11 +1676,11 @@
       /** Header pill button: the active/history switch. */
       const toggleStyle = (active) => ({
         padding: '2px 9px',
-        borderRadius: 999,
+        borderRadius: 'var(--mem-r-pill)',
         border: `1px solid ${active ? palette.accent : palette.border}`,
         background: active ? 'rgba(79,140,255,0.14)' : 'transparent',
         color: active ? palette.accent : palette.muted,
-        fontSize: 11,
+        fontSize: 'var(--mem-fs-caption)',
         cursor: 'pointer',
       });
 
@@ -1722,10 +1729,10 @@
       function TagSearch(props) {
         return h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+          { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap' } },
           h(
             'div',
-            { style: { ...labelStyle, marginBottom: 0 } },
+            { style: bodyMutedStyle },
             '标签检索',
           ),
           h('input', {
@@ -1744,11 +1751,11 @@
               flex: '1 1 240px',
               maxWidth: 360,
               padding: '6px 10px',
-              borderRadius: 8,
+              borderRadius: 'var(--mem-r-md)',
               border: `1px solid ${palette.border}`,
               background: 'transparent',
               color: palette.text,
-              fontSize: 13,
+              fontSize: 'var(--mem-fs-body)',
             },
           }),
           props.value
@@ -1757,7 +1764,7 @@
                 {
                   type: 'button',
                   onClick: () => props.onChange(''),
-                  style: { ...toggleStyle(false), fontSize: 12 },
+                  style: { ...toggleStyle(false), fontSize: 'var(--mem-fs-sm)' },
                 },
                 '清空',
               )
@@ -2293,7 +2300,7 @@
         };
 
         if (allNodes.length === 0) {
-          return h('div', { style: { ...cardStyle, color: palette.muted, fontSize: 13 } }, '暂无图谱：维护完成后由日志（去墓碑）离线生成。');
+          return h('div', { style: { ...cardStyle, color: palette.muted, fontSize: 'var(--mem-fs-body)' } }, '暂无图谱：维护完成后由日志（去墓碑）离线生成。');
         }
 
         return h(
@@ -2311,14 +2318,14 @@
           h('style', null, GRAPH_STYLE),
           h(
             'div',
-            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 } },
-            h('div', { style: { fontSize: 13, fontWeight: 600 } }, '知识图谱'),
+            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap', marginBottom: 6 } },
+            h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600 } }, '知识图谱'),
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap' } },
               h(
                 'div',
-                { style: { ...labelStyle, marginBottom: 0 }, title: '空白处拖拽平移；Ctrl + 滚轮缩放；双击空白或点「适应视图」回到全貌' },
+                { style: bodyMutedStyle, title: '空白处拖拽平移；Ctrl + 滚轮缩放；双击空白或点「适应视图」回到全貌' },
                 '拖拽平移 · Ctrl 滚轮缩放',
               ),
               h(
@@ -2328,7 +2335,7 @@
               ),
               h(
                 'div',
-                { style: { ...labelStyle, marginBottom: 0 }, title: Number(graph.droppedNodes) > 0 ? '节点上限可在设置 → 图谱与光效里调整' : '当前显示全部节点' },
+                { style: bodyMutedStyle, title: Number(graph.droppedNodes) > 0 ? '节点上限可在设置 → 图谱与光效里调整' : '当前显示全部节点' },
                 `${fmtNumber(graph.nodeCount)}/${fmtNumber(graph.totalNodes || graph.nodeCount)} 节点 · ${fmtNumber(graph.edgeCount)} 边${graph.truncated ? '（已截断）' : ''}`,
               ),
               Number(graph.droppedNodes) > 0
@@ -2338,7 +2345,7 @@
                 ? h(
                     'div',
                     {
-                      style: { display: 'flex', gap: 4 },
+                      style: { display: 'flex', gap: 'var(--mem-2)' },
                       title: '仅活跃 = 只看当前图谱；历史全貌 = 叠加宽限期内的幽灵节点（半透明、虚线、挂在父 root 下）',
                     },
                     h(
@@ -2362,7 +2369,7 @@
               width: '100%',
               height,
               viewBox: `0 0 ${width} ${height}`,
-              style: { display: 'block', touchAction: 'none', background: canvasBackground, borderRadius: 6 },
+              style: { display: 'block', touchAction: 'none', background: canvasBackground, borderRadius: 'var(--mem-r-sm)' },
               onPointerDown: (evt) => {
                 // Empty canvas: plain drag pans, no modifier needed.
                 if (evt.target === evt.currentTarget) startPan(evt);
@@ -2463,7 +2470,7 @@
                 (core || active || (history && (ghost || ghostRoot))) &&
                   h(
                     'text',
-                    { x: radius + 4, y: 4, fill: palette.text, style: { fontSize: 10, pointerEvents: 'none' } },
+                    { x: radius + 4, y: 4, fill: palette.text, style: { fontSize: 'var(--mem-fs-caption)', pointerEvents: 'none' } },
                     ghost ? `${node.label} · 幽灵` : node.label,
                   ),
               );
@@ -2479,21 +2486,21 @@
       // Shared small-button style for the selector/transfer dialog.
       const smallButtonStyle = {
         padding: '4px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--mem-r-md)',
         border: `1px solid ${palette.border}`,
         background: 'transparent',
         color: palette.text,
         cursor: 'pointer',
-        fontSize: 12,
+        fontSize: 'var(--mem-fs-sm)',
       };
       const compactInputStyle = {
         width: 120,
         padding: '4px 8px',
-        borderRadius: 8,
+        borderRadius: 'var(--mem-r-md)',
         border: `1px solid ${palette.border}`,
         background: 'transparent',
         color: palette.text,
-        fontSize: 12,
+        fontSize: 'var(--mem-fs-sm)',
       };
 
       /** Live progress for a UI-triggered PHYSICAL dataDir migration (A/B copy). */
@@ -2507,15 +2514,15 @@
           'div',
           { style: { ...cardStyle, borderColor: failed ? palette.danger : palette.accent } },
           h('div', { style: { fontWeight: 600, marginBottom: 6, color: failed ? palette.danger : palette.text } }, failed ? '数据迁移失败（旧目录仍在使用）' : '正在迁移数据目录…'),
-          h('div', { style: { ...labelStyle, marginBottom: 6 } }, `${migration.from ?? '—'} → ${migration.to ?? '—'}（${migration.phase ?? 'copying'}）`),
+          h('div', { style: { ...bodyMutedStyle, marginBottom: 6 } }, `${migration.from ?? '—'} → ${migration.to ?? '—'}（${migration.phase ?? 'copying'}）`),
           h(
             'div',
-            { style: { height: 8, borderRadius: 999, background: palette.border, overflow: 'hidden', marginBottom: 6 } },
+            { style: { height: 8, borderRadius: 'var(--mem-r-pill)', background: palette.border, overflow: 'hidden', marginBottom: 6 } },
             h('div', { style: { width: `${percent}%`, height: '100%', background: failed ? palette.danger : palette.accent, transition: 'width 400ms ease' } }),
           ),
           h(
             'div',
-            { style: { ...labelStyle, marginBottom: 0 } },
+            { style: bodyMutedStyle },
             failed
               ? `${migration.error?.code ?? 'MEM_E_MIGRATION_IO'}: ${migration.error?.message ?? ''}`
               : `${percent}% · 迁移期间记忆写入暂停，完成后自动切换；旧目录保留为备份`,
@@ -2633,11 +2640,11 @@
               : reason === 'disabled-by-config'
                 ? '分层已在配置中关闭（features.layers=false），引擎按严格单目录运行'
                 : '分层尚未就绪';
-          return h('div', { style: { ...labelStyle, marginBottom: 0 } }, why);
+          return h('div', { style: bodyMutedStyle }, why);
         }
         return h(
           'div',
-          { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'stretch' } },
+          { style: { display: 'flex', gap: 'var(--mem-4)', flexWrap: 'wrap', alignItems: 'stretch' } },
           layers.map((entry) =>
             h(
               'div',
@@ -2647,18 +2654,18 @@
                 style: {
                   flex: '1 1 180px',
                   border: `1px solid ${entry.exists ? palette.border : palette.warn}`,
-                  borderRadius: 8,
+                  borderRadius: 'var(--mem-r-md)',
                   padding: '6px 10px',
                   background: 'rgba(127,127,127,0.05)',
                 },
               },
               h(
                 'div',
-                { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-                h('span', { style: { fontSize: 12, fontWeight: 600 } }, LAYER_LABEL[entry.layer] ?? entry.layer),
+                { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-3)' } },
+                h('span', { style: { fontSize: 'var(--mem-fs-sm)', fontWeight: 600 } }, LAYER_LABEL[entry.layer] ?? entry.layer),
                 h(
                   'span',
-                  { style: { fontSize: 10, color: entry.exists ? palette.muted : palette.warn } },
+                  { style: { fontSize: 'var(--mem-fs-caption)', color: entry.exists ? palette.muted : palette.warn } },
                   entry.exists ? '有数据' : '尚未写入',
                 ),
               ),
@@ -2667,7 +2674,7 @@
                 {
                   style: {
                     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                    fontSize: 10,
+                    fontSize: 'var(--mem-fs-caption)',
                     color: palette.muted,
                     marginTop: 2,
                     wordBreak: 'break-all',
@@ -2724,15 +2731,15 @@
 
         return h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-          h('span', { style: { ...labelStyle, marginBottom: 0 } }, '当前空间'),
+          { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap' } },
+          h('span', { style: bodyMutedStyle }, '当前空间'),
           h(
             'select',
             {
               value: props.value,
               onChange: (event) => props.onChange(event.target.value),
               title: '全局空间选择器：切换后记忆列表、图谱与 L1/L2/L3 状态都跟随该空间（后端按 ?space= 路由隔离）',
-              style: { padding: '4px 8px', borderRadius: 8, border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text, fontSize: 12 },
+              style: { padding: '4px 8px', borderRadius: 'var(--mem-r-md)', border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text, fontSize: 'var(--mem-fs-sm)' },
             },
             entries.map((id) => h('option', { key: id, value: id }, `${spaceLabel(id)}（${id}）`)),
           ),
@@ -2741,13 +2748,13 @@
           // can only answer 405.
           h(
             'span',
-            { style: { ...labelStyle, marginBottom: 0 } },
+            { style: bodyMutedStyle },
             '存储目录的生命周期由 dsh-layers-orchestrator 负责（这里只切换、不新建/删除）',
           ),
           status
             ? h(
                 'span',
-                { style: { fontSize: 11, color: status.tone === 'error' ? palette.danger : palette.accent, maxWidth: 420 } },
+                { style: { fontSize: 'var(--mem-fs-caption)', color: status.tone === 'error' ? palette.danger : palette.accent, maxWidth: 420 } },
                 status.text,
               )
             : null,
@@ -2821,11 +2828,11 @@
               marginTop: 8,
               padding: 12,
               border: `1px solid ${step === 2 ? palette.warn : palette.border}`,
-              borderRadius: 10,
+              borderRadius: 'var(--mem-r-lg)',
               background: 'rgba(127,127,127,0.04)',
             },
           },
-          h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, step === 1 ? '移动到其他空间' : '二次确认 · 安全红线'),
+          h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 6 } }, step === 1 ? '移动到其他空间' : '二次确认 · 安全红线'),
           h(
             'div',
             { style: { ...labelStyle, marginBottom: 8 } },
@@ -2836,26 +2843,26 @@
           step === 1
             ? h(
                 'div',
-                { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                { style: { display: 'flex', flexDirection: 'column', gap: 'var(--mem-4)' } },
                 targets.length === 0
-                  ? h('div', { style: { ...labelStyle, marginBottom: 0 } }, '没有其他空间可迁移：请先在顶部「＋ 新建空间」。')
+                  ? h('div', { style: bodyMutedStyle }, '没有其他空间可迁移：请先在顶部「＋ 新建空间」。')
                   : h(
                       'label',
-                      { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 } },
+                      { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', fontSize: 'var(--mem-fs-sm)' } },
                       '目标空间',
                       h(
                         'select',
                         {
                           value: target,
                           onChange: (event) => setTarget(event.target.value),
-                          style: { padding: '4px 8px', borderRadius: 8, border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text, fontSize: 12 },
+                          style: { padding: '4px 8px', borderRadius: 'var(--mem-r-md)', border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text, fontSize: 'var(--mem-fs-sm)' },
                         },
                         targets.map((id) => h('option', { key: id, value: id }, `${spaceLabel(id)}（${id}）`)),
                       ),
                     ),
                 h(
                   'div',
-                  { style: { display: 'flex', gap: 8 } },
+                  { style: { display: 'flex', gap: 'var(--mem-4)' } },
                   ['copy', 'move'].map((entry) =>
                     h(
                       'button',
@@ -2871,7 +2878,7 @@
                 ),
                 h(
                   'div',
-                  { style: { display: 'flex', gap: 8 } },
+                  { style: { display: 'flex', gap: 'var(--mem-4)' } },
                   h('button', { type: 'button', style: smallButtonStyle, onClick: () => props.onClose() }, '取消'),
                   h(
                     'button',
@@ -2882,20 +2889,20 @@
               )
             : h(
                 'div',
-                { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                { style: { display: 'flex', flexDirection: 'column', gap: 'var(--mem-4)' } },
                 // Destructive mode gets its own second warning INSIDE the second
                 // confirmation step: cut parks the source in the two-phase
                 // pending-delete queue (restore is possible until the deadline).
                 mode === 'move'
                   ? h(
                       'div',
-                      { style: { fontSize: 12, color: palette.warn } },
+                      { style: { fontSize: 'var(--mem-fs-sm)', color: palette.warn } },
                       '剪切会使源空间数据进入两阶段待删队列（宽限期后可 restore），确定继续？',
                     )
                   : null,
                 h(
                   'div',
-                  { style: { display: 'flex', gap: 8 } },
+                  { style: { display: 'flex', gap: 'var(--mem-4)' } },
                   h('button', { type: 'button', style: smallButtonStyle, onClick: () => setStep(1), disabled: busy }, '返回'),
                   h(
                     'button',
@@ -2905,7 +2912,7 @@
                 ),
               ),
           status
-            ? h('div', { style: { marginTop: 8, fontSize: 12, color: status.tone === 'error' ? palette.danger : palette.accent } }, status.text)
+            ? h('div', { style: { marginTop: 8, fontSize: 'var(--mem-fs-sm)', color: status.tone === 'error' ? palette.danger : palette.accent } }, status.text)
             : null,
         );
       }
@@ -2962,7 +2969,7 @@
         if (!ready) {
           return h(
             'div',
-            { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 12 } },
+            { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 'var(--mem-5)' } },
             h(PhaseCard, { payload, error: state.error, shellState: state.state, attempts: state.attempts, gaveUp: state.gaveUp }),
           );
         }
@@ -2990,14 +2997,14 @@
 
         return h(
           'div',
-          { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 14 } },
+          { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 'var(--mem-5)' } },
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 } },
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--mem-5)' } },
             h(
               'div',
               null,
-              h('div', { style: { fontSize: 16, fontWeight: 600 } }, '海马体记忆'),
+              h('div', { style: { fontSize: 'var(--mem-fs-title)', fontWeight: 600 } }, '海马体记忆'),
               h('div', { style: { ...labelStyle, marginTop: 2 } }, `${generations.logGen || '—'} · ${generations.indexGen || '—'}`),
             ),
             h(PhaseBadge, { phase: payload.phase }),
@@ -3023,12 +3030,12 @@
           payload?.capabilities?.layers === true
             ? h(
                 'div',
-                { style: { ...cardStyle, display: 'flex', flexDirection: 'column', gap: 6 } },
+                { style: { ...cardStyle, display: 'flex', flexDirection: 'column', gap: 'var(--mem-3)' } },
                 h(
                   'div',
-                  { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 } },
-                  h('div', { style: { fontSize: 13, fontWeight: 600 } }, '分层（会话 → 项目 → 全局）'),
-                  h('div', { style: { ...labelStyle, marginBottom: 0 } }, '只读：归属由编排器决定，本面板只显示目录'),
+                  { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--mem-4)' } },
+                  h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600 } }, '分层（会话 → 项目 → 全局）'),
+                  h('div', { style: bodyMutedStyle }, '只读：归属由编排器决定，本面板只显示目录'),
                 ),
                 h(LayerStrip, { ...layerState, sessionId: session?.sessionId ?? null }),
               )
@@ -3036,17 +3043,17 @@
           // Status bar: physical session line + selected space chip.
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', flexWrap: 'wrap' } },
             h(
               'div',
               {
                 style: {
                   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                  fontSize: 12,
+                  fontSize: 'var(--mem-fs-sm)',
                   color: palette.muted,
                   background: 'rgba(127,127,127,0.08)',
                   border: `1px solid ${palette.border}`,
-                  borderRadius: 8,
+                  borderRadius: 'var(--mem-r-md)',
                   padding: '4px 10px',
                   fontVariantNumeric: 'tabular-nums',
                 },
@@ -3059,11 +3066,11 @@
               {
                 style: {
                   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                  fontSize: 12,
+                  fontSize: 'var(--mem-fs-sm)',
                   color: session && session.handoffDegraded ? palette.warn : palette.muted,
                   background: 'rgba(127,127,127,0.08)',
                   border: `1px solid ${palette.border}`,
-                  borderRadius: 8,
+                  borderRadius: 'var(--mem-r-md)',
                   padding: '4px 10px',
                   fontVariantNumeric: 'tabular-nums',
                 },
@@ -3080,10 +3087,10 @@
                   'span',
                   {
                     style: {
-                      fontSize: 11,
+                      fontSize: 'var(--mem-fs-caption)',
                       color: palette.muted,
                       border: `1px dashed ${palette.border}`,
-                      borderRadius: 999,
+                      borderRadius: 'var(--mem-r-pill)',
                       padding: '2px 9px',
                       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
                     },
@@ -3096,21 +3103,21 @@
             session && session.handoffDegraded
               ? h(
                   'span',
-                  { style: { fontSize: 11, color: palette.warn } },
+                  { style: { fontSize: 'var(--mem-fs-caption)', color: palette.warn } },
                   `交接已降级：${session.handoffErrorCode || 'MEM_E_HANDOFF_FAILED'}（状态机已放行新会话；可在设置页使用逃生舱重置）`,
                 )
               : null,
           ),
           h(
             'div',
-            { style: { display: 'flex', gap: 12, flexWrap: 'wrap' } },
+            { style: { display: 'flex', gap: 'var(--mem-5)', flexWrap: 'wrap' } },
             h(StorageRing, {
               used: storage.diskBytes || 0,
               budget: (payload.config && payload.config.storageBudgetMb ? payload.config.storageBudgetMb : DEFAULT_BUDGET_MB) * 1024 * 1024,
             }),
             h(
               'div',
-              { style: { display: 'flex', flexWrap: 'wrap', gap: 10, flex: '1 1 320px', alignContent: 'flex-start' } },
+              { style: { display: 'flex', flexWrap: 'wrap', gap: 'var(--mem-5)', flex: '1 1 320px', alignContent: 'flex-start' } },
               h(StatCard, { label: '总记忆数', value: fmtNumber(global.events), hint: '当前空间日志内事件' }),
               h(StatCard, { label: '活跃标签', value: fmtNumber(global.activeTags), hint: '当前空间常驻集合' }),
               h(StatCard, { label: '累计节省 Token', value: fmtNumber(tokens.cumulativeSavedTokens), hint: `${fmtNumber(tokens.evictedBlocks)} 块已驱逐` }),
@@ -3161,7 +3168,7 @@
                       { style: { marginTop: 8, overflowX: 'auto' } },
                       h(
                         'table',
-                        { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12 } },
+                        { style: { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--mem-fs-sm)' } },
                         h(
                           'thead',
                           null,
@@ -3209,7 +3216,7 @@
             onSubmit: (value) => setSearchQuery(String(value ?? '').trim()),
           }),
           searchQuery
-            ? h('div', { style: { ...labelStyle, marginBottom: 0 } }, `检索：${searchQuery}（命中 ${shownGraph.nodes.length} 个标签）`)
+            ? h('div', { style: bodyMutedStyle }, `检索：${searchQuery}（命中 ${shownGraph.nodes.length} 个标签）`)
             : null,
           graphState.graph
             ? h(KnowledgeGraph, {
@@ -3218,22 +3225,22 @@
                 spaceId: activeSpace || null,
                 ghosts: (graphState.tagTree && graphState.tagTree.ghosts) || [],
               })
-            : h('div', { style: { ...cardStyle, color: palette.muted, fontSize: 13 } }, graphState.error ? `图谱不可用：${graphState.error.code}` : '正在读取图谱缓存…'),
+            : h('div', { style: { ...cardStyle, color: palette.muted, fontSize: 'var(--mem-fs-body)' } }, graphState.error ? `图谱不可用：${graphState.error.code}` : '正在读取图谱缓存…'),
           // UI_TASK_1/3: business rows are CHECKBOXES for the regulated mover. The
           // old per-row transfer button and the raw event_ids text box are gone.
           h(
             'div',
             { style: cardStyle },
-            h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 4 } }, `记忆详情 · 当前空间（${spaceLabel(currentSpace)}）`),
+            h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 4 } }, `记忆详情 · 当前空间（${spaceLabel(currentSpace)}）`),
             h(
               'div',
-              { style: { ...labelStyle, marginBottom: 6 } },
+              { style: { ...bodyMutedStyle, marginBottom: 6 } },
               '勾选记忆后点「移动到…」：先确认目标空间，再做二次显式授权（requireExplicitConsentForTransfer）；AI 自行调用会被引擎拦截（MEM_E_REQUIRE_USER_CONSENT）。',
             ),
             recent.items.length === 0
               ? h(
                   'div',
-                  { style: { ...labelStyle, marginBottom: 0 } },
+                  { style: bodyMutedStyle },
                   recent.unsupported
                     ? '当前宿主版本不支持记忆列表（旧版本或未重载插件）。请重启 DSH 后重试。'
                     : recent.error
@@ -3245,7 +3252,7 @@
                     'label',
                     {
                       key: item.eventId,
-                      style: { display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderTop: `1px solid ${palette.border}`, cursor: 'pointer' },
+                      style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', padding: '6px 0', borderTop: `1px solid ${palette.border}`, cursor: 'pointer' },
                     },
                     h('input', {
                       type: 'checkbox',
@@ -3255,7 +3262,7 @@
                     h(
                       'div',
                       { style: { flex: '1 1 auto', minWidth: 0 } },
-                      h('div', { style: { fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.snippet),
+                      h('div', { style: { fontSize: 'var(--mem-fs-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.snippet),
                       h(
                         'div',
                         { style: { ...labelStyle, marginBottom: 0, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' } },
@@ -3266,8 +3273,8 @@
                 ),
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 } },
-              h('span', { style: { ...labelStyle, marginBottom: 0 } }, `已勾选 ${selectedIds.length} 条`),
+              { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', marginTop: 8 } },
+              h('span', { style: bodyMutedStyle }, `已勾选 ${selectedIds.length} 条`),
               h(
                 'button',
                 {
@@ -3311,7 +3318,7 @@
           h(
             'div',
             { style: cardStyle },
-            h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '维护'),
+            h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 6 } }, '维护'),
             h(Row, { label: '上次成功', value: fmtTime(maintenance.lastSuccessAt) }),
             h(Row, { label: '下次预计', value: fmtTime(maintenance.nextRunAt) }),
             h(Row, { label: 'Cron', value: maintenance.maintenanceCron || '—' }),
@@ -3327,7 +3334,7 @@
       function Toggle(props) {
         return h(
           'label',
-          { style: { display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 0', cursor: props.disabled ? 'default' : 'pointer' } },
+          { style: { display: 'flex', alignItems: 'flex-start', gap: 'var(--mem-5)', padding: '8px 0', cursor: props.disabled ? 'default' : 'pointer' } },
           h('input', {
             type: 'checkbox',
             checked: Boolean(props.checked),
@@ -3335,7 +3342,7 @@
             onChange: (event) => props.onChange(event.target.checked),
             style: { marginTop: 2 },
           }),
-          h('span', null, h('span', { style: { fontSize: 13 } }, props.label), props.hint ? h('div', { style: { ...labelStyle, marginBottom: 0 } }, props.hint) : null),
+          h('span', null, h('span', { style: { fontSize: 'var(--mem-fs-body)' } }, props.label), props.hint ? h('div', { style: bodyMutedStyle }, props.hint) : null),
         );
       }
 
@@ -3343,10 +3350,10 @@
         return h(
           'label',
           { style: { display: 'block', padding: '8px 0' } },
-          h('div', { style: { fontSize: 13, marginBottom: 4 } }, props.label),
+          h('div', { style: { fontSize: 'var(--mem-fs-body)', marginBottom: 4 } }, props.label),
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)' } },
             h('input', {
               type: 'number',
               value: props.value,
@@ -3355,11 +3362,11 @@
               step: props.step,
               disabled: Boolean(props.disabled),
               onChange: (event) => props.onChange(Number(event.target.value)),
-              style: { width: 140, padding: '6px 8px', borderRadius: 8, border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text },
+              style: { width: 140, padding: '6px 8px', borderRadius: 'var(--mem-r-md)', border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text },
             }),
-            props.suffix ? h('span', { style: { ...labelStyle, marginBottom: 0 } }, props.suffix) : null,
+            props.suffix ? h('span', { style: bodyMutedStyle }, props.suffix) : null,
           ),
-          props.hint ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, props.hint) : null,
+          props.hint ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, props.hint) : null,
         );
       }
 
@@ -3367,18 +3374,18 @@
         return h(
           'label',
           { style: { display: 'block', padding: '8px 0' } },
-          h('div', { style: { fontSize: 13, marginBottom: 4 } }, props.label),
+          h('div', { style: { fontSize: 'var(--mem-fs-body)', marginBottom: 4 } }, props.label),
           h(
             'select',
             {
               value: props.value,
               disabled: Boolean(props.disabled),
               onChange: (event) => props.onChange(event.target.value),
-              style: { width: 220, padding: '6px 8px', borderRadius: 8, border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text },
+              style: { width: 220, padding: '6px 8px', borderRadius: 'var(--mem-r-md)', border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text },
             },
             (props.options || []).map((option) => h('option', { key: option.value, value: option.value }, option.label)),
           ),
-          props.hint ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, props.hint) : null,
+          props.hint ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, props.hint) : null,
         );
       }
 
@@ -3386,15 +3393,15 @@
         return h(
           'label',
           { style: { display: 'block', padding: '8px 0' } },
-          h('div', { style: { fontSize: 13, marginBottom: 4 } }, props.label),
+          h('div', { style: { fontSize: 'var(--mem-fs-body)', marginBottom: 4 } }, props.label),
           h('input', {
             type: 'text',
             value: props.value,
             disabled: Boolean(props.disabled),
             onChange: (event) => props.onChange(event.target.value),
-            style: { width: 220, padding: '6px 8px', borderRadius: 8, border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text },
+            style: { width: 220, padding: '6px 8px', borderRadius: 'var(--mem-r-md)', border: `1px solid ${palette.border}`, background: 'transparent', color: palette.text },
           }),
-          props.hint ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, props.hint) : null,
+          props.hint ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, props.hint) : null,
         );
       }
 
@@ -3409,7 +3416,7 @@
           width: 88,
           marginLeft: 10,
           padding: '4px 6px',
-          borderRadius: 8,
+          borderRadius: 'var(--mem-r-md)',
           border: `1px solid ${palette.border}`,
           background: 'transparent',
           color: palette.text,
@@ -3419,8 +3426,8 @@
           { style: { display: 'block', padding: '8px 0' }, title: props.hint || '' },
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 4 } },
-            h('span', { style: { fontSize: 13 } }, props.label),
+            { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--mem-4)', marginBottom: 4 } },
+            h('span', { style: { fontSize: 'var(--mem-fs-body)' } }, props.label),
             h('span', { style: { ...labelStyle, marginBottom: 0, fontVariantNumeric: 'tabular-nums' } }, `${value}${props.suffix || ''}`),
           ),
           h(
@@ -3447,7 +3454,7 @@
               style: boxStyle,
             }),
           ),
-          props.hint ? h('div', { style: { ...labelStyle, marginTop: 4, marginBottom: 0 } }, props.hint) : null,
+          props.hint ? h('div', { style: { ...bodyMutedStyle, marginTop: 4 } }, props.hint) : null,
         );
       }
 
@@ -3457,8 +3464,8 @@
         return h(
           'div',
           { style: cardStyle },
-          h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 4 } }, props.title),
-          props.hint ? h('div', { style: { ...labelStyle, marginBottom: 6 } }, props.hint) : null,
+          h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 4 } }, props.title),
+          props.hint ? h('div', { style: { ...bodyMutedStyle, marginBottom: 6 } }, props.hint) : null,
           props.children,
         );
       }
@@ -3779,7 +3786,7 @@
             title: '系统级 · 存储位置迁移（dataDir / A-B 双缓冲）',
             hint: '仅搬迁物理存储目录，与业务记忆的跨空间转移完全无关。后台复制 + 校验通过后才切换；迁移期间 state=migrating，写入暂停；旧目录保留为备份（可手动删除）。',
           },
-          h('div', { style: { ...labelStyle, marginBottom: 6 } }, `当前目录：${currentDataDir || '—'}`),
+          h('div', { style: { ...bodyMutedStyle, marginBottom: 6 } }, `当前目录：${currentDataDir || '—'}`),
           h(TextInput, {
             label: '目标目录（绝对路径，必须为空）',
             hint: '严格校验：绝对路径、不能等于当前目录、不能是当前目录的子目录、不能是磁盘根、目标必须为空或不存在；非法即 fail-fast，旧目录不动。',
@@ -3789,7 +3796,7 @@
           }),
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' } },
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', marginTop: 4, flexWrap: 'wrap' } },
             h(
               'button',
               {
@@ -3798,17 +3805,17 @@
                 disabled: busy || props.disabled === true,
                 style: {
                   padding: '6px 14px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--mem-r-md)',
                   border: `1px solid ${palette.accent}`,
                   background: 'transparent',
                   color: palette.accent,
                   cursor: busy ? 'default' : 'pointer',
-                  fontSize: 13,
+                  fontSize: 'var(--mem-fs-body)',
                 },
               },
               busy ? '启动中…' : '启动迁移',
             ),
-            status ? h('span', { style: { fontSize: 12, color: status.tone === 'error' ? palette.danger : palette.warn } }, status.text) : null,
+            status ? h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: status.tone === 'error' ? palette.danger : palette.warn } }, status.text) : null,
           ),
         );
       }
@@ -3863,9 +3870,9 @@
           },
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', flexWrap: 'wrap' } },
             installed
-              ? h('span', { style: { ...labelStyle, marginBottom: 0 } }, '已安装并启用（capabilities.spaces=true）')
+              ? h('span', { style: bodyMutedStyle }, '已安装并启用（capabilities.spaces=true）')
               : h(
                   'button',
                   { type: 'button', style: smallButtonStyle, onClick: install, disabled: busy },
@@ -3899,9 +3906,9 @@
                   style: {
                     marginTop: 6,
                     padding: 8,
-                    borderRadius: 8,
+                    borderRadius: 'var(--mem-r-md)',
                     border: `1px solid ${palette.border}`,
-                    fontSize: 11,
+                    fontSize: 'var(--mem-fs-caption)',
                     whiteSpace: 'pre-wrap',
                     userSelect: 'text',
                   },
@@ -3973,14 +3980,14 @@
             }),
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '6px 0 12px' } },
+              { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', flexWrap: 'wrap', margin: '6px 0 12px' } },
               h('div', { style: { ...labelStyle, marginBottom: 0, flex: '1 1 220px' } }, '自定义光色（ui.graphGlowCustom）'),
               h('input', {
                 type: 'color',
                 value: normalizeHex(ui.graphGlowCustom) || '#4f8cff',
                 disabled,
                 onChange: (evt) => edit('ui.graphGlowCustom', evt.target.value),
-                style: { width: 44, height: 28, padding: 2, border: `1px solid ${palette.border}`, borderRadius: 8, background: 'transparent' },
+                style: { width: 44, height: 28, padding: 2, border: `1px solid ${palette.border}`, borderRadius: 'var(--mem-r-md)', background: 'transparent' },
               }),
               h(
                 'button',
@@ -4275,7 +4282,7 @@
             },
             h(
               'div',
-              { style: { ...labelStyle, marginBottom: 6 } },
+              { style: { ...bodyMutedStyle, marginBottom: 6 } },
               `已裁剪 ${Array.isArray(draft.tools.disabled) ? draft.tools.disabled.length : 0} 个 · 下次启动注册 ${TOOL_CATALOG.length - (Array.isArray(draft.tools.disabled) ? draft.tools.disabled.length : 0)} 个（核心 3 个始终保留）`,
             ),
             TOOL_CATALOG.map((tool) => {
@@ -4696,7 +4703,7 @@
               ? null
               : h(
                   'div',
-                  { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 10px' } },
+                  { style: { display: 'flex', gap: 'var(--mem-4)', alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 10px' } },
                   h(
                     'button',
                     {
@@ -4713,7 +4720,7 @@
                   ),
                   h(
                     'span',
-                    { style: { ...labelStyle, marginBottom: 0 } },
+                    { style: bodyMutedStyle },
                     draft.rawCompressionEngine === 'brotli'
                       ? 'Brotli 11 级已选中：点击“保存全部”后，新归档使用 .jsonl.br。'
                       : '当前未使用极限压缩：点击“保存全部”后切换，下个月归档生效。',
@@ -4879,7 +4886,7 @@
               {
                 style: {
                   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                  fontSize: 12,
+                  fontSize: 'var(--mem-fs-sm)',
                   color: palette.muted,
                   marginBottom: 6,
                   fontVariantNumeric: 'tabular-nums',
@@ -4893,7 +4900,7 @@
             // are never touched, so it is always safe to click.
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '2px 0 8px' } },
+              { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap', margin: '2px 0 8px' } },
               h(
                 'button',
                 { type: 'button', onClick: resetHandoffState, disabled: escapeBusy, style: smallButtonStyle },
@@ -4901,13 +4908,13 @@
               ),
               h(
                 'span',
-                { style: { ...labelStyle, marginBottom: 0 } },
+                { style: bodyMutedStyle },
                 '当交接卡死/无法开新会话时使用：清零会话 token 基线、释放 in-flight 锁并消费 handoff.json，不删除任何记忆。',
               ),
               escapeStatus
                 ? h(
                     'span',
-                    { style: { fontSize: 12, color: escapeStatus.tone === 'error' ? palette.danger : palette.accent } },
+                    { style: { fontSize: 'var(--mem-fs-sm)', color: escapeStatus.tone === 'error' ? palette.danger : palette.accent } },
                     escapeStatus.text,
                   )
                 : null,
@@ -4982,7 +4989,7 @@
             // (勾选记忆 → 移动到… → 二次显式授权).
             h(
               'div',
-              { style: { ...labelStyle, marginBottom: 0 } },
+              { style: bodyMutedStyle },
               '业务记忆的跨空间迁移请到「面板 → 勾选记忆 → 移动到…」完成：目标空间由空间选择器提供，且需要二次显式授权（requireExplicitConsentForTransfer）。此处不再提供 event_ids / target_space_id 手动输入。',
             ),
           ),
@@ -5017,12 +5024,12 @@
               paddingRight: 4,
               display: 'flex',
               flexDirection: 'column',
-              gap: 2,
+              gap: 'var(--mem-1)',
             },
           },
           h(
             'div',
-            { style: { fontSize: 11, fontWeight: 600, color: palette.muted, letterSpacing: 0.4, padding: '2px 8px 6px' } },
+            { style: { fontSize: 'var(--mem-fs-caption)', fontWeight: 600, color: palette.muted, letterSpacing: 0.4, padding: '2px 8px 6px' } },
             '设置分组',
           ),
           ...items.map((item) =>
@@ -5036,11 +5043,11 @@
                 style: {
                   textAlign: 'left',
                   padding: '7px 9px',
-                  borderRadius: 7,
+                  borderRadius: 'var(--mem-r-md)',
                   border: `1px solid ${item.id === activeId ? palette.accent : 'transparent'}`,
                   background: item.id === activeId ? 'rgba(79,140,255,0.12)' : 'transparent',
                   color: item.id === activeId ? palette.accent : palette.text,
-                  fontSize: 12,
+                  fontSize: 'var(--mem-fs-sm)',
                   fontWeight: item.id === activeId ? 600 : 400,
                   cursor: 'pointer',
                   lineHeight: 1.3,
@@ -5065,13 +5072,13 @@
               if (groupRefs && groupRefs.current) groupRefs.current[groupId] = node;
             },
             'data-group-id': groupId,
-            style: { display: 'flex', flexDirection: 'column', gap: 10, scrollMarginTop: 12 },
+            style: { display: 'flex', flexDirection: 'column', gap: 'var(--mem-5)', scrollMarginTop: 12 },
           },
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'baseline', gap: 8, paddingTop: 2, borderTop: `1px solid ${palette.border}` } },
-            h('div', { style: { fontSize: 13, fontWeight: 700 } }, label),
-            hint ? h('div', { style: { fontSize: 11, color: palette.muted, flex: '1 1 auto', minWidth: 0 } }, hint) : null,
+            { style: { display: 'flex', alignItems: 'baseline', gap: 'var(--mem-4)', paddingTop: 2, borderTop: `1px solid ${palette.border}` } },
+            h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 700 } }, label),
+            hint ? h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted, flex: '1 1 auto', minWidth: 0 } }, hint) : null,
           ),
           ...(Array.isArray(children) ? children : [children]),
         );
@@ -5149,7 +5156,7 @@
         if (shellState === 'failed') {
           return h(
             'div',
-            { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 12 } },
+            { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 'var(--mem-5)' } },
             h(FailureBanner, { error: state.error || configState.error, attempts: state.attempts, gaveUp: state.gaveUp }),
           );
         }
@@ -5408,8 +5415,8 @@
 
         return h(
           'div',
-          { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 980 } },
-h('div', { style: { fontSize: 16, fontWeight: 600 } }, '海马体记忆'),
+          { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 'var(--mem-5)', maxWidth: 980 } },
+h('div', { style: { fontSize: 'var(--mem-fs-title)', fontWeight: 600 } }, '海马体记忆'),
 h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast 校验，越界会被拒绝），并在可持久化时写回 Loader 配置。'),
           // v1.9.12: 「现在是什么状态」 before 「改什么」. Every field below is READ-ONLY and
           // comes from the same /stats payload the panel uses, so the two surfaces cannot
@@ -5435,16 +5442,16 @@ h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast �
             const row = (label, value, tone) =>
               h(
                 'div',
-                { style: { display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 12, lineHeight: '20px' } },
+                { style: { display: 'flex', gap: 'var(--mem-5)', alignItems: 'baseline', fontSize: 'var(--mem-fs-sm)', lineHeight: '20px' } },
                 h('span', { style: { color: palette.muted, minWidth: 76 } }, label),
                 h('span', { style: { color: tone || palette.text } }, value),
               );
             return h(
               'div',
-              { style: { ...cardStyle, display: 'flex', flexDirection: 'column', gap: 2 } },
+              { style: { ...cardStyle, display: 'flex', flexDirection: 'column', gap: 'var(--mem-1)' } },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 } },
-                h('strong', { style: { fontSize: 13 } }, '当前状态'),
-                h('div', { style: { display: 'flex', gap: 8 } },
+                h('strong', { style: { fontSize: 'var(--mem-fs-body)' } }, '当前状态'),
+                h('div', { style: { display: 'flex', gap: 'var(--mem-4)' } },
                   h('button', {
                     type: 'button',
                     style: smallButtonStyle,
@@ -5467,7 +5474,7 @@ h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast �
           // v1.6.3: 视图切换。简洁模式只显示四块，隐藏项不参与保存、文件里保持原值。
 h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap' } },
             h(
               'button',
               {
@@ -5504,7 +5511,7 @@ h(
             ),
             h(
               'span',
-              { style: { ...labelStyle, marginBottom: 0 } },
+              { style: bodyMutedStyle },
               simpleMode
                 ? '只显示身份、上下文窗口、存储位置迁移与原始回合留存三项；其余配置保持文件中的现有值，不会被改写。'
                 : '显示全部配置项。',
@@ -5516,10 +5523,10 @@ h(
                 {
                   style: {
                     padding: '8px 12px',
-                    borderRadius: 10,
+                    borderRadius: 'var(--mem-r-lg)',
                     border: `1px solid ${palette.warn}`,
                     color: palette.warn,
-                    fontSize: 12,
+                    fontSize: 'var(--mem-fs-sm)',
                   },
                 },
                 `当前状态：${shellState}。可以查看配置，但写入要等记忆库就绪（写入会被 MEM_E_NOT_READY 拒绝，不会静默丢失）。`,
@@ -5531,11 +5538,11 @@ h(
                 {
                   style: {
                     padding: '10px 12px',
-                    borderRadius: 10,
+                    borderRadius: 'var(--mem-r-lg)',
                     border: `1px solid ${palette.danger}`,
                     background: 'rgba(217,83,79,0.12)',
                     color: palette.danger,
-                    fontSize: 13,
+                    fontSize: 'var(--mem-fs-body)',
                   },
                 },
                 status.text,
@@ -5551,7 +5558,7 @@ h(
               style: {
                 display: 'flex',
                 alignItems: 'stretch',
-                gap: 18,
+                gap: 'var(--mem-6)',
                 ...(shellHeight ? { height: shellHeight } : {}),
               },
             },
@@ -5565,7 +5572,7 @@ h(
                   minWidth: 0,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 14,
+                  gap: 'var(--mem-5)',
                   overflowY: 'auto',
                   overflowX: 'hidden',
                   paddingRight: 6,
@@ -5603,7 +5610,7 @@ h(
               ),
               h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 12, position: 'sticky', bottom: 0, padding: '8px 0', background: 'transparent' } },
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', position: 'sticky', bottom: 0, padding: '8px 0', background: 'transparent' } },
             h(
               'button',
               {
@@ -5612,23 +5619,23 @@ h(
                 disabled: saving,
                 style: {
                   padding: '7px 18px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--mem-r-md)',
                   border: `1px solid ${palette.accent}`,
                   background: saving ? 'transparent' : palette.accent,
                   color: '#fff',
                   cursor: saving ? 'default' : 'pointer',
-                  fontSize: 13,
+                  fontSize: 'var(--mem-fs-body)',
                 },
               },
               saving ? '保存中…' : '保存全部',
             ),
-            status && status.tone !== 'error' ? h('span', { style: { fontSize: 12, color: status.tone === 'warn' ? palette.warn : palette.accent } }, status.text) : null,
+            status && status.tone !== 'error' ? h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: status.tone === 'warn' ? palette.warn : palette.accent } }, status.text) : null,
           ),
           // The very bottom of the settings content (after the save row): the
           // promise the engine can actually keep. Sessions die; the persona does not.
               h(
             'div',
-            { style: { paddingTop: 10, borderTop: `1px solid ${palette.border}`, fontSize: 12, fontWeight: 600, color: palette.muted } },
+            { style: { paddingTop: 10, borderTop: `1px solid ${palette.border}`, fontSize: 'var(--mem-fs-sm)', fontWeight: 600, color: palette.muted } },
             '本插件不能保证一个会话永生不死，只能保证人格不死。',
           ),
 
