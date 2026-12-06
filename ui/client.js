@@ -3595,8 +3595,35 @@
       ];
 
       /** Server config -> form draft (nested groups kept separate). */
-      function draftFromConfig(config) {
-        return {
+      /**
+       * v1.10.37（设置页 P0）——叶级差异计数，用来回答“有几项还没保存”。
+       * 只比较叶子：对象逐键递归，数组按引用/内容字符串比较（当前 draft 里数组只有
+       * tools.disabled，保存前后都是新数组，因此对它做 JSON 比较）。
+       */
+      function countDraftChanges(a, b) {
+        if (a === b) return 0;
+        if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a) === JSON.stringify(b) ? 0 : 1;
+        if (a && b && typeof a === 'object' && typeof b === 'object') {
+          const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+          let count = 0;
+          for (const key of keys) count += countDraftChanges(a[key], b[key]);
+          return count;
+        }
+        return 1;
+      }
+
+      /** 设置项搜索：一个控件是否命中（label / hint / title / 当前值）。 */
+      function settingMatches(element, query) {
+        if (!query) return true;
+        const props = (element && element.props) || {};
+        const hay = [props.label, props.hint, props.title, props.value]
+          .filter((value) => typeof value === 'string')
+          .join(' ')
+          .toLowerCase();
+        return hay.includes(query);
+      }
+
+      function draftFromConfig(config) {        return {
           maintenanceCron: config.maintenanceCron,
           briefing: Boolean(config.briefing),
           promptSection: Boolean(config.promptSection),
@@ -5188,7 +5215,14 @@
        * v1.7.2: one rail target. The header carries the group's promise ("what lives here"),
        * because 17 cards in one column gave no way to tell 检索 from 调度 at a glance.
        */
-      function SettingsGroup({ groupId, label, hint, groupRefs, children }) {
+      function SettingsGroup({ groupId, label, hint, groupRefs, children, query = '' }) {
+        // v1.10.37（设置页 P0）——搜索过滤：组头命中就整组显示；否则按控件过滤，
+        // 一个都不命中的组直接不渲染（留给“没有匹配”的空态）。
+        const list = Array.isArray(children) ? children : [children];
+        const q = String(query || '').trim().toLowerCase();
+        const headerMatch = !q || [label, hint].filter(Boolean).join(' ').toLowerCase().includes(q);
+        const shown = !q || headerMatch ? list : list.filter((child) => settingMatches(child, q));
+        if (q && !headerMatch && shown.length === 0) return null;
         return h(
           'div',
           {
@@ -5205,7 +5239,7 @@
             h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 700 } }, label),
             hint ? h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted, flex: '1 1 auto', minWidth: 0 } }, hint) : null,
           ),
-          ...(Array.isArray(children) ? children : [children]),
+          ...shown,
         );
       }
 
@@ -5229,6 +5263,34 @@
         // rail scrolls to a group without ids leaking into the DOM (and without a
         // document.querySelector that would break the moment two settings pages mount).
         const [activeGroup, setActiveGroup] = React.useState(SETTINGS_GROUPS[0].id);
+        // v1.10.37（设置页 P0）——搜索框 + “未保存”基线。savedDraft 是上一次保存/加载的
+        // 快照，draft 与它的叶级差异就是“几项没存”。
+        const [settingsQuery, setSettingsQuery] = React.useState('');
+        const [savedDraft, setSavedDraft] = React.useState(null);
+        // v1.10.37：这两个副作用必须无条件执行（声明在任何条件 return 之前，React #310），
+        // 所以用 ref 读取“最新的 save / disabled / dirtyCount”。
+        const latestSaveRef = React.useRef(null);
+        const latestDisabledRef = React.useRef(true);
+        const latestDirtyRef = React.useRef(0);
+        React.useEffect(() => {
+          const onKey = (event) => {
+            if (!(event.ctrlKey || event.metaKey)) return;
+            if (String(event.key).toLowerCase() !== 's') return;
+            event.preventDefault();
+            if (!latestDisabledRef.current && typeof latestSaveRef.current === 'function') latestSaveRef.current();
+          };
+          window.addEventListener('keydown', onKey);
+          return () => window.removeEventListener('keydown', onKey);
+        }, []);
+        React.useEffect(() => {
+          const onBeforeUnload = (event) => {
+            if (latestDirtyRef.current === 0) return;
+            event.preventDefault();
+            event.returnValue = '';
+          };
+          window.addEventListener('beforeunload', onBeforeUnload);
+          return () => window.removeEventListener('beforeunload', onBeforeUnload);
+        }, []);
         const groupRefs = React.useRef({});
         // v1.7.2 (fixed): the Host shell gives this page no scroll container of its own, so the
         // two panes are sized from the viewport: measure the shell's top edge once and hand the
@@ -5275,7 +5337,11 @@
 
 
         React.useEffect(() => {
-          if (serverConfig && draft === null) setDraft(draftFromConfig(serverConfig));
+          if (serverConfig && draft === null) {
+            const fresh = draftFromConfig(serverConfig);
+            setDraft(fresh);
+            setSavedDraft(fresh);
+          }
         }, [serverConfig, draft]);
 
         if (shellState === 'failed') {
@@ -5470,7 +5536,9 @@
               body: JSON.stringify({ patch: payloadPatch }),
             });
             if (body && body.ok === true) {
-              setDraft(draftFromConfig(body.config));
+              const fresh = draftFromConfig(body.config);
+              setDraft(fresh);
+              setSavedDraft(fresh);
               setStatus({ tone: body.persisted ? 'ok' : 'warn', text: body.persisted ? '已保存并生效' : `已生效（未持久化）：${body.note || ''}` });
               // The panel listens for this: it refetches stats + graph right away
               // instead of waiting for the next 3s poll.
@@ -5487,6 +5555,19 @@
         };
 
         const disabled = saving || shellState !== 'ready';
+
+        // v1.10.37（设置页 P0）——未保存计数与“放弃改动”。副作用（Ctrl+S / beforeunload）
+        // 必须声明在任何条件 return 之前（React #310），所以它们在上面用 ref 读最新的
+        // save/disabled，这里只同步 ref 与计算差分。
+        latestSaveRef.current = save;
+        latestDisabledRef.current = disabled;
+        const dirtyCount = draft && savedDraft ? countDraftChanges(draft, savedDraft) : 0;
+        latestDirtyRef.current = dirtyCount;
+        const discardChanges = () => {
+          if (!savedDraft) return;
+          setDraft(savedDraft);
+          setStatus(null);
+        };
 
         // Escape hatch handler: clear session baseline + in-flight guard + marker.
         // It never deletes memories; if it fails the panel reports the code plainly.
@@ -5683,6 +5764,38 @@ h(
           // v1.7.2 (fixed): grouped, two-pane layout. The rail and the cards each own their
           // scrollbar and both are sized from the measured viewport height — that is what makes
           // the rail follow the user instead of scrolling out of view with the cards.
+          // v1.10.37（设置页 P0）：搜索 + 未保存计数 + 放弃改动。
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-4)', flexWrap: 'wrap' } },
+            h('input', {
+              type: 'search',
+              value: settingsQuery,
+              placeholder: '搜索设置项（名称 / 配置键 / 说明）…',
+              'aria-label': '搜索设置项',
+              onChange: (event) => setSettingsQuery(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key === 'Escape') setSettingsQuery('');
+              },
+              style: {
+                flex: '1 1 260px',
+                minWidth: 0,
+                padding: '5px 10px',
+                borderRadius: 'var(--mem-r-md)',
+                border: `1px solid ${palette.border}`,
+                background: 'transparent',
+                color: palette.text,
+                fontSize: 'var(--mem-fs-body)',
+              },
+            }),
+            dirtyCount > 0
+              ? h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: palette.warn } }, `${dirtyCount} 项未保存 · Ctrl+S 保存`)
+              : h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: palette.muted } }, '无未保存改动'),
+            dirtyCount > 0
+              ? h('button', { type: 'button', onClick: discardChanges, style: smallButtonStyle }, '放弃改动')
+              : null,
+            settingsQuery ? h('span', { style: bodyMutedStyle }, `筛选：${settingsQuery}（Esc 清空）`) : null,
+          ),
           h(
             'div',
             {
@@ -5712,32 +5825,32 @@ h(
               },
               h(
                 SettingsGroup,
-                { groupId: 'identity', label: '身份与行为', hint: '人格锚点 · 空闲行为', groupRefs },
+                { groupId: 'identity', label: '身份与行为', hint: '人格锚点 · 空闲行为', groupRefs, query: settingsQuery },
                 ...SettingsIdentityGroup(settingsBag),
               ),
               h(
                 SettingsGroup,
-                { groupId: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 运行模式 · 检索 · 调度', groupRefs },
+                { groupId: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 运行模式 · 检索 · 调度', groupRefs, query: settingsQuery },
                 ...SettingsContextGroup(settingsBag),
               ),
               h(
                 SettingsGroup,
-                { groupId: 'ingest', label: '摄入与蒸馏', hint: '打标 · 工具裁剪 · 能力开关 · Dream / L2 合并 / L2.5', groupRefs },
+                { groupId: 'ingest', label: '摄入与蒸馏', hint: '打标 · 工具裁剪 · 能力开关 · Dream / L2 合并 / L2.5', groupRefs, query: settingsQuery },
                 ...SettingsIngestGroup(settingsBag),
               ),
               h(
                 SettingsGroup,
-                { groupId: 'retention', label: '留存与归档', hint: 'raw 冷热分层 · 标签树 · 老化 · 存储图谱 · 删除复习', groupRefs },
+                { groupId: 'retention', label: '留存与归档', hint: 'raw 冷热分层 · 标签树 · 老化 · 存储图谱 · 删除复习', groupRefs, query: settingsQuery },
                 ...SettingsRetentionGroup(settingsBag),
               ),
               h(
                 SettingsGroup,
-                { groupId: 'graph', label: '图谱与光效', hint: '节点上限 · recall 光效 · 预设色 · 画布底色 · 活动持久化', groupRefs },
+                { groupId: 'graph', label: '图谱与光效', hint: '节点上限 · recall 光效 · 预设色 · 画布底色 · 活动持久化', groupRefs, query: settingsQuery },
                 ...SettingsGraphGroup(settingsBag),
               ),
               h(
                 SettingsGroup,
-                { groupId: 'space', label: '空间与存储', hint: '多空间路由 · 会话交接 · 数据目录迁移', groupRefs },
+                { groupId: 'space', label: '空间与存储', hint: '多空间路由 · 会话交接 · 数据目录迁移', groupRefs, query: settingsQuery },
                 ...SettingsSpaceGroup(settingsBag),
               ),
               h(
@@ -5797,6 +5910,8 @@ h(
         // v1.7.4 graph geometry: layout world, force model, overlap separation and
         // view fitting are pure functions, so the tests assert real numbers.
         graphGeometry: { computeLayout, separateOverlaps, layoutWorld, fitView, computeRadius, graphBounds, glowColors, mixHex },
+        // v1.10.37: pure settings-page helpers, exported so they are testable without a DOM.
+        settingsTools: { countDraftChanges, settingMatches },
         // v1.5.0 pure helpers. The panel/settings can only be exercised in a
         // browser, but these three carry every decision worth locking: the session
         // status line, query filtering (edge consistency) and soft space-follow.

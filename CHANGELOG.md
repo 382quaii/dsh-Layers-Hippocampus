@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.37] — 2026-12-06
+
+**设置页 P0：搜索过滤 + “N 项未保存” + Ctrl+S + 离开提醒。**
+
+- **搜索**：顶部搜索框（名称 / 配置键 / 说明 / 当前值），`Esc` 清空；组头命中整组显示，
+  否则按键过滤控件，一个都不命中的组直接不渲染。纯逻辑 `settingMatches()` 已导出可单测。
+- **dirty 追踪**：`savedDraft` 保存“上次加载/保存”的快照，`countDraftChanges()` 做叶级差异；
+  顶部显示“N 项未保存 · Ctrl+S 保存”，旁边给「放弃改动」一键回到基线。
+- **Ctrl+S** 保存；有未保存改动时 `beforeunload` 会拦截离开。
+- 两个副作用用 ref 读“最新的 save/disabled”，声明在**任何条件 return 之前**——
+  仓库里本来就有 `React #310` 的守卫测试，第一版放错了位置被它当场拦下。
+- 测试：`v11037.settings.search.test.js` 四条（纯函数真实跑 + 接线静态断言），全套 **915/915**。
+
 ## [1.10.36] — 2026-12-06
 
 **设置页配置审计：A 批新增的 5 个开关此前根本存不进宿主。**
