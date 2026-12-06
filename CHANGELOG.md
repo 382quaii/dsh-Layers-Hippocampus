@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.3] — 2026-12-06
+
+**版本对齐：npm 上的 1.11.0–1.11.2 是“号大码旧”，1.11.3 才是当前代码。**
+
+排查 `npm publish` 失败（`previously published version 1.11.2 is higher than the new version 1.10.45`）时发现：
+
+- npm 上 `1.11.2` 的 `gitHead` 是 `ed62642`，即本仓库 **v1.10.15** 的提交；
+- 把 1.11.2 的 tarball 与 `ed62642` 的树逐文件比对：**83 个文件完全一致，仅 `package.json` 的
+  `version` 与 `index.js` 里的 `version` 常量不同**（1.10.15 → 1.11.2），没有任何未入库的代码改动；
+- 结论：此前某次发布是从 v1.10.15 的代码直接改号发布的，属于版本号与代码不匹配。
+
+本版本把当前 HEAD（v1.10.16–v1.10.45 的全部修复与文档）作为 **1.11.3** 发布，semver 高于 1.11.2，
+`npm publish` 不再需要 `--tag`。代码内容等价于 1.10.45，只有版本号变化。
+
 ## [1.10.45] — 2026-12-06
 
 **冷归档的“最近访问”判定改为时间窗：曾读一次不再永久阻止归档。**
