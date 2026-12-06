@@ -646,13 +646,25 @@ export class DreamEngine {
     // v1.9.2: `dream.llm.maxTokens` is the OUTPUT budget; the summary length is a
     // floor, not the whole answer. A reasoning model needs room for both.
     const maxTokens = Math.max(128, Number(config.llm?.maxTokens) || 0, Math.ceil(config.maxSummaryChars * 2) + 64);
-    const content = await this._chat({
-      system: systemPrompt(config),
-      user: userPrompt(tag, sources, config),
-      config,
-      maxTokens,
-    });
-    return parseDistillation(content, { maxSummaryChars: config.maxSummaryChars });
+    const system = systemPrompt(config);
+    const user = userPrompt(tag, sources, config);
+    const content = await this._chat({ system, user, config, maxTokens });
+    try {
+      return parseDistillation(content, { maxSummaryChars: config.maxSummaryChars });
+    } catch (error) {
+      // v1.10.41: one corrective retry when the model answered with prose instead of
+      // JSON (the field error was "dream LLM answer is not a JSON object" on 19 of 117
+      // runs). Only format failures are retried — transport/timeout failures keep the
+      // existing circuit-breaker path.
+      if (!error || error.code !== DREAM_FALLBACK_CODE) throw error;
+      const retryContent = await this._chat({
+        system: `${system}\n上一次的回复不是合法 JSON。只输出一个 JSON 对象，不要任何解释、不要 Markdown。`,
+        user,
+        config,
+        maxTokens,
+      });
+      return parseDistillation(retryContent, { maxSummaryChars: config.maxSummaryChars });
+    }
   }
 
   async _distillGroup({ tag, events }, { config, now, logger }) {

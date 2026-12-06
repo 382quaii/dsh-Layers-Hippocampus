@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.41] — 2026-12-06
+
+**Dream 的“非 JSON 回复”只纠正一次，而不是立刻降级。**
+
+现场：`state/dream.json` 的 `lastFallback` 是 `MEM_E_DREAM_LLM_FALLBACK · "dream LLM answer is not a JSON object"`；
+117 次 Dream 里 19 次因此退回本地规则拼接（摘要质量不稳，也拖累 L3 的素材质量）。
+
+- `_callLlm()` 在 **格式失败**（`DREAM_FALLBACK_CODE`）时追加一条更硬的系统提示重问一次：
+  「上一次的回复不是合法 JSON。只输出一个 JSON 对象…」；
+- 只重试一次；传输错误/超时/熔断路径保持原样（不重试、仍走 circuit breaker）；
+- 第二次仍不是 JSON 才降级到本地合并，并照旧记 fallback；
+- 测试：`v11041.dream.retry.test.js` 两条（首次 prose → 重试成功；两次 prose → 仍然降级且只试两次），
+  全套 **926/926**。
+
 ## [1.10.40] — 2026-12-06
 
 **L3 语义层终于有生产者：按已敲定的规则把 Dream 接进 L2.5 晋升链。**
