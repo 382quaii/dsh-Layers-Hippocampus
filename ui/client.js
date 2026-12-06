@@ -3193,7 +3193,11 @@
               h(StatCard, {
                 label: '标签树',
                 value: `${fmtNumber(tagTreeInfo.nodeCount)} 节点`,
-                hint: `幽灵 ${fmtNumber(tagTreeInfo.ghostCount)} · 待修剪 ${fmtNumber(tagTreeInfo.pendingQueue)}`,
+                hint: `幽灵 ${fmtNumber(tagTreeInfo.ghostCount)} · 待修剪 ${fmtNumber(tagTreeInfo.pendingQueue)}` +
+                  // v1.10.43: make silent postings truncation visible on the card itself.
+                  (global?.indexTruncated?.dropped > 0
+                    ? ` · 索引截断：${fmtNumber(global.indexTruncated.dropped)} 条指针未入倒排（上限 ${fmtNumber(global.indexTruncated.cap)}/标签）`
+                    : ''),
               }),
               h(StatCard, {
                 label: 'raw 索引覆盖',

@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.43] — 2026-12-06
+
+**倒排索引的截断不再静默：面板卡片 + 状态行 + admin 状态都看得到。**
+
+现场：`index.maxPostingsPerTag` 默认 500，越界指针按 salience 丢弃；维护统计里有
+`postingsTruncated: 3 / postingsDropped: 868`，但面板、卡片、状态行**没有任何提示**——
+检索“少了几条”时分不清“本来没有”和“被倒排丢了”。
+
+- `panel.global.indexTruncated = { tags, dropped, cap }`（引擎产出，随 /stats 下发）；
+- 面板「标签树」卡片在 `dropped > 0` 时追加
+  “索引截断：N 条指针未入倒排（上限 M/标签）”；
+- `memory_admin status` 文本多一行“索引截断：X 个标签共丢弃 Y 条指针”；
+- 测试：`v11043.index.truncation.test.js` 两条（真实写到截断，断言面板计数与文案接线），
+  并更新 `status.test.js` 的面板形状断言，全套 **932/932**。
+
 ## [1.10.42] — 2026-12-06
 
 **标签树的 mid 层：不是 bug，是缺一条“冒号命名空间”的读法。**

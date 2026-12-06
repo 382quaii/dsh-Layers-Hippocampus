@@ -3565,6 +3565,15 @@ export class Memory {
           tempQuarantined: temp.temp ?? 0,
           // v1.5.6: pinned records (never decay / never archived).
           pinned: index.stats?.pinnedEvents ?? 0,
+          // v1.10.43: postings truncation must be VISIBLE. The inverted index silently
+          // keeps only the most salient `index.maxPostingsPerTag` pointers per tag; without
+          // this counter an operator cannot tell "nothing matched" from "it was dropped
+          // from the index" (the live store had 868 dropped pointers and no signal).
+          indexTruncated: {
+            tags: index.stats?.postingsTruncated ?? 0,
+            dropped: index.stats?.postingsDropped ?? 0,
+            cap: this.config?.index?.maxPostingsPerTag ?? null,
+          },
         },
         tokens: {
           contextTokens: context.tokens ?? 0,

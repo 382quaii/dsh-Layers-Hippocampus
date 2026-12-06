@@ -48,7 +48,7 @@ test('the status panel has the full documented shape', async () => {
     const panel = status.panel;
 
     assert.deepEqual(Object.keys(panel).sort(), PANEL_KEYS);
-    assert.deepEqual(Object.keys(panel.global).sort(), ['activeTags', 'events', 'pinned', 'semanticSummaries', 'tempQuarantined']);
+    assert.deepEqual(Object.keys(panel.global).sort(), ['activeTags', 'events', 'indexTruncated', 'pinned', 'semanticSummaries', 'tempQuarantined']);
     assert.deepEqual(Object.keys(panel.tokens).sort(), [
       'contextMaxTokens',
       'contextTokens',

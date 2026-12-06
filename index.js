@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.42',
+  version: '1.10.43',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5154,6 +5154,10 @@ export async function apply(ctx, rawConfig = {}) {
             runtime.minimalStatusLine(panel),
             `记忆引擎：ready（v${CAPABILITIES.version}）`,
             `事件 ${global.events ?? '?'} 条 · L3 摘要 ${global.semanticSummaries ?? '?'} 条 · 活跃标签 ${global.activeTags ?? '?'} 个（上限 ${runtime.config?.activeSet?.cap ?? '?'}）`,
+            // v1.10.43: the inverted index drops overflow pointers silently; say it out loud.
+            ...(global.indexTruncated?.dropped > 0
+              ? [`索引截断：${global.indexTruncated.tags} 个标签共丢弃 ${global.indexTruncated.dropped} 条指针（上限 ${global.indexTruncated.cap ?? '?'}/标签）`]
+              : []),
             `会话 ${session.sessionId ?? '未知'} · 已用 ${session.tokens ?? 0} + 预留 ${session.reservedTokens ?? 0} = ${session.projectedTokens ?? 0} / 窗口 ${session.nativeTokenLimit ?? '?'}（来源 ${session.windowSource ?? 'config'}）`,
             `交接标记：${session.handoffActive ? `active（${session.handoffAt ?? '?'}）` : '无'} · 冷启动待注入 ${runtime.coldStart.pending.size} 条 / 已注入 ${runtime.coldStart.injected.size} 次`,
             tagList.length ? `活跃标签 Top：${tagList.join('、')}` : '活跃标签：无',
