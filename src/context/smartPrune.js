@@ -133,13 +133,33 @@ function textOfBlocks(content) {
  * the original envelope and change only `content`.
  */
 function replacementData(data, message, content) {
+  // v1.10.25: a replacement may INHERIT the envelope but must never inherit another
+  // component's IDENTITY.
+  //
+  // 2026-12-06 field corruption (`compaction checkpoint has no matching
+  // compaction/start`, session 0fbccdef…): the folded node at seq 5813 carried our
+  // pointer text but the source of the checkpoint it replaced —
+  // `{ kind:'compact-checkpoint', compactionId }`. The host requires that source kind to
+  // sit INSIDE an open compaction transaction, so a fold that happens after
+  // `compaction/end` makes the whole session unloadable.
+  const pointerText = Array.isArray(content)
+    ? content.map((block) => (block && typeof block === 'object' ? String(block.text ?? '') : '')).join('\n')
+    : String(content ?? '');
+  const sourceFor = (source) =>
+    source && typeof source === 'object' && source.kind === 'compact-checkpoint'
+      ? { kind: 'runtime-context', form: 'snapshot', sections: [{ name: 'folded', text: pointerText }] }
+      : source;
   const base = data;
   if (base && typeof base === 'object' && !Array.isArray(base)) {
     const nested = base.message;
     if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-      return { ...base, message: { ...nested, content } };
+      const next = { ...nested, content };
+      if (nested.source !== undefined) next.source = sourceFor(nested.source);
+      return { ...base, message: next };
     }
-    return { ...base, content };
+    const next = { ...base, content };
+    if (base.source !== undefined) next.source = sourceFor(base.source);
+    return next;
   }
   return { ...(message && typeof message === 'object' ? message : {}), content };
 }

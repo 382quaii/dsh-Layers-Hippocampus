@@ -4,6 +4,44 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.25] — 2026-12-06
+
+**折叠写坏了一个会话：替换件不许继承「压缩检查点」的 source。**
+
+现场：DSH 打开会话 `0fbccdef…` 直接报
+
+```
+stored log is corrupt: SessionFormatError:
+compaction checkpoint has no matching compaction/start
+```
+
+反编译宿主校验（`app.asar` → `compactionOwner`）后确认：带
+`source.kind === 'compact-checkpoint'` 的 `user/message` **必须**落在一次尚未
+`compaction/end` 的事务里。而这条会话的 seq 5813 是**我们的折叠指针**
+
+```
+[System: 此段包含1 轮关于 [未标注] 的细节，已折叠…]
+```
+
+它的 `data.source` 是 `{ kind: 'compact-checkpoint', compactionId: 6d9d2080… }` ——
+从被替换的那条检查点消息（seq 5809）原样继承来的。折叠发生在 `compaction/end`（seq 5810）
+之后，于是整条历史被拒绝加载。**这是插件把用户会话写坏的真实事故。**
+
+- `replacementData()`：信封（role / id / 嵌套结构）照旧继承，但 `source` 若是
+  `compact-checkpoint` 就换成中立的 `runtime-context`（`form: 'snapshot'`，一个
+  `folded` section）。宿主接受这种 source 出现在 `user/message` 上（同文件 5819/5821）。
+- 其他 source 一字不动（`{kind:'user'}` 等保持原样，避免又回到 v1.10.15 那条“没有
+  producer-owned source”的坑）。
+
+**数据修复**：会话 `0fbccdef…` 的 seq 5813 已就地改写为该中立 source，原始文件备份为
+`session.v4.jsonl.zstd.bak-20261206`；行数（6794）、seq 编号、surface 操作全部保持不变，
+只改了那一条事件的 `source`。随后扫描了本机全部会话：**没有第二例**。
+
+### Tests
+
+`test/v2029.fold.source.test.js` 两条：折叠检查点不得再发 `compact-checkpoint`、
+普通 user 消息的 source 不受影响。全套 **879/879**。
+
 ## [1.10.24] — 2026-12-05
 
 **A 批模块三的验证落地：最小释放 2% + 15 分钟退避（新增三条断言）。**
