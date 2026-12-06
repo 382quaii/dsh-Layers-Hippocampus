@@ -3131,10 +3131,19 @@
             }),
             h(
               'div',
-              // v1.10.30: the grid decides the column count, but this element is still the
-              // flex ITEM of the ring+stats row — it must keep a basis, or it shrinks to
-              // content and auto-fit can only produce one column (seen live 2026-12-06).
-              { className: 'mem-statgrid', style: { flex: '1 1 320px', minWidth: 0 } },
+              // v1.10.31: this element is the flex ITEM of the ring+stats row, so it keeps a
+              // basis; the columns come from the grid (inline fallback included so the layout
+              // survives a host that blocks the injected <style>).
+              {
+                className: 'mem-statgrid',
+                style: {
+                  display: 'grid',
+                  gap: 'var(--mem-5)',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))',
+                  flex: '1 1 320px',
+                  minWidth: 0,
+                },
+              },
               h(StatCard, { label: '总记忆数', value: fmtNumber(global.events), hint: '当前空间日志内事件' }),
               h(StatCard, { label: '活跃标签', value: fmtNumber(global.activeTags), hint: '当前空间常驻集合' }),
               h(StatCard, { label: '累计节省 Token', value: fmtNumber(tokens.cumulativeSavedTokens), hint: `${fmtNumber(tokens.evictedBlocks)} 块已驱逐` }),
