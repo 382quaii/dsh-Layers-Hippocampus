@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { MemoryError, ErrorCodes } from './errors.js';
 import { LogStore } from './log/logStore.js';
 import { ensureDir, writeJsonAtomic } from './util.js';
@@ -93,6 +94,56 @@ export function dirFingerprint(dir) {
 }
 
 /**
+ * v1.10.27: ONE content digest for the whole tree (migration artifacts excluded).
+ *
+ * `dirFingerprint()` counts files and bytes; that cannot see a same-size content swap
+ * (a truncated file padded back to length, a rewritten line of identical width). This
+ * walks the tree in a deterministic order and folds `relativePath + size + sha256(body)`
+ * into a single digest, so "did the copy really reproduce the source?" is answerable.
+ *
+ * @param {string} dir data directory
+ * @returns {string} 64-char hex digest
+ */
+export function dirContentHash(dir) {
+  const files = [];
+  const walk = (current) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (isMigrationArtifact(entry.name)) continue;
+      const full = path.join(current, entry.name);
+      try {
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile()) files.push(full);
+      } catch {
+        /* vanished mid-walk */
+      }
+    }
+  };
+  walk(dir);
+  files.sort();
+  const digest = crypto.createHash('sha256');
+  for (const full of files) {
+    let body;
+    try {
+      body = fs.readFileSync(full);
+    } catch {
+      continue;
+    }
+    digest.update(path.relative(dir, full).split(path.sep).join('/'));
+    digest.update('\u0000');
+    digest.update(String(body.length));
+    digest.update('\u0000');
+    digest.update(crypto.createHash('sha256').update(body).digest('hex'));
+  }
+  return digest.digest('hex');
+}
+
+/**
  * v1.10.13 (audit P1-E): ONE verification used by both the boot path and the runner.
  *
  * Two independent comparisons, because each catches what the other misses:
@@ -123,7 +174,25 @@ export async function verifyCopiedStore({ source, target }) {
       { from: source, to: target, sourceShape, targetShape, scope: 'every file outside the migration artifacts' },
     );
   }
-  return { recordCount: targetCount.recordCount, generation: targetCount.generation, sourceShape, targetShape };
+  // v1.10.27: shape alone cannot see a same-size content swap, so compare the digest of
+  // the whole tree as well. Both are cheap (a store is bounded by storageBudgetMb).
+  const sourceContentHash = dirContentHash(source);
+  const targetContentHash = dirContentHash(target);
+  if (sourceContentHash !== targetContentHash) {
+    throw new MemoryError(
+      ErrorCodes.MIGRATION_MISMATCH,
+      `migrated content hash does not match the source (target ${targetContentHash}, source ${sourceContentHash})`,
+      { from: source, to: target, sourceContentHash, targetContentHash, sourceShape, targetShape },
+    );
+  }
+  return {
+    recordCount: targetCount.recordCount,
+    generation: targetCount.generation,
+    sourceShape,
+    targetShape,
+    contentHash: sourceContentHash,
+    targetContentHash,
+  };
 }
 
 /** In-process locks: two Memory instances in one process cannot race each other. */
@@ -314,8 +383,12 @@ export async function migrateDataDir({ from, to, clock }) {
       at,
       created,
       dirs: { files: verified.targetShape.files, bytes: verified.targetShape.bytes },
+      // v1.10.27: the baseline the user can compare against later (borrowed from
+      // dsh-compaction-weave's "hash the store before touching it" discipline).
+      contentHash: verified.contentHash,
+      targetContentHash: verified.targetContentHash,
       methodology:
-        'LogStore.status().recordCount + whole-tree file/byte fingerprint (migration artifacts excluded)',
+        'LogStore.status().recordCount + whole-tree file/byte fingerprint + sha256 content digest (migration artifacts excluded)',
     };
     writeJsonAtomic(migrationMarkerPath(target), marker);
     return { status: 'migrated', from: source, to: target, recordCount: marker.recordCount, at, created, kept: true };

@@ -1687,6 +1687,13 @@ export class Memory {
   /** Bounded deep scan over raw shards; time window and token budget required. */
   async deepRaw(query = {}) {
     this.assertOpen();
+    // v1.10.27 (borrowed from dsh-compaction-weave's `history_search(queries[])`): a
+    // batch of needles in ONE call, so "who did what in which order" costs one turn
+    // instead of three. Each hit is tagged with the query that found it.
+    const batch = Array.isArray(query.queries)
+      ? query.queries.map((entry) => (typeof entry === 'string' ? entry.trim() : '')).filter(Boolean)
+      : [];
+    if (batch.length > 0) return this._deepRawBatch(query, batch);
     if (typeof query.hash === 'string' && query.hash.trim()) {
       // v1.10.2 (audit C5): the hash shortcut used to return BEFORE any sensitive
       // decision, handing the plaintext back to whoever had the digest — and the
@@ -1737,6 +1744,58 @@ export class Memory {
       regex: query.regex,
       maxTokens: query.maxTokens,
     });
+  }
+
+  /**
+   * v1.10.27: run one `raw.scan` per needle and merge, de-duplicated by turn.
+   *
+   * The budget is split, not multiplied: `limit` is the caller's ceiling for the WHOLE
+   * batch, so asking five questions cannot cost five times the tokens.
+   */
+  async _deepRawBatch(query, queries) {
+    const totalLimit = Number.isFinite(query.limit) && query.limit > 0 ? Math.floor(query.limit) : 20;
+    const perQuery = Math.max(1, Math.ceil(totalLimit / queries.length));
+    const order = query.order === 'chronological' ? 'chronological' : 'relevance';
+    const merged = [];
+    const seen = new Set();
+    const notes = [];
+    const scanned = { turns: 0, bytes: 0, shards: 0, tombstonesSkipped: 0, indexedShards: 0 };
+    let truncated = false;
+    for (const needle of queries) {
+      const result = await this.raw.scan({
+        allowSensitive: query.allowSensitive === true || query.allow_sensitive === true,
+        text: needle,
+        startTime: query.startTime,
+        endTime: query.endTime,
+        limit: perQuery,
+        regex: query.regex,
+        maxTokens: query.maxTokens,
+      });
+      for (const hit of result.hits ?? []) {
+        const key = String(hit.turnId ?? hit.hash ?? `${hit.timestamp}:${hit.line}`);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push({ ...hit, query: needle });
+      }
+      for (const field of Object.keys(scanned)) {
+        if (Number.isFinite(result.scanned?.[field])) scanned[field] += result.scanned[field];
+      }
+      if (result.truncated === true) truncated = true;
+      for (const note of result.notes ?? []) notes.push(`${needle}: ${note}`);
+    }
+    if (order === 'chronological') {
+      merged.sort((left, right) => (Number(left.timestamp) || 0) - (Number(right.timestamp) || 0));
+    }
+    return {
+      mode: 'deep_raw',
+      hits: merged.slice(0, totalLimit),
+      scanned,
+      truncated,
+      order,
+      queries,
+      totalMatches: merged.length,
+      notes,
+    };
   }
 
   /**

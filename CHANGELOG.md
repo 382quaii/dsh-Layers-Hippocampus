@@ -4,6 +4,33 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.27] — 2026-12-06
+
+**借鉴 weave 的两条工程做法（只借工程，不借它的压缩架构）。**
+
+### 1. `deep_raw` 支持批量查询与时间序
+
+核对“谁先谁后”时，相关度排序是没用的。现在 `memory_recall(mode=deep_raw)` 接受：
+
+- `queries: string[]` —— 一次调用问多个针，逐条扫描后按 turn 合并去重，**每个命中带
+  `query` 字段**说明是哪条问出来的；
+- `order: 'relevance' | 'chronological'` —— 时间升序（旧的在先）；
+- **预算不乘**：`limit` 是整批的上限，按 `ceil(limit/queries.length)` 分摊，问五个问题
+  不会花五倍 token（这条是我最在意的，否则“批量”就成了烧钱开关）。
+
+### 2. 迁移的内容哈希基线
+
+`verifyCopiedStore()` 原来比的是 `LogStore.recordCount` + **文件数/字节数**。
+同大小换内容（截断后补零、等宽改写一行）它能原样通过。现在追加
+`dirContentHash()`：按相对路径排序，对每个文件折叠 `path + size + sha256(body)` 成一个
+sha256，**内容不一致即 MEM_E_MIGRATION_MISMATCH**；`.migration-complete` 里同时写入
+`contentHash` 与 `targetContentHash`，事后可核对。
+
+### Tests
+
+`test/v2031.borrow.test.js`（4 例：批量 / 时间序 / 同大小换内容被抓 / 标记写双哈希）。
+全套 **888/888**。
+
 ## [1.10.26] — 2026-12-06
 
 **交接骨架里加一行「约束」，并把 dsh-compaction-weave 认成折叠者。**

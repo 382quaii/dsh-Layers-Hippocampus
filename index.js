@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.10.26',
+  version: '1.10.27',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4250,6 +4250,19 @@ export async function apply(ctx, rawConfig = {}) {
           max_tokens: { type: 'number', description: 'deep_raw only: result token budget, default from raw.maxResultTokens' },
           hash: { type: 'string', description: 'deep_raw only: restore one raw turn verbatim by sha256 (from [Slimmed] hash_…)' },
           regex: { type: 'boolean', description: 'deep_raw only: treat text as a restricted regular expression' },
+          queries: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'deep_raw only: a BATCH of needles. One scan per query, merged and de-duplicated by turn; ' +
+              'each hit carries the query that found it. The token budget is split across the batch, not multiplied.',
+          },
+          order: {
+            type: 'string',
+            enum: ['relevance', 'chronological'],
+            description:
+              'deep_raw only: chronological = oldest first (use it when the ORDER of events is the question); default relevance',
+          },
           allow_sensitive: {
             type: 'boolean',
             description:
@@ -4286,6 +4299,9 @@ export async function apply(ctx, rawConfig = {}) {
                 endTime: args.end_time === undefined ? undefined : toEpoch(args.end_time),
                 limit,
                 regex: args.regex === true,
+                // v1.10.27: batch + ordering, borrowed from weave's history_search.
+                queries: Array.isArray(args.queries) ? args.queries : undefined,
+                order: args.order,
                 maxTokens: args.max_tokens,
                 allowSensitive: args.allow_sensitive === true,
               });
