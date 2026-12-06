@@ -16,8 +16,8 @@ import test from 'node:test';
 
 const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'ui', 'client.js'), 'utf8');
 
-test('v11030 ui: the stat grid is auto-fit and its cards no longer carry a flex basis', () => {
-  assert.match(source, /\.mem-statgrid \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(132px, 1fr\)\)/);
+test('v11030 ui: the stat grid is a fixed four-column grid and its cards carry no flex basis', () => {
+  assert.match(source, /\.mem-statgrid \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.ok(source.includes("className: 'mem-statgrid'"), 'the stats container uses the grid class');
   assert.ok(!source.includes("flex: '1 1 120px'"), 'StatCard must not carry its own flex basis');
 });
@@ -29,7 +29,7 @@ test('v11030 ui: the grid keeps its own basis as the flex item of the ring+stats
   assert.ok(source.includes("className: 'mem-statgrid'"));
   assert.match(source, /flex: '1 1 320px'/);
   assert.match(source, /display: 'grid'/);
-  assert.match(source, /gridTemplateColumns: 'repeat\(auto-fit, minmax\(132px, 1fr\)\)'/);
+  assert.match(source, /gridTemplateColumns: 'repeat\(4, minmax\(0, 1fr\)\)'/);
   assert.match(source, /display: 'flex', gap: 'var\(--mem-5\)', flexWrap: 'wrap', alignItems: 'flex-start'/);
 });
 

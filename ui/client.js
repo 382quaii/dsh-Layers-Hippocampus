@@ -55,8 +55,8 @@
 .mem-ui--box { display: block; width: 100%; min-width: 0; container-type: inline-size; }
 .mem-statgrid {
   display: grid;
-  gap: var(--mem-5);
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--mem-4);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 @container (max-width: 480px) {
   .mem-statgrid { grid-template-columns: repeat(2, 1fr); }
@@ -646,7 +646,7 @@
         background: palette.card,
         border: `1px solid ${palette.border}`,
         borderRadius: 'var(--mem-r-lg)',
-        padding: '12px 14px',
+        padding: '10px 12px',
       };
       // v1.10.29 (UI 阶段 1): `labelStyle` 原来同时承担 field label / hint / 说明段落 /
       // 标题副行四种语义，51 处引用几乎都带 `bodyMutedStyle` 覆盖 ——
@@ -3138,8 +3138,8 @@
                 className: 'mem-statgrid',
                 style: {
                   display: 'grid',
-                  gap: 'var(--mem-5)',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))',
+                  gap: 'var(--mem-4)',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
                   flex: '1 1 320px',
                   minWidth: 0,
                 },

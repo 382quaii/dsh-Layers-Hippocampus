@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.33] — 2026-12-06
+
+**指标区收紧：固定四列 + 更小间距 + 更矮的卡。**
+
+现场（2026-12-06 截图）：`auto-fit 132px` 在大面板里排出 5 列，第 5 张被右栏裁掉；第二行只剩
+2 张卡，右侧留一大块空白。
+
+- `.mem-statgrid` 改为固定 `repeat(4, minmax(0, 1fr))`（窄容器仍两列），8 张卡正好两行排满；
+- 卡间距 `--mem-5`(12) → `--mem-4`(8)，卡内边距 `12px 14px` → `10px 12px`；
+- 内联网格兜底同步（宿主若挡 `<style>`，布局仍正确）。
+
+## [1.10.32] — 2026-12-06
+
+**统计区内联兜底：宿主挡掉注入的 `<style>` 时布局仍成立。**
+
+现场：阶段 2 上线后，统计卡在页面里仍是单列——说明 `.mem-statgrid` 的网格样式没有生效
+（注入样式在宿主页面里被挡或未挂载）。处理：保留类名，同时把 `display:grid`、
+`grid-template-columns` 直接写成内联；`alignItems:'flex-start'` 让环卡不再被拉成整列高。
+
 ## [1.10.31] — 2026-12-06
 
 **修复阶段 2 的现场回归：指标卡只剩一列（2026-12-06 截图）。**
