@@ -913,7 +913,17 @@ export class RawStore {
       const day = name.replace('.jsonl', '');
       if (day >= cutoff) continue; // too fresh
       const counter = access[day];
-      if (counter && (Number(counter.count) > 0 || Number(counter.lastAt) > recentCutoff)) {
+      // v1.10.45: the old test was `count > 0 || lastAt > recentCutoff`, and a per-day
+      // access counter is CUMULATIVE — so any shard ever read could never be archived,
+      // which makes `coldAccessWindowDays` meaningless. The window is about recency:
+      // only an access inside it blocks. A legacy entry without lastAt keeps the old
+      // conservative behaviour.
+      const recentAccess = counter
+        ? Number.isFinite(Number(counter.lastAt))
+          ? Number(counter.lastAt) > recentCutoff
+          : Number(counter.count) > 0
+        : false;
+      if (recentAccess) {
         skipped.push(`${day}:recent-access`);
         continue;
       }

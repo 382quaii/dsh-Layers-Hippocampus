@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.45] — 2026-12-06
+
+**冷归档的“最近访问”判定改为时间窗：曾读一次不再永久阻止归档。**
+
+现场排查 11 月为什么没归档：`raw-access.json` 每个日分片是 `{ count, lastAt }`，`count` 是**累计**
+值；旧判定 `count > 0 || lastAt > recentCutoff` 意味着**任何被读过一次的日分片永远不归档**，
+`coldAccessWindowDays` 因此形同虚设（11 月 17 个分片全部命中）。
+
+- 新判定只看 recency：`lastAt` 落在 `coldAccessWindowDays` 内才阻止；只有旧数据缺 `lastAt`
+  时才退回 `count > 0` 的保守行为；
+- 测试：`v11045.archive.access-window.test.js` 三条（旧访问+count>0 可归档 / 窗口内访问阻止 /
+  缺 lastAt 保守），全套 **939/939**。
+- 说明：11 月最后一次访问约 7 天前 < `coldAccessWindowDays=90`，所以**按规则仍未到归档时机**；
+  本次修的是“就算过期也永远归不了”的病，不是提前归档。
+
 ## [1.10.44] — 2026-12-06
 
 **设置页 P2 收尾：错误能滚到字段、设置页轮询降频。**
