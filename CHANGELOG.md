@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.15] — 2026-12-07
+
+**P8.2 第二刀：设置页开始消费宿主 schema（保存前拦漂移）。**
+
+- 新增 `useConfigSchema()`：GET `/config/schema`，模块级缓存 5 分钟；取不到时表单照旧可用（服务端仍是最终裁判）；
+- 保存前用 `unknownPatchKeys(payloadPatch, schema)` 检查：客户端渲染、宿主不发布的键会被**本地拦下并点名**
+  （“配置面漂移：宿主不认识 x；请刷新或重启 DSH”），不再换一个服务端 400；
+- 设置页状态区新增「配置面：N 个可编辑键（来自宿主 schema）」，证明可编辑面来自宿主而非第二份手写清单；
+- 测试：`v11051.settings.schema-consumption.test.js` 两条（闸门单测 + 接线断言），全套 **959/959**。
+
+### 仍未做（P8.2 第三刀）
+
+- 用 schema 驱动 `draftFromConfig` / `patch` 的生成（消除 217 行手写字段与 94 行全量 patch）；
+- **diff 保存**（只发改动键），届时“全量覆盖把保留期砍到 90 天”这类风险才彻底消失。
+
 ## [1.11.14] — 2026-12-07
 
 **面板滚动真正修好 + P8.2 第一刀：服务端把可编辑配置面变成数据。**

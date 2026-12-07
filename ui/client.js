@@ -561,6 +561,38 @@
       }
 
       /**
+       * v1.11.15 (P8.2 second slice): the host-published config schema, cached for five
+       * minutes. The settings form uses it to refuse keys the host would reject.
+       */
+      let configSchemaCache = { at: 0, schema: null };
+      function useConfigSchema() {
+        const [schema, setSchema] = React.useState(configSchemaCache.schema);
+        React.useEffect(() => {
+          let alive = true;
+          const fresh = configSchemaCache.schema && Date.now() - configSchemaCache.at < 5 * 60 * 1000;
+          if (fresh) {
+            setSchema(configSchemaCache.schema);
+            return () => {
+              alive = false;
+            };
+          }
+          getJson(API.configSchema)
+            .then(({ body }) => {
+              if (!alive || !body || body.ok !== true || !Array.isArray(body.schema)) return;
+              configSchemaCache = { at: Date.now(), schema: body.schema };
+              setSchema(body.schema);
+            })
+            .catch(() => {
+              /* the form still works: the server validates every write anyway */
+            });
+          return () => {
+            alive = false;
+          };
+        }, []);
+        return schema;
+      }
+
+      /**
        * Graph fetch keyed by the configured edge ceiling: when the setting
        * changes, the next render fetches with the new limit and redraws. A
        * `config-changed` event refetches immediately with the current limit.
@@ -3527,6 +3559,17 @@
        * 违反“threshold < hardStop”是**错误**（那个阈值永远够不到）；
        * 其余是警告，不拦保存。
        */
+      /**
+       * v1.11.15 (P8.2 second slice): the schema is the authority on what may be saved.
+       * A rendered key the host does not accept is drift; catch it BEFORE the POST so the
+       * message names the key instead of surfacing a server-side 400.
+       */
+      function unknownPatchKeys(patch, schema) {
+        if (!Array.isArray(schema) || schema.length === 0) return [];
+        const known = new Set(schema.map((entry) => (entry && entry.path) || null).filter(Boolean));
+        return Object.keys(patch || {}).filter((key) => !known.has(key));
+      }
+
       function validateFoldOrdering({ onceFoldAt = 0, threshold = 0.85, hardStopRatio = 0.85, autoRolloverThreshold = 0.85 } = {}) {
         const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
         const once = num(onceFoldAt);
@@ -5239,6 +5282,8 @@
         const activeSpace = useActiveSpace();
         const state = useMemoryStats(activeSpace);
         const configState = useConfig({ pollMs: 15000 });
+        // v1.11.15 (P8.2): the host's editable-key schema (null until it loads).
+        const configSchema = useConfigSchema();
         const serverConfig = configState.config;
         const shellState = state.state;
         const [draft, setDraft] = React.useState(null);
@@ -5557,6 +5602,20 @@
           const payloadPatch = simpleMode
             ? Object.fromEntries(Object.entries(patch).filter(([key]) => SIMPLE_PATCH_KEYS.includes(key)))
             : patch;
+          // v1.11.15 (P8.2): refuse BEFORE the POST when the client renders a key the host
+          // does not publish. Naming it here is the difference between "server 400" and
+          // "this build and this host disagree about `x`".
+          const drift = unknownPatchKeys(payloadPatch, configSchema);
+          if (drift.length > 0) {
+            setSaving(false);
+            setStatus({
+              tone: 'error',
+              text: `配置面漂移：宿主不认识 ${drift.slice(0, 3).join('、')}${drift.length > 3 ? ` 等 ${drift.length} 个键` : ''}；请刷新或重启 DSH 后再保存`,
+              key: drift[0],
+              fieldMessage: `宿主不认识该配置键：${drift[0]}`,
+            });
+            return;
+          }
           try {
             const { body } = await getJson(API.config, {
               method: 'POST',
@@ -5711,6 +5770,9 @@ h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast �
                 ),
               ),
               row('引擎', `${phaseText}${global ? ` · ${fmtNumber(global.events)} 条事件 · ${fmtNumber(global.activeTags)} 个活跃标签` : ''}`),
+              // v1.11.15 (P8.2): proof that the form is driven by the host's schema, not a
+              // second hand-written list.
+              row('配置面', configSchema ? `${configSchema.length} 个可编辑键（来自宿主 schema）` : 'schema 未载入（仍由服务端校验）'),
               row('上下文', session
                 ? `已用 ${fmtNumber(session.tokens)} + 预留 ${fmtNumber(session.reservedTokens)} / 窗口 ${fmtNumber(session.nativeTokenLimit)}（${pct}）`
                 : '未知'),
@@ -5946,7 +6008,7 @@ h(
         // view fitting are pure functions, so the tests assert real numbers.
         graphGeometry: { computeLayout, separateOverlaps, layoutWorld, fitView, computeRadius, graphBounds, glowColors, mixHex },
         // v1.10.37: pure settings-page helpers, exported so they are testable without a DOM.
-        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering, settingKeyFromLabel },
+        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering, settingKeyFromLabel, unknownPatchKeys },
         // v1.5.0 pure helpers. The panel/settings can only be exercised in a
         // browser, but these three carry every decision worth locking: the session
         // status line, query filtering (edge consistency) and soft space-follow.
