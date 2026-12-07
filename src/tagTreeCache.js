@@ -45,6 +45,7 @@ const DEFAULTS = Object.freeze({
   midGracePeriodDays: 30,
   pruneBatchSize: 100,
   leafDecayFloor: 0,
+  hierarchy: 'slash',
 });
 
 const LEVELS = new Set(['root', 'mid', 'leaf']);
@@ -170,6 +171,10 @@ export class TagTreeCache {
       midGracePeriodDays: pick('midGracePeriodDays', 7, 180),
       pruneBatchSize: Math.trunc(pick('pruneBatchSize', 10, 500)),
       leafDecayFloor: pick('leafDecayFloor', 0, 1),
+      // v1.10.46: `hierarchy` is a string enum, not a number — the numeric picker used to
+      // drop it here, so `rebuildTree` always ran with the 'slash' default even when the
+      // profile said 'slash+colon'. Carry it through explicitly.
+      hierarchy: section.hierarchy === 'slash+colon' ? 'slash+colon' : DEFAULTS.hierarchy,
     };
   }
 

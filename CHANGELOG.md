@@ -4,6 +4,22 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.4] — 2026-12-07
+
+**修掉 tagTree.hierarchy 的第二处断点：缓存层把字符串枚举丢了。**
+
+现场：profile 已设 `tagTree.hierarchy: slash+colon`，`/api/hippocampus/config` 也返回
+`slash+colon`，但每次 `maintain` 之后 tag-tree 仍是 **106 root / 0 mid**。
+
+根因在 `TagTreeCache.config()`：它用一个只认数字的 picker 逐字段取值，`hierarchy` 是字符串，
+被静默丢弃 → `rebuildTree()` 收到的永远是默认 `slash`。v1.10.42 只改了 rebuild 调用，
+没改缓存层的归一化，等于开关只通了一半。
+
+- `config()` 显式携带 `hierarchy`（只接受 `slash` / `slash+colon`，其余回落 `slash`）；
+- `DEFAULTS` 补上 `hierarchy: 'slash'`；
+- 测试：`v11046.tagtree.cache-config.test.js` 两条（枚举透传 + rebuild 接线），全套 **941/941**。
+- 注意：这是**代码**改动，需要重启 DSH 后下一次 `maintain` 才会重建出 mid。
+
 ## [1.11.3] — 2026-12-06
 
 **版本对齐：npm 上的 1.11.0–1.11.2 是“号大码旧”，1.11.3 才是当前代码。**
