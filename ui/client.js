@@ -146,6 +146,8 @@
       const API = {
         stats: '/api/hippocampus/stats',
         config: '/api/hippocampus/config',
+        // v1.11.14 (P8.2): the machine-readable editable-key description.
+        configSchema: '/api/hippocampus/config/schema',
         graph: '/api/hippocampus/graph',
         retry: '/api/hippocampus/retry',
         transfer: '/api/hippocampus/transfer',
@@ -1081,12 +1083,31 @@
       }
 
       function MemoryPanelHost() {
-        // v1.11.9: the main slot must be a real scroll viewport. A bare overflow:auto on a
-        // 100%-height div left the panel unscrollable when the host column did not establish a
-        // height chain; flex + minHeight:0 + maxHeight gives the content a box to scroll in.
+        // v1.11.13: the host column does not guarantee a height chain (100% resolved to
+        // nothing, so `overflow:auto` had no box and the panel could not scroll at all).
+        // Measure the viewport once per mount/resize and give the scroll box an explicit
+        // pixel height — this works regardless of the slot wrapper's CSS.
+        const ref = React.useRef(null);
+        const useLayout = React.useLayoutEffect || React.useEffect;
+        useLayout(() => {
+          const node = ref.current;
+          if (!node || typeof window === 'undefined') return undefined;
+          const fit = () => {
+            const top = node.getBoundingClientRect().top;
+            const available = Math.max(240, window.innerHeight - top - 12);
+            node.style.height = `${available}px`;
+          };
+          fit();
+          window.addEventListener('resize', fit);
+          return () => window.removeEventListener('resize', fit);
+        }, []);
         return h(
           'div',
-          { style: { height: '100%', maxHeight: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: 'auto', overscrollBehavior: 'contain' } },
+          {
+            ref,
+            'data-mem-scroll': 'panel',
+            style: { minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' },
+          },
           PanelErrorBoundary ? h(PanelErrorBoundary, null, h(MemoryPanel)) : h(MemoryPanel),
         );
       }

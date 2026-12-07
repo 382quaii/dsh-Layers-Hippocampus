@@ -483,13 +483,14 @@ test('webRoutes: the v1.5.0 config keys are whitelisted and nest under their gro
   assert.throws(() => validatePatch({ 'index.unknown': 1 }), /not editable/);
 });
 
-test('webRoutes: exactly thirteen exact routes, transfer/memories/spaces/layers/session-reset/handoff/install/activity included', () => {
+test('webRoutes: exactly fourteen exact routes, transfer/memories/spaces/layers/session-reset/handoff/install/activity/config-schema included', () => {
   const { runtime } = fakeRuntime();
   const routes = createMemoryRoutes({ runtime });
-  assert.equal(routes.length, 13);
+  assert.equal(routes.length, 14);
   assert.deepEqual(routes.map((route) => route.path), [
     MEMORY_API.stats,
     MEMORY_API.config,
+    MEMORY_API.configSchema,
     MEMORY_API.graph,
     MEMORY_API.activity,
     MEMORY_API.retry,
@@ -502,21 +503,7 @@ test('webRoutes: exactly thirteen exact routes, transfer/memories/spaces/layers/
     MEMORY_API.handoff,
     MEMORY_API.orchestratorInstall,
   ]);
-  assert.deepEqual(routes.map((route) => route.kind), [
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-    'exact',
-  ]);
+  assert.ok(routes.every((route) => route.kind === 'exact'));
   assert.equal(MEMORY_API.transfer, '/api/hippocampus/transfer');
   assert.equal(MEMORY_API.memories, '/api/hippocampus/memories');
   assert.equal(MEMORY_API.spaces, '/api/hippocampus/spaces');

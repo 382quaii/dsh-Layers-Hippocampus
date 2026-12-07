@@ -29,6 +29,9 @@ import { ErrorCodes, MemoryError, asMemoryError, invalidInput } from './errors.j
 export const MEMORY_API = Object.freeze({
   stats: '/api/hippocampus/stats',
   config: '/api/hippocampus/config',
+  // v1.11.14 (P8.2): one machine-readable description of every editable key. The client
+  // stops hand-maintaining its own list (the "same key written in six places" problem).
+  configSchema: '/api/hippocampus/config/schema',
   graph: '/api/hippocampus/graph',
   // v1.7.4: bounded recent recall/capture ring (tags only, never bodies).
   activity: '/api/hippocampus/activity',
@@ -231,6 +234,23 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'identity.eventTimePolicy',
 ]);
 
+/**
+ * v1.11.14 (P8.2): the editable surface as DATA.
+ *
+ * The settings page used to keep its own list of keys next to this one, so a key could be
+ * visible but unsaveable (or saveable but invisible). This endpoint publishes the single
+ * source of truth: path + inferred type + top-level group. Ranges/labels stay client-side
+ * until the next slice; the important part is that "what can be saved" is one list.
+ */
+export function buildConfigSchema(config = {}) {
+  const read = (path) => path.split('.').reduce((node, key) => (node === null || node === undefined ? undefined : node[key]), config);
+  return EDITABLE_CONFIG_KEYS.map((path) => {
+    const value = read(path);
+    const type = Array.isArray(value) ? 'array' : value === null || value === undefined ? 'unknown' : typeof value;
+    return { path, type, group: path.split('.')[0], editable: true };
+  });
+}
+
 const MAX_BODY_BYTES = 16 * 1024;
 const JSON_HEADERS = Object.freeze({
   'content-type': 'application/json; charset=utf-8',
@@ -423,7 +443,7 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
     }
   };
 
-  const configHandler = async (req, res) => {
+const configHandler = async (req, res) => {
     try {
       if (req.method === 'GET' || req.method === 'HEAD') {
         // Reads are always allowed: the form must be fillable while the store
@@ -772,9 +792,22 @@ export function createMemoryRoutes({ runtime, persist = null, logger = null }) {
     }
   };
 
+  const configSchemaHandler = async (req, res) => {
+    try {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'config schema is read-only; use GET' } });
+        return;
+      }
+      sendState(res, 200, runtime, { ok: true, schema: buildConfigSchema(runtime.uiConfig()) });
+    } catch (error) {
+      fail(res, 400, error, runtime);
+    }
+  };
+
   return [
     { kind: 'exact', path: MEMORY_API.stats, handler: statsHandler },
     { kind: 'exact', path: MEMORY_API.config, handler: configHandler },
+    { kind: 'exact', path: MEMORY_API.configSchema, handler: configSchemaHandler },
     { kind: 'exact', path: MEMORY_API.graph, handler: graphHandler },
     { kind: 'exact', path: MEMORY_API.activity, handler: activityHandler },
     { kind: 'exact', path: MEMORY_API.retry, handler: retryHandler },

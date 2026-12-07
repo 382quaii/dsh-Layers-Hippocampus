@@ -4,6 +4,26 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.14] — 2026-12-07
+
+**面板滚动真正修好 + P8.2 第一刀：服务端把可编辑配置面变成数据。**
+
+### 滚动（用户实测仍滚不动）
+
+宿主给 `main` 槽位的容器没有可靠的高度链：`height:100% + overflow:auto` 解析成"没有高度"，
+于是内容被祖先裁掉、滚动条永远不出现。改成**测量视口**：宿主挂载后
+`node.style.height = innerHeight - top - 12`，并在 `resize` 时重算；`overflowY:auto` 这才有盒子可滚。
+
+### P8.2 第一刀
+
+新增 `GET /api/hippocampus/config/schema`：把 `EDITABLE_CONFIG_KEYS` 导出成
+`[{ path, type, group, editable }]`（type/group 从解析后的配置推断）。
+前端 API 表同步加入 `configSchema`（v153 的“前后端路由必须逐条一致”测试守着）。
+下一刀再让设置页用它驱动渲染与 diff 保存，把“同一配置键写 6 遍”彻底收掉。
+
+- 测试：`v11050.config.schema.test.js` 三条（键集合、类型/分组、路由接线），
+  并同步 4 处“13 条路由”的旧断言；全套 **957/957**。
+
 ## [1.11.12] — 2026-12-07
 
 **P8.3 IA 第一刀：面板首屏只留 4 张关键卡，其余 3 张进「详情」。**

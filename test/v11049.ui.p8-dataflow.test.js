@@ -26,9 +26,13 @@ test('v11049 surfaces: icon + main panel only; no footer launcher, no drawer', (
 test('v11049 scroll: the main host is a real viewport, not a fixed-height box', () => {
   const hostStart = source.indexOf('function MemoryPanelHost');
   const hostBody = source.slice(hostStart, source.indexOf('function ', hostStart + 10));
+  // v1.11.13: the slot wrapper has no reliable height chain, so the host measures the
+  // viewport and sets an explicit pixel height before letting overflow-y scroll.
   assert.match(hostBody, /overflowY: 'auto'/);
   assert.match(hostBody, /minHeight: 0/);
-  assert.match(hostBody, /display: 'flex'/);
+  assert.match(hostBody, /window\.innerHeight - top/);
+  assert.match(hostBody, /node\.style\.height = `\$\{available\}px`/);
+  assert.match(hostBody, /addEventListener\('resize', fit\)/);
 });
 
 test('v11049 settings: the section is behind an error boundary and its hooks live inside MemorySettings', () => {
