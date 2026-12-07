@@ -29,8 +29,6 @@ const CLIENT = path.join(ROOT, 'ui', 'client.js');
 const LIVE_SEATS = [
   'main',
   'settings.section',
-  'shell.overlay',
-  'sidebar.footer.action',
   'sidebar.panellist',
 ];
 
@@ -72,8 +70,7 @@ test('v1101 the sidebar entry is a PAIR: one id, one icon, one main panel', () =
 
 test('v1101 every mounted component is actually defined in the bundle', () => {
   for (const name of [
-    'SidebarMemoryAction',
-    'MemoryOverlay',
+    'MemorySettingsHost',
     'MemorySettings',
     'MemoryPanelHost',
     'MemoryPanelIcon',
@@ -82,25 +79,21 @@ test('v1101 every mounted component is actually defined in the bundle', () => {
   }
 });
 
-test('v1101 (P8.3) the drawer is always available; the main copy is a browser switch', () => {
-  // The old render-time seat probe is gone: no register-then-hide dance.
-  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore']) {
+test('v1101 (v1.11.11) no drawer, no footer launcher: the icon and main panel are the only surface', () => {
+  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore', 'SidebarMemoryAction', 'MemoryOverlay', 'memoryPanelStore', 'readMainPanelEnabled', 'MAIN_PANEL_KEY']) {
     assert.equal(source.includes(symbol), false, `${symbol} must not exist`);
   }
-  // Drawer entry + sheet + settings are unconditional; main/panellist sit behind the flag.
-  assert.match(source, /mount\('sidebar\.footer\.action'[^;]*\);/);
-  assert.match(source, /mount\('shell\.overlay'[^;]*\);/);
-  assert.match(source, /mount\('settings\.section'[^;]*\);/);
-  assert.match(source, /if \(readMainPanelEnabled\(\)\) \{/);
-  assert.match(source, /const MAIN_PANEL_KEY = 'hippocampus:main-panel';/);
-  // The overlay body is its own scroll viewport (the 2026-12-07 unscrollable-drawer bug).
+  assert.equal(/mount\('sidebar\.footer\.action'/.test(source), false, 'no footer launcher');
+  assert.equal(/mount\('shell\.overlay'/.test(source), false, 'no overlay sheet');
+  assert.match(source, /mount\('main', \{ key: MEMORY_PANEL_ID \}/);
+  assert.match(source, /mount\('sidebar\.panellist', \{ id: MEMORY_PANEL_ID/);
+  // The panel host is a real scroll viewport (the 2026-12-07 unscrollable-panel bug).
   assert.match(source, /overflowY: 'auto', overscrollBehavior: 'contain'/);
 });
 
-test('v1101 (P8.3) the icon stays hook-free and the overlay closes on Esc', () => {
+test('v1101 (P8.3) the icon stays hook-free', () => {
   const iconStart = source.indexOf('function MemoryPanelIcon');
   assert.notEqual(iconStart, -1);
   const iconBody = source.slice(iconStart, source.indexOf('function ', iconStart + 10));
   assert.equal(/React\.useEffect|React\.useState|useRef\(/.test(iconBody), false, 'the icon must not use hooks');
-  assert.match(source, /event\.key === 'Escape'/);
 });

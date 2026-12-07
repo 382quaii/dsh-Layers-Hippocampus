@@ -4,6 +4,22 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.11] — 2026-12-07
+
+**去掉侧栏底部「记忆」按钮与抽屉（按用户要求）；修掉设置页白屏的真正根因。**
+
+现场（用户截图圈出）：侧栏底部多了一个「记忆」按钮，用户不要；设置页仍白屏，错误边界抓到
+`ReferenceError: foldOrder is not defined`（`SettingsIngestGroup`）。
+
+- **入口收口**：删除 `sidebar.footer.action` 启动器、`shell.overlay` 抽屉、`MemoryOverlay` 及其
+  store；同时删掉「主栏面板」开关与浏览器标志（没有抽屉可切）。侧栏图标 + `main` 面板是唯一入口/唯一表面；
+- **白屏根因**：v1.10.38 把“阈值顺序”那一行放进了 `SettingsIngestGroup`，它把 `foldOrder` 当自由变量读，
+  而 `settingsBag` 里从没带过它 → 设置页从 v1.10.38 起就打不开。修法：`foldOrder` 进 bag 并且
+  `SettingsIngestGroup` 显式解构；
+- 设置页仍包错误边界（下次异常显示文本而不是白屏）；
+- 测试：`v11049` 增加“bag 必须携带 foldOrder / group 必须解构”的结构断言，座位测试回到 3 个，
+  全套 **953/953**。
+
 ## [1.11.10] — 2026-12-07
 
 **修掉设置页空白：`mainPanelEnabled` 被放进了错误的组件。**

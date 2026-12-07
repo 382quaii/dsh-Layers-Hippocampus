@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.11.10',
+  version: '1.11.11',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5154,7 +5154,7 @@ export async function apply(ctx, rawConfig = {}) {
             runtime.minimalStatusLine(panel),
             `记忆引擎：ready（v${CAPABILITIES.version}）`,
             `事件 ${global.events ?? '?'} 条 · L3 摘要 ${global.semanticSummaries ?? '?'} 条 · 活跃标签 ${global.activeTags ?? '?'} 个（上限 ${runtime.config?.activeSet?.cap ?? '?'}）`,
-            // v1.11.10: the inverted index drops overflow pointers silently; say it out loud.
+            // v1.11.11: the inverted index drops overflow pointers silently; say it out loud.
             ...(global.indexTruncated?.dropped > 0
               ? [`索引截断：${global.indexTruncated.tags} 个标签共丢弃 ${global.indexTruncated.dropped} 条指针（上限 ${global.indexTruncated.cap ?? '?'}/标签）`]
               : []),

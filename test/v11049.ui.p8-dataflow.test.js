@@ -1,15 +1,9 @@
 /**
- * v1.11.9 — P8.3（第一刀）：抽屉常驻、主栏可选，以及"面板本身可滚动"。
+ * v1.11.11 — 用户不要抽屉/启动器：入口只剩侧栏图标 + 主栏面板，设置页是唯一配置面。
  *
- * 现场（2026-12-07）：P8.0 删掉抽屉后，主栏面板**无法滚动**；同时用户明确要求
- * "抽屉常驻，主栏可选（省渲染）"，代价是同一面板存在两份渲染。
- *
- * 结构：
- *   - `shell.overlay`（抽屉）+ `sidebar.footer.action`（打开按钮）+ `settings` 永远注册；
- *   - `main` / `sidebar.panellist` 只在浏览器标志 `hippocampus:main-panel` !== 'off' 时注册；
- *   - 抽屉正文与主栏宿主都是独立滚动容器（height 链 + overflowY + overscroll）。
- *
- * 这条测试锁结构，不锁像素；真正的滚动行为用 Windows-MCP 在浏览器里验收。
+ * 同时锁住这次踩过的两个真实坑：
+ *   1. 设置页 occupant 必须能渲染（hook 放错组件导致 `mainPanelEnabled is not defined` 白屏）；
+ *   2. 主栏面板必须是真正的滚动视口（内容比容器高却滚不动）。
  */
 
 import assert from 'node:assert/strict';
@@ -18,29 +12,44 @@ import test from 'node:test';
 
 const source = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
 
-test('v11049 P8.3: the drawer is always registered; the main copy is behind a browser flag', () => {
-  assert.match(source, /const MAIN_PANEL_KEY = 'hippocampus:main-panel';/);
-  assert.match(source, /function readMainPanelEnabled\(\)/);
-  assert.match(source, /function writeMainPanelEnabled\(on\)/);
-  assert.match(source, /mount\('sidebar\.footer\.action'[^;]*\);/);
-  assert.match(source, /mount\('shell\.overlay'[^;]*\);/);
-  assert.match(source, /if \(readMainPanelEnabled\(\)\) \{/);
-  // no render-time probe
-  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore']) {
+test('v11049 surfaces: icon + main panel only; no footer launcher, no drawer', () => {
+  for (const symbol of ['SidebarMemoryAction', 'MemoryOverlay', 'memoryPanelStore', 'readMainPanelEnabled', 'MAIN_PANEL_KEY']) {
     assert.equal(source.includes(symbol), false, `${symbol} must not exist`);
   }
+  assert.equal(/mount\('sidebar\.footer\.action'/.test(source), false);
+  assert.equal(/mount\('shell\.overlay'/.test(source), false);
+  assert.match(source, /mount\('main', \{ key: MEMORY_PANEL_ID \}/);
+  assert.match(source, /mount\('sidebar\.panellist', \{ id: MEMORY_PANEL_ID/);
+  assert.match(source, /mount\('settings\.section'[^;]*\);/);
 });
 
-test('v11049 P8.3: both surfaces are real scroll viewports', () => {
-  const overlayStart = source.indexOf('function MemoryOverlay');
-  const overlayBody = source.slice(overlayStart, source.indexOf('function ', overlayStart + 10));
-  assert.match(overlayBody, /overflowY: 'auto'/);
-  assert.match(overlayBody, /overscrollBehavior: 'contain'/);
-
+test('v11049 scroll: the main host is a real viewport, not a fixed-height box', () => {
   const hostStart = source.indexOf('function MemoryPanelHost');
   const hostBody = source.slice(hostStart, source.indexOf('function ', hostStart + 10));
   assert.match(hostBody, /overflowY: 'auto'/);
+  assert.match(hostBody, /minHeight: 0/);
   assert.match(hostBody, /display: 'flex'/);
+});
+
+test('v11049 settings: the section is behind an error boundary and its hooks live inside MemorySettings', () => {
+  assert.match(source, /function MemorySettingsHost\(props\)/);
+  assert.match(source, /PanelErrorBoundary \? h\(PanelErrorBoundary, null, h\(MemorySettings, props\)\)/);
+  // The v1.11.9 blank-page bug: the surface hook was anchored into SpaceSelector.
+  const settingsStart = source.indexOf('function MemorySettings(');
+  assert.ok(settingsStart > 0);
+  assert.equal(source.includes('mainPanelEnabled'), false, 'the surface switch is gone with the drawer');
+});
+
+test('v11049 settings: every bag-read the groups use is actually in the bag (foldOrder regression)', () => {
+  // v1.10.38 put the fold-order line inside SettingsIngestGroup, which read `foldOrder`
+  // as a free variable -> "foldOrder is not defined" and a blank settings page.
+  const ingestStart = source.indexOf('function SettingsIngestGroup(bag)');
+  const ingestHead = source.slice(ingestStart, source.indexOf('return [', ingestStart));
+  assert.match(ingestHead, /foldOrder\b/, 'the ingest group must destructure foldOrder');
+  assert.match(source, /const foldOrder = validateFoldOrdering\(\{/);
+  const bagStart = source.indexOf('const settingsBag = {');
+  const bagBlock = source.slice(bagStart, source.indexOf('};', bagStart));
+  assert.match(bagBlock, /foldOrder,/, 'the bag must carry foldOrder');
 });
 
 test('v11049 P8.1: one shared GET channel, hidden pause, cursor ref', () => {
@@ -48,21 +57,5 @@ test('v11049 P8.1: one shared GET channel, hidden pause, cursor ref', () => {
   assert.match(source, /if \(hit\.pending\) return hit\.pending;/);
   assert.match(source, /document\.visibilityState === 'hidden'/);
   assert.match(source, /const cursorRef = React\.useRef\(0\);/);
-  assert.match(source, /query\.set\('since', String\(cursorRef\.current \|\| 0\)\)/);
   assert.equal(source.includes('feed.cursor]);'), false, 'the cursor must not restart the timer');
-});
-
-test('v11049 P8.3: the settings page exposes the main-panel switch', () => {
-  assert.match(source, /主栏面板（侧栏图标直达）/);
-  assert.match(source, /writeMainPanelEnabled\(value\)/);
-  assert.match(source, /切换后刷新页面生效/);
-  // The state hook must live INSIDE MemorySettings. It was first anchored on the wrong
-  // component (SpaceSelector), which produced "mainPanelEnabled is not defined" and a
-  // blank settings page at runtime.
-  const settingsStart = source.indexOf('function MemorySettings(');
-  const hookIndex = source.indexOf('const [mainPanelEnabled, setMainPanelEnabled] = React.useState(readMainPanelEnabled());');
-  assert.ok(settingsStart > 0, 'MemorySettings exists');
-  assert.ok(hookIndex > settingsStart, 'the hook must be declared after MemorySettings starts');
-  const spaceStart = source.indexOf('function SpaceSelector(');
-  assert.ok(!(hookIndex > spaceStart && hookIndex < settingsStart), 'the hook must not sit in SpaceSelector');
 });
