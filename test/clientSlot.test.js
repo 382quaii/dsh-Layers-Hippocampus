@@ -118,7 +118,7 @@ test('the factory survives a missing react module', () => {
   assert.doesNotThrow(() => module.apply({}));
 });
 
-test('apply registers the five slots through inject, never raw register', () => {
+test('apply registers the three slots through inject, never raw register', () => {
   const { makeModule } = loadBundle();
   const module = makeModule();
   assert.deepEqual(module.inject, ['slots']);
@@ -127,15 +127,14 @@ test('apply registers the five slots through inject, never raw register', () => 
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
   // v1.9.22: the pair (main + sidebar.panellist) registers THROUGH inject like every
   // other seat — a direct register at apply time is dropped on a cold boot.
-  // v1.10.15: five seats — the 「续接」 footer action was deleted (handoff is seamless).
+  // v1.11.8 (P8.0): three seats — the footer fallback and its drawer copy are gone;
+  // the sidebar icon opens the `main` panel directly.
   assert.deepEqual(host.injected, [
     'main',
     'sidebar.panellist',
-    'sidebar.footer.action',
-    'shell.overlay',
     'settings.section',
   ]);
-  assert.equal(host.registrations.length, 5);
+  assert.equal(host.registrations.length, 3);
 
   const byName = (name) => host.registrations.filter((entry) => entry.options.name === name).map((entry) => entry.options);
   // v1.9.16: the real entry is the PAIR — a `main` panel keyed by the panel id and
@@ -144,13 +143,6 @@ test('apply registers the five slots through inject, never raw register', () => 
   assert.deepEqual(byName('main'), [{ name: 'main', key: 'hippocampus-panel' }]);
   assert.deepEqual(byName('sidebar.panellist'), [
     { name: 'sidebar.panellist', id: 'hippocampus-panel', order: 60, label: '海马体记忆' },
-  ]);
-  const footer = byName('sidebar.footer.action');
-  assert.deepEqual(footer, [
-    { name: 'sidebar.footer.action', id: 'hippocampus-open', order: 30, label: '海马体记忆' },
-  ]);
-  assert.deepEqual(byName('shell.overlay'), [
-    { name: 'shell.overlay', id: 'hippocampus-overlay', order: 30, label: '海马体记忆' },
   ]);
   assert.deepEqual(byName('settings.section'), [
     { name: 'settings.section', id: 'hippocampus-settings', order: 25, label: '海马体记忆' },
@@ -176,7 +168,7 @@ test('a throwing register is contained and the other slots still mount', () => {
         return callback();
       },
       register(options) {
-        if (options.name === 'shell.overlay') throw new Error('boom');
+        if (options.name === 'settings.section') throw new Error('boom');
         registered.push(options.name);
         return () => {};
       },
@@ -185,10 +177,8 @@ test('a throwing register is contained and the other slots still mount', () => {
   assert.deepEqual(registered, [
     'main',
     'sidebar.panellist',
-    'sidebar.footer.action',
-    'settings.section',
   ]);
-  assert.ok(warnings.some((line) => line.includes('shell.overlay')), 'the failure is reported, not rethrown');
+  assert.ok(warnings.some((line) => line.includes('settings.section')), 'the failure is reported, not rethrown');
 });
 
 test('the sidebar icon renders an svg with painter props only', () => {

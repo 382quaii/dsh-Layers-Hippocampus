@@ -70,7 +70,9 @@ test('v11044 settings P2: a named error scrolls to and highlights the control', 
 });
 
 test('v11044 settings P2: the settings page polls slower than the panel', () => {
-  assert.match(source, /function useConfig\(\{ pollMs = 3000 \} = \{\}\)/);
+  // v1.11.8: the default is 15s for every consumer, and the settings page asks for the
+  // same explicitly; a config edit is announced through `config-changed` either way.
+  assert.match(source, /function useConfig\(\{ pollMs = 15000 \} = \{\}\)/);
   assert.match(source, /const timer = setInterval\(load, pollMs\);/);
   assert.match(source, /const configState = useConfig\(\{ pollMs: 15000 \}\)/);
   assert.ok(!source.includes('const timer = setInterval(load, 3000);'), 'no hard-coded 3s poll left');

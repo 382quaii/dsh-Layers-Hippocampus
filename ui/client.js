@@ -329,7 +329,32 @@
 
       // ---- data --------------------------------------------------------------
 
-      async function getJson(url, init) {
+      // v1.11.8 (P8.1): ONE request per URL. The panel and the settings page mount
+      // at the same time; without this, each surface polled the same route on its own
+      // schedule. In-flight calls are shared, and a GET result stays fresh for
+      // GET_CACHE_MS so a burst of mounts collapses into one round trip.
+      const GET_CACHE_MS = 750;
+      const getCache = new Map(); // url -> { at, value, pending }
+      function getJson(url, init) {
+        const isGet = !init || !init.method || String(init.method).toUpperCase() === 'GET';
+        if (!isGet) return fetchJson(url, init);
+        const now = Date.now();
+        const hit = getCache.get(url);
+        if (hit) {
+          if (hit.pending) return hit.pending;
+          if (now - hit.at < GET_CACHE_MS) return Promise.resolve(hit.value);
+        }
+        const pending = fetchJson(url, init).then((value) => {
+          getCache.set(url, { at: Date.now(), value });
+          return value;
+        }).catch((error) => {
+          getCache.delete(url);
+          throw error;
+        });
+        getCache.set(url, { at: now, pending });
+        return pending;
+      }
+      async function fetchJson(url, init) {
         const response = await fetch(url, { credentials: 'same-origin', ...init });
         let body = null;
         let hasJson = false;
@@ -440,6 +465,11 @@
 
           const tick = async () => {
             if (!alive || inFlight) return;
+            // v1.11.8 (P8.1): no network while the tab is hidden; resume on the next tick.
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+              schedule(POLL_MS);
+              return;
+            }
             inFlight = true;
             let nextDelay = POLL_MS;
             try {
@@ -616,7 +646,7 @@
        * before READY, so the settings form is populated during startup while a
        * POST is still refused with MEM_E_NOT_READY.
        */
-      function useConfig({ pollMs = 3000 } = {}) {
+      function useConfig({ pollMs = 15000 } = {}) {
         const [state, setState] = React.useState({ config: null, state: 'pending', error: null });
 
         React.useEffect(() => {
@@ -1000,43 +1030,8 @@
       // entry as a fallback that hides itself the moment the icon actually renders.
       const MEMORY_PANEL_ID = 'hippocampus-panel';
 
-      /** Flipped by MemoryPanelIcon on mount: proof that the real icon rendered. */
-      const panelSeatStore = { supported: false, listeners: new Set() };
-
-      /**
-       * Flip the store, then notify AFTER the current render pass.
-       *
-       * The callback is reachable from a slot renderer, and a synchronous setState
-       * on another component during render is exactly the warning React logs.
-       */
-      function markPanelSeat() {
-        if (panelSeatStore.supported) return;
-        panelSeatStore.supported = true;
-        const notify = () => {
-          for (const listener of panelSeatStore.listeners) {
-            try {
-              listener();
-            } catch (error) {
-              report('panel seat listener', error);
-            }
-          }
-        };
-        try {
-          queueMicrotask(notify);
-        } catch (error) {
-          setTimeout(notify, 0);
-        }
-      }
-
-      function usePanelSeat() {
-        const [supported, setSupported] = React.useState(panelSeatStore.supported);
-        React.useEffect(() => {
-          const listener = () => setSupported(panelSeatStore.supported);
-          panelSeatStore.listeners.add(listener);
-          return () => panelSeatStore.listeners.delete(listener);
-        }, []);
-        return supported;
-      }
+      // v1.11.8 (P8.0): the runtime seat probe is GONE. The sidebar icon is the entry;
+      // there is no footer fallback to hide, so nothing needs to prove the icon rendered.
 
       /**
        * v1.9.19: an error boundary around the panel.
@@ -1099,70 +1094,15 @@
        * blank icon plus a footer button that refused to hide.
        */
       function MemoryPanelIcon(owner = {}) {
-        markPanelSeat();
         return h(MemoryIcon, {
           size: owner && owner.size ? owner.size : 16,
           active: owner ? owner.active === true : false,
         });
       }
 
-      // The fallback: a footer action (hidden once the real icon renders) and the
-      // sheet it opens. Two components share one open state through this store.
-      const memoryPanelStore = { open: false, listeners: new Set() };
-
-      function setMemoryPanelOpen(next) {
-        const value = next === true;
-        if (memoryPanelStore.open === value) return;
-        memoryPanelStore.open = value;
-        for (const listener of memoryPanelStore.listeners) {
-          try {
-            listener(value);
-          } catch (error) {
-            report('memory panel listener', error);
-          }
-        }
-      }
-
-      function useMemoryPanelOpen() {
-        const [open, setOpen] = React.useState(memoryPanelStore.open);
-        React.useEffect(() => {
-          const listener = () => setOpen(memoryPanelStore.open);
-          memoryPanelStore.listeners.add(listener);
-          return () => memoryPanelStore.listeners.delete(listener);
-        }, []);
-        return open;
-      }
-
-      /** The FALLBACK entry: hidden while the real sidebar icon renders. */
-      function SidebarMemoryAction() {
-        const open = useMemoryPanelOpen();
-        const seat = usePanelSeat();
-        if (seat) return null;
-        return h(
-          'button',
-          {
-            type: 'button',
-            title: '海马体记忆：打开面板（Esc 关闭）',
-            'aria-label': '海马体记忆',
-            'aria-expanded': open ? 'true' : 'false',
-            onClick: () => setMemoryPanelOpen(!memoryPanelStore.open),
-            style: {
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 'var(--mem-3)',
-              padding: '5px 9px',
-              background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
-              border: 'none',
-              borderRadius: 'var(--mem-r-md)',
-              color: palette.text,
-              cursor: 'pointer',
-              font: 'inherit',
-            },
-          },
-          h(MemoryIcon, { size: 16, active: open }),
-          h('span', { style: { fontSize: 'var(--mem-fs-sm)' } }, '记忆'),
-        );
-      }
+      // v1.11.8 (P8.0): the footer fallback and its sheet store are GONE. One entry
+      // (sidebar icon) opens one surface (the `main` panel); no second instance, no
+      // runtime probe, no "render then hide" dance.
 
       // ---- v1.9.15 handoff → new conversation（v1.10.15 起不再有按钮） ----------
       //
@@ -1289,133 +1229,6 @@
         );
       }
 
-      /**
-       * The panel itself, as a right-hand sheet inside `shell.overlay`.
-       * Esc and the backdrop both close it; focus stays inside the sheet while open.
-       */
-      function MemoryOverlay() {
-        const open = useMemoryPanelOpen();
-        const [rail, setRail] = React.useState(readTagRail);
-        const [pick, setPick] = React.useState(null);
-        React.useEffect(() => {
-          if (!open || typeof window === 'undefined') return undefined;
-          const onKey = (event) => {
-            if (event && event.key === 'Escape') setMemoryPanelOpen(false);
-          };
-          window.addEventListener('keydown', onKey);
-          return () => window.removeEventListener('keydown', onKey);
-        }, [open]);
-        if (!open) return null;
-        return h(
-          'div',
-          { style: { position: 'fixed', inset: 0, zIndex: 3000, display: 'flex', justifyContent: 'flex-end' } },
-          h('div', {
-            onClick: () => setMemoryPanelOpen(false),
-            'aria-hidden': 'true',
-            style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.36)' },
-          }),
-          h(
-            'div',
-            {
-              role: 'dialog',
-              'aria-modal': 'true',
-              'aria-label': '海马体记忆',
-              style: {
-                position: 'relative',
-                width: 'min(1120px, 98vw)',
-                height: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                background: 'var(--dsh-surface, #1b1b1f)',
-                color: palette.text,
-                borderLeft: `1px solid ${palette.border}`,
-                boxShadow: '-8px 0 24px rgba(0,0,0,0.35)',
-              },
-            },
-            h(
-              'div',
-              {
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 'var(--mem-5)',
-                  padding: '10px 14px',
-                  borderBottom: `1px solid ${palette.border}`,
-                },
-              },
-              h('strong', { style: { fontSize: 'var(--mem-fs-body)' } }, '海马体记忆'),
-              h(
-                'div',
-                { style: { display: 'flex', gap: 'var(--mem-4)' } },
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    onClick: () => {
-                      const next = !rail;
-                      writeTagRail(next);
-                      setRail(next);
-                      if (!next) setPick(null);
-                    },
-                    title: rail ? '隐藏标签栏' : '显示标签栏',
-                    style: { ...smallButtonStyle, ...(rail ? { borderColor: palette.accent, color: palette.accent } : {}) },
-                  },
-                  '标签栏',
-                ),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    onClick: () => setMemoryPanelOpen(false),
-                    style: {
-                      padding: '4px 10px',
-                      background: 'transparent',
-                      border: `1px solid ${palette.border}`,
-                      borderRadius: 'var(--mem-r-md)',
-                      color: palette.text,
-                      cursor: 'pointer',
-                      font: 'inherit',
-                    },
-                  },
-                  '关闭',
-                ),
-              ),
-            ),
-            h(
-              'div',
-              { style: { flex: 1, minHeight: 0, display: 'flex' } },
-              h(TagRail, {
-                enabled: rail,
-                pick,
-                onPick: (tag) => {
-                  setPick(tag);
-                  // Drive the panel's own search: the rail is an INDEX into the real tag
-                  // view (graph + query), never a parallel one.
-                  tagFocusStore.tag = tag;
-                  announce('tag-focus');
-                },
-              }),
-              h(
-                'div',
-                { style: { flex: 1, minWidth: 0, overflow: 'auto' } },
-                pick
-                  ? h('div', { style: { padding: '8px 14px', fontSize: 'var(--mem-fs-sm)', color: palette.muted } }, `当前筛选标签：${pick}（仅作导航，面板内搜索请用面板自己的查询框）`)
-                  : null,
-                h(MemoryPanel),
-              ),
-            ),
-          ),
-        );
-      }
-
-      // ---- storage ring ------------------------------------------------------
-
-      /**
-       * Pure SVG ring: one arc drawn from a dash pattern, no chart library.
-       * Over 100% the arc is clamped (a ring cannot exceed a full circle) and the
-       * card turns red so "over budget" is never hidden by the clamp.
-       */
       function StorageRing(props) {
         const used = typeof props.used === 'number' && Number.isFinite(props.used) ? props.used : 0;
         const budget = props.budget || DEFAULT_BUDGET_MB * 1024 * 1024;
@@ -1879,6 +1692,9 @@
       /** Poll the activity feed; it is decoration, so every failure is silent. */
       function useActivity({ spaceId, enabled, intervalMs = 1000 }) {
         const [feed, setFeed] = React.useState({ items: [], cursor: 0, at: 0 });
+        // v1.11.8 (P8.1): the cursor lives in a ref. As an effect dependency it restarted
+        // the 1s timer after every batch, which roughly doubled the request rate.
+        const cursorRef = React.useRef(0);
         React.useEffect(() => {
           if (!enabled) return undefined;
           let alive = true;
@@ -1889,13 +1705,17 @@
               if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
               const query = new URLSearchParams();
               if (spaceId) query.set('space', spaceId);
-              query.set('since', String(feed.cursor || 0));
+              query.set('since', String(cursorRef.current || 0));
               const response = await fetch(API.activity + '?' + query.toString(), { headers: { accept: 'application/json' } });
               if (!response.ok) return;
               const payload = await response.json();
               if (!alive) return;
               const items = Array.isArray(payload.items) ? payload.items : [];
-              if (items.length > 0) setFeed({ items, cursor: Number(payload.cursor) || feed.cursor, at: Date.now() });
+              if (items.length > 0) {
+                const next = Number(payload.cursor) || cursorRef.current;
+                cursorRef.current = next;
+                setFeed({ items, cursor: next, at: Date.now() });
+              }
             } catch {
               /* activity is a hint, never a dependency */
             }
@@ -1906,7 +1726,7 @@
             alive = false;
             clearInterval(timer);
           };
-        }, [spaceId, enabled, intervalMs, feed.cursor]);
+        }, [spaceId, enabled, intervalMs]);
         return feed;
       }
 
@@ -5834,11 +5654,8 @@ h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast �
                   h('button', {
                     type: 'button',
                     style: smallButtonStyle,
-                    onClick: () => {
-                      announce('config-changed');
-                      setMemoryPanelOpen(true);
-                    },
-                  }, '打开面板'),
+                    onClick: () => announce('config-changed'),
+                  }, '刷新状态'),
                 ),
               ),
               row('引擎', `${phaseText}${global ? ` · ${fmtNumber(global.events)} 条事件 · ${fmtNumber(global.activeTags)} 个活跃标签` : ''}`),
@@ -6138,15 +5955,13 @@ h(
           // pinned by `test/v1102.seats.test.js`, because a seat name is an open
           // string: a wrong one registers, renders nothing, and fails in silence.
           //
-          //   sidebar.panellist  + main        the real entry: an icon PAIRED with a
-          //                                    main panel under the same id
-          //   sidebar.footer.action           fallback entry (hides once the icon renders)
-          //   shell.overlay                   the fallback sheet that entry opens
+          //   sidebar.panellist  + main        the entry: an icon PAIRED with a main
+          //                                    panel under the same id
           //   settings.section                the settings page
+          // v1.11.8 (P8.0): ONE entry, ONE instance. The icon addresses the `main`
+          // panel; there is no footer fallback and no drawer copy of the same panel.
           mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost, null, { box: true });
           mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
-          mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
-          mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay, null, { box: true });
           mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings, null, { box: true });
         },
       };

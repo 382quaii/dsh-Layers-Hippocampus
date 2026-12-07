@@ -29,8 +29,6 @@ const CLIENT = path.join(ROOT, 'ui', 'client.js');
 const LIVE_SEATS = [
   'main',
   'settings.section',
-  'shell.overlay',
-  'sidebar.footer.action',
   'sidebar.panellist',
 ];
 
@@ -72,8 +70,6 @@ test('v1101 the sidebar entry is a PAIR: one id, one icon, one main panel', () =
 
 test('v1101 every mounted component is actually defined in the bundle', () => {
   for (const name of [
-    'SidebarMemoryAction',
-    'MemoryOverlay',
     'MemorySettings',
     'MemoryPanelHost',
     'MemoryPanelIcon',
@@ -82,23 +78,27 @@ test('v1101 every mounted component is actually defined in the bundle', () => {
   }
 });
 
-test('v1101 the fallback entry hides itself only on PROOF that the icon rendered', () => {
-  // The icon flips the store from its own body; the inject callback alone proves
-  // only that the seat EXISTS, not that the shell rendered it. It must stay
-  // HOOK-FREE: this shell may call a slot renderer as a plain function, and a hook
-  // there throws "Invalid hook call" — the blank-tile bug of the first 1.9.16 build.
+test('v1101 (P8.0) the runtime seat probe and the footer fallback are gone', () => {
+  // The old design registered a footer button and hid it from inside when the icon
+  // rendered — a render-time probe standing in for a seat that does not exist.
+  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore', 'SidebarMemoryAction', 'memoryPanelStore', 'MemoryOverlay']) {
+    assert.equal(source.includes(symbol), false, `${symbol} must not exist after P8.0`);
+  }
+  // The icon must stay HOOK-FREE: this shell may call a slot renderer as a plain
+  // function, and a hook there throws "Invalid hook call" (the blank-tile bug).
   const iconStart = source.indexOf('function MemoryPanelIcon');
   assert.notEqual(iconStart, -1);
   const iconBody = source.slice(iconStart, source.indexOf('function ', iconStart + 10));
-  assert.match(iconBody, /markPanelSeat\(\)/);
   assert.equal(/React\.useEffect|React\.useState|useRef\(/.test(iconBody), false, 'the icon must not use hooks');
-  // And the footer entry is what remains when that proof never arrives.
-  assert.match(source, /function SidebarMemoryAction\(\)[\s\S]{0,300}const seat = usePanelSeat\(\);\s*if \(seat\) return null;/);
 });
 
-test('v1101 the overlay is reachable from the fallback entry (one store, not two components owning state)', () => {
-  assert.match(source, /const memoryPanelStore = \{ open: false, listeners: new Set\(\) \}/);
-  // The entry opens it, the sheet closes it, and Esc closes it.
-  assert.match(source, /setMemoryPanelOpen\(!memoryPanelStore\.open\)/);
-  assert.match(source, /event\.key === 'Escape'/);
+test('v1101 (P8.0) one entry, one instance: the panel is rendered from the main host only', () => {
+  assert.equal(/mount\('shell\.overlay'/.test(source), false, 'no drawer copy of the panel');
+  assert.equal(/mount\('sidebar\.footer\.action'/.test(source), false, 'no fallback entry');
+  // Both branches of MemoryPanelHost render the same component; no other mount point
+  // renders it. A second instance is what used to double every poll.
+  const hostStart = source.indexOf('function MemoryPanelHost');
+  const hostEnd = source.indexOf('function ', hostStart + 10);
+  const hostBody = source.slice(hostStart, hostEnd);
+  assert.match(hostBody, /h\(MemoryPanel\)/);
 });

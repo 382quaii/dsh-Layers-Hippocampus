@@ -42,10 +42,9 @@ test('v11030 ui: the narrow breakpoint is a container query on a real box', () =
 
 test('v11030 ui: content surfaces opt into the box scope; sidebar icons do not', () => {
   const main = source.match(/mount\('main'[^;]*\);/)?.[0] ?? '';
-  const overlay = source.match(/mount\('shell\.overlay'[^;]*\);/)?.[0] ?? '';
   const settings = source.match(/mount\('settings\.section'[^;]*\);/)?.[0] ?? '';
   assert.match(main, /\{ box: true \}/);
-  assert.match(overlay, /\{ box: true \}/);
+  // v1.11.8 (P8.0): the drawer copy is gone; settings is the other content surface.
   assert.match(settings, /\{ box: true \}/);
   const sidebar = source.match(/mount\('sidebar\.panellist'[^;]*\);/)?.[0] ?? '';
   assert.ok(!sidebar.includes('box: true'), 'sidebar icon must stay display:contents');

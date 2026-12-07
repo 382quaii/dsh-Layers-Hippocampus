@@ -4,6 +4,24 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.8] — 2026-12-07
+
+**P8.0 + P8.1：一入口、一实例、一条数据流（第一刀）。**
+
+现场（P8 方案复核）：6 个 seat、`MemoryPanel` 在 `main` 与 `shell.overlay` 各渲染一份、footer
+兜底靠"渲染后自己 `return null`"隐藏、轮询散在 5–6 处、`useActivity` 的 cursor 进了依赖数组
+（每批数据重启 1s 定时器）。
+
+- **P8.0 入口/实例**：删除 footer 兜底、抽屉副本 `shell.overlay`、以及
+  `markPanelSeat`/`usePanelSeat`/`memoryPanelStore` 三个补丁；侧栏图标 → `main` 面板是唯一路径。
+  seat 从 5 个降到 **3 个**（main / sidebar.panellist / settings.section）。
+- **P8.1 数据流**：`getJson` 拆成 `fetchJson` + 共享 GET 通道（同 URL 并发合并、750ms 结果缓存）；
+  标签页隐藏时 stats 轮询暂停；activity 的 cursor 移入 `useRef`；config 轮询默认 3s → **15s**
+  （设置页仍 15s；保存后靠 `config-changed` 立即刷新）。
+- 行为变化：抽屉入口没了，面板固定在主栏；设置页右上角的「打开面板」改为「刷新状态」。
+- 测试：`v11049.ui.p8-dataflow.test.js` 三条 + 更新 `clientSlot`/`v150`/`v1102`/`v11030`/`v11044`
+  的 seat 与轮询断言，全套 **951/951**。
+
 ## [1.11.7] — 2026-12-07
 
 **折叠归属改用 `lone`（海马体主折），并给“卸载后无兜底”上锁。**

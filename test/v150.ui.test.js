@@ -137,15 +137,13 @@ test('v1.5.0 bundle still activates: one factory, inject slots, five registratio
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
   // v1.9.22: every seat — including the main+panellist pair — registers through
   // inject, which defers until the shell declares the seat.
-  // v1.10.15: five seats (the 「续接」 footer action was deleted).
+  // v1.11.8 (P8.0): three seats (footer fallback + drawer copy removed).
   assert.deepEqual(host.injected, [
     'main',
     'sidebar.panellist',
-    'sidebar.footer.action',
-    'shell.overlay',
     'settings.section',
   ]);
-  assert.equal(host.registrations.length, 5);
+  assert.equal(host.registrations.length, 3);
 });
 
 test('the factory stays inert when react is missing', () => {
