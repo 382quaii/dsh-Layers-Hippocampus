@@ -3686,6 +3686,19 @@
           suffix: '天',
           draft: 'temp.promotionWindowDays',
         },
+        // v1.11.20 (P8.2 逐组迁移 · ingest): Dream / L2 合并的 numeric knobs.
+        'dream.minGroupSize': { label: '成组最少条数（dream.minGroupSize）', hint: '同标签至少这么多条才进入蒸馏候选。', min: 2, max: 50, step: 1, draft: 'dream.minGroupSize' },
+        'dream.maxGroupsPerRun': { label: '单次最多蒸馏组数（dream.maxGroupsPerRun）', hint: '一次维护最多蒸馏多少组，控制成本。', min: 1, max: 50, step: 1, draft: 'dream.maxGroupsPerRun' },
+        'dream.maxSummaryChars': { label: '摘要字数上限（dream.maxSummaryChars）', hint: '超过就被拒绝（不会截断成半句话）。', min: 40, max: 2000, step: 20, draft: 'dream.maxSummaryChars' },
+        'dream.maxSourceChars': { label: '单条来源字数上限（dream.maxSourceChars）', hint: '每条来源进入提示的最大字符数。', min: 80, max: 4000, step: 40, draft: 'dream.maxSourceChars' },
+        'dream.maxEventsPerGroup': { label: '每组最多来源条数（dream.maxEventsPerGroup）', hint: '每组提示里最多放多少条来源事件。', min: 2, max: 50, step: 1, draft: 'dream.maxEventsPerGroup' },
+        'dream.llmTimeoutMs': { label: 'LLM 超时（毫秒，dream.llmTimeoutMs）', hint: '单次蒸馏调用的超时；超时算一次失败。', min: 500, max: 120000, step: 500, draft: 'dream.llmTimeoutMs' },
+        'dream.failureThreshold': { label: '熔断阈值（dream.failureThreshold）', hint: '连续失败达到该次数即熔断 LLM，冷却期内只本地降级。', min: 1, max: 20, step: 1, draft: 'dream.failureThreshold' },
+        'dream.cooldownMinutes': { label: '熔断冷却（分钟，dream.cooldownMinutes）', hint: '熔断后多久再尝试 LLM。', min: 1, max: 1440, step: 1, draft: 'dream.cooldownMinutes' },
+        'dream.compensateAfterHours': { label: '会话开始时补偿阈值（小时，dream.compensateAfterHours）', hint: '超过该时长没有 Dream 时，会话开始补跑一次。', min: 1, max: 720, step: 1, draft: 'dream.compensateAfterHours' },
+        'l2Merge.minGroupSize': { label: '成组最少条数（l2Merge.minGroupSize）', hint: '同标签至少这么多条才合并。', min: 2, max: 20, step: 1, draft: 'l2Merge.minGroupSize' },
+        'l2Merge.maxGroupsPerRun': { label: '单次最多合并组数（l2Merge.maxGroupsPerRun）', hint: '一次维护最多合并多少组。', min: 1, max: 50, step: 1, draft: 'l2Merge.maxGroupsPerRun' },
+        'l2Merge.maxSummaryChars': { label: '合并文本字数上限（l2Merge.maxSummaryChars）', hint: '合并后文本的最大字符数。', min: 100, max: 2000, step: 20, draft: 'l2Merge.maxSummaryChars' },
       });
 
       /** Render slider+numeric controls straight from the host schema + UI table. */
@@ -3695,8 +3708,11 @@
         const edit = (bag && bag.edit) || (() => {});
         const disabled = Boolean(bag && bag.disabled);
         const readDraft = (path) => path.split('.').reduce((node, key) => (node === null || node === undefined ? undefined : node[key]), draft);
+        // An empty schema means the host is older / the fetch failed: render from the UI
+        // table instead of dropping every control (visible beats silently missing).
+        const schemaKnown = schema.length > 0;
         return (paths || [])
-          .filter((path) => schema.some((entry) => entry && entry.path === path && entry.type === 'number'))
+          .filter((path) => !schemaKnown || schema.some((entry) => entry && entry.path === path && entry.type === 'number'))
           .map((path) => {
             const meta = SCHEMA_NUMBER_UI[path];
             if (!meta) return null;
@@ -4711,88 +4727,20 @@
               onChange: (value) => edit('dream.llm.maxTokens', value),
               disabled: disabled || !draft.dream.llmUseHost,
             }),
-            h(Field, {
-              label: '成组最少条数（dream.minGroupSize）',
-              value: draft.dream.minGroupSize,
-              min: 2,
-              max: 50,
-              step: 1,
-              onChange: (value) => edit('dream.minGroupSize', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '单次最多蒸馏组数（dream.maxGroupsPerRun）',
-              value: draft.dream.maxGroupsPerRun,
-              min: 1,
-              max: 50,
-              step: 1,
-              onChange: (value) => edit('dream.maxGroupsPerRun', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '摘要字数上限（dream.maxSummaryChars）',
-              value: draft.dream.maxSummaryChars,
-              min: 40,
-              max: 2000,
-              step: 20,
-              onChange: (value) => edit('dream.maxSummaryChars', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '单条来源字数上限（dream.maxSourceChars）',
-              value: draft.dream.maxSourceChars,
-              min: 80,
-              max: 4000,
-              step: 40,
-              onChange: (value) => edit('dream.maxSourceChars', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '每组最多来源条数（dream.maxEventsPerGroup）',
-              value: draft.dream.maxEventsPerGroup,
-              min: 2,
-              max: 50,
-              step: 1,
-              onChange: (value) => edit('dream.maxEventsPerGroup', value),
-              disabled,
-            }),
-            h(Field, {
-              label: 'LLM 超时（毫秒，dream.llmTimeoutMs）',
-              value: draft.dream.llmTimeoutMs,
-              min: 500,
-              max: 120000,
-              step: 500,
-              onChange: (value) => edit('dream.llmTimeoutMs', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '熔断阈值（dream.failureThreshold）',
-              hint: '连续失败达到该次数即熔断 LLM，冷却期内只本地降级。',
-              value: draft.dream.failureThreshold,
-              min: 1,
-              max: 20,
-              step: 1,
-              onChange: (value) => edit('dream.failureThreshold', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '熔断冷却（分钟，dream.cooldownMinutes）',
-              value: draft.dream.cooldownMinutes,
-              min: 1,
-              max: 1440,
-              step: 1,
-              onChange: (value) => edit('dream.cooldownMinutes', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '会话开始时补偿阈值（小时，dream.compensateAfterHours）',
-              hint: '超过该时长没有 Dream 且价格窗口允许时，会话开始会补跑一次。',
-              value: draft.dream.compensateAfterHours,
-              min: 1,
-              max: 720,
-              step: 1,
-              onChange: (value) => edit('dream.compensateAfterHours', value),
-              disabled,
+            // v1.11.20 (P8.2 逐组迁移): Dream numeric knobs are schema-driven now.
+            ...SchemaNumberFields({
+              bag,
+              paths: [
+                'dream.minGroupSize',
+                'dream.maxGroupsPerRun',
+                'dream.maxSummaryChars',
+                'dream.maxSourceChars',
+                'dream.maxEventsPerGroup',
+                'dream.llmTimeoutMs',
+                'dream.failureThreshold',
+                'dream.cooldownMinutes',
+                'dream.compensateAfterHours',
+              ],
             }),
             h(Toggle, {
               label: '只在低谷窗口跑 LLM Dream（dream.onlyLowValley）',
@@ -4815,32 +4763,10 @@
               onChange: (value) => edit('l2Merge.enabled', value),
               disabled,
             }),
-            h(Field, {
-              label: '成组最少条数（l2Merge.minGroupSize）',
-              value: draft.l2Merge.minGroupSize,
-              min: 2,
-              max: 20,
-              step: 1,
-              onChange: (value) => edit('l2Merge.minGroupSize', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '单次最多合并组数（l2Merge.maxGroupsPerRun）',
-              value: draft.l2Merge.maxGroupsPerRun,
-              min: 1,
-              max: 50,
-              step: 1,
-              onChange: (value) => edit('l2Merge.maxGroupsPerRun', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '合并文本字数上限（l2Merge.maxSummaryChars）',
-              value: draft.l2Merge.maxSummaryChars,
-              min: 100,
-              max: 2000,
-              step: 20,
-              onChange: (value) => edit('l2Merge.maxSummaryChars', value),
-              disabled,
+            // v1.11.20 (P8.2 逐组迁移): L2 merge numeric knobs are schema-driven now.
+            ...SchemaNumberFields({
+              bag,
+              paths: ['l2Merge.minGroupSize', 'l2Merge.maxGroupsPerRun', 'l2Merge.maxSummaryChars'],
             }),
           ),
           h(
@@ -5820,6 +5746,10 @@
           // v1.11.11: SettingsIngestGroup renders the fold-order line; the bag must carry it
           // (it was read as a bare identifier and threw "foldOrder is not defined").
           foldOrder,
+          // v1.11.20: SettingsIngestGroup (and every other group) renders schema-driven
+          // controls; without this the bag carries no schema and those controls silently
+          // render nothing (the empty "L2.5 趋势隔离" section of 2026-12-07).
+          configSchema,
         };
 
         return h(

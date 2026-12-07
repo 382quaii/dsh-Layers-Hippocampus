@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.20] — 2026-12-07
+
+**修复"设置区整块空白" + P8.2 逐组迁移第三组（ingest：Dream / L2 合并）。**
+
+现场（用户截图）：`L2.5 趋势隔离` 一节是空的，且"其他的也不可见"。根因不是 schema 缺 temp，
+而是 `settingsBag` 没带 `configSchema` —— `SchemaNumberFields` 收到 undefined，过滤掉所有路径，
+于是**所有 schema 驱动的控件一起消失**。
+
+- `settingsBag` 补上 `configSchema`；
+- `SchemaNumberFields` 在 schema 为空时**退化为按 UI 表全部渲染**（老宿主/请求失败也不再整块消失）；
+- Dream 的 9 个数值（成组条数/每次组数/摘要与来源字数/每组条数/超时/熔断阈值/冷却/补偿小时）
+  与 L2 合并的 3 个数值迁移到 `SchemaNumberFields`；`dream.llm.maxTokens` 保留手写
+  （它有 `disabled` 依赖，暂不迁移）；
+- 顺带增加一条**服务端投影一致性测试**：`buildConfigSchema(uiConfig(resolveConfig({})))` 必须保留
+  temp/dream/l2 的类型——这类"投影丢组 → 控件消失"的问题在测试层直接变红；
+- 测试：`v11057` 三条，全套 **972/972**。
+
 ## [1.11.19] — 2026-12-07
 
 **P8.2 逐组迁移第二组：L2.5 隔离期 / 晋升窗口。**
