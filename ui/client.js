@@ -1075,7 +1075,11 @@
         };
       })();
 
-      /** The `main` half of the pair: the panel a sidebar icon dispatches. */
+      /** The `settings.section` occupant: the form, behind a boundary so a throw shows text. */
+      function MemorySettingsHost(props) {
+        return PanelErrorBoundary ? h(PanelErrorBoundary, null, h(MemorySettings, props)) : h(MemorySettings, props);
+      }
+
       function MemoryPanelHost() {
         // v1.11.9: the main slot must be a real scroll viewport. A bare overflow:auto on a
         // 100%-height div left the panel unscrollable when the host column did not establish a
@@ -2752,8 +2756,6 @@
         const [creating, setCreating] = React.useState(false);
         const [name, setName] = React.useState('');
         const [status, setStatus] = React.useState(null);
-        // v1.11.9 (P8.3): surface choice is a browser preference, not an engine setting.
-        const [mainPanelEnabled, setMainPanelEnabled] = React.useState(readMainPanelEnabled());
         const [busy, setBusy] = React.useState(false);
         // Capability handshake: an old host that does not serve /spaces is detected
         // BEFORE a request is made, so the 404 incident cannot repeat.
@@ -5357,6 +5359,8 @@
         const shellState = state.state;
         const [draft, setDraft] = React.useState(null);
         const [status, setStatus] = React.useState(null);
+        // v1.11.9 (P8.3): surface choice is a browser preference, not an engine setting.
+        const [mainPanelEnabled, setMainPanelEnabled] = React.useState(readMainPanelEnabled());
         const [saving, setSaving] = React.useState(false);
         // v1.6.3: 简洁模式 / 专业模式（纯客户端偏好，存 localStorage）。
         const [settingsMode, setSettingsMode] = React.useState(readSettingsMode);
@@ -6146,7 +6150,9 @@ h(
           }
           mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
           mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay, null, { box: true });
-          mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings, null, { box: true });
+          // v1.11.9: settings sits behind a boundary, so a render throw shows text instead
+          // of an empty page (the live slot reported hippocampus-settings active:false).
+          mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettingsHost, null, { box: true });
         },
       };
     },

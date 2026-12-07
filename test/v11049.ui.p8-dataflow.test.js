@@ -56,4 +56,13 @@ test('v11049 P8.3: the settings page exposes the main-panel switch', () => {
   assert.match(source, /主栏面板（侧栏图标直达）/);
   assert.match(source, /writeMainPanelEnabled\(value\)/);
   assert.match(source, /切换后刷新页面生效/);
+  // The state hook must live INSIDE MemorySettings. It was first anchored on the wrong
+  // component (SpaceSelector), which produced "mainPanelEnabled is not defined" and a
+  // blank settings page at runtime.
+  const settingsStart = source.indexOf('function MemorySettings(');
+  const hookIndex = source.indexOf('const [mainPanelEnabled, setMainPanelEnabled] = React.useState(readMainPanelEnabled());');
+  assert.ok(settingsStart > 0, 'MemorySettings exists');
+  assert.ok(hookIndex > settingsStart, 'the hook must be declared after MemorySettings starts');
+  const spaceStart = source.indexOf('function SpaceSelector(');
+  assert.ok(!(hookIndex > spaceStart && hookIndex < settingsStart), 'the hook must not sit in SpaceSelector');
 });

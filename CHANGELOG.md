@@ -4,6 +4,24 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.10] — 2026-12-07
+
+**修掉设置页空白：`mainPanelEnabled` 被放进了错误的组件。**
+
+现场：设置 → 海马体记忆 右侧全白；错误边界抓到
+`ReferenceError: mainPanelEnabled is not defined`。
+
+- 根因：v1.11.9 插 `useState` 时锚定在字符串 `const [status, setStatus] = React.useState(null);`，
+  但该字符串在文件里**第一次出现**位于 `SpaceSelector`，于是 hook 进错了组件，`MemorySettings`
+  里引用了未定义变量；
+- 修法：把 hook 移回 `MemorySettings`（以函数起点为界定位）；
+- 防御：设置页 occupant 包上错误边界（`MemorySettingsHost`），再出现渲染异常时页面显示错误文本，
+  而不是一块白屏；
+- 测试：`v11049` 新增“hook 必须在 MemorySettings 内、且不在 SpaceSelector 内”的结构断言，
+  全套 **953/953**。
+- 附带发现：`workspace_control refresh(mode=plugins)` 会重载 Client 半边（无需重启 DSH），
+  之前设置页 inactive 正是旧 bundle 未重载所致。
+
 ## [1.11.9] — 2026-12-07
 
 **P8.3（第一刀）：抽屉常驻、主栏可选；修掉面板不可滚动。**
