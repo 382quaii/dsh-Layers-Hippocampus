@@ -63,7 +63,8 @@ test('v11044 settings P2: a named error scrolls to and highlights the control', 
   assert.match(source, /if \(!status \|\| status\.tone !== 'error' \|\| !status\.key\) return undefined;/);
   assert.match(source, /document\.querySelector\(`\[data-setting-key="\$\{String\(status\.key\)\}"\]`\)/);
   assert.match(source, /node\.scrollIntoView\(\{ behavior: 'smooth', block: 'center' \}\)/);
-  assert.match(source, /classList\.add\('mem-setting-hit'\)/);
+  // v1.11.6 added the persistent invalid marker alongside the flash; the flash class must still be there.
+  assert.match(source, /classList\.add\('mem-setting-hit'(?:, 'mem-setting-invalid')?\)/);
   assert.ok(source.includes('.mem-setting-hit { outline: 2px solid var(--mem-danger);'), 'highlight style exists');
   assert.ok(source.includes('key: error.key ?? null'), 'save() keeps the key on the status');
 });

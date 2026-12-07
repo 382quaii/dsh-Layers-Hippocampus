@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.6] — 2026-12-07
+
+**P9 完成：设置页字段级红字（错误挂在控件下面，不再只停在顶部横幅）。**
+
+v1.10.44 只做到"滚动到字段 + 高亮 2.2 秒"，错误正文仍在顶部横幅，用户得来回对照。现在：
+
+- 保存失败且服务端回了 `error.key` 时，在对应 `[data-setting-key]` 控件末尾插入
+  `.mem-field-error` 红字（`status.fieldMessage`，不带错误码前缀）；
+- 控件同时挂 `.mem-setting-invalid`（1px danger 描边，持续到下次 status 变化），
+  与原有的 `.mem-setting-hit` 闪一下并存；
+- 切换失败字段/保存成功时**先清掉上一轮红字**，不会把错误残留到别的字段；
+- 测试：`v11047.settings.field-errors.test.js` 四条（挂载位置、残留清理、fieldMessage、
+  danger token 与 caption 字号），全套 **946/946**。
+
 ## [1.11.5] — 2026-12-07
 
 **P1 转正：交接默认改为 `relay`（本会话继续），不再默认提示“新建对话”。**

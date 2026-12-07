@@ -100,6 +100,9 @@
 .mem-ui button:focus-visible { outline: 2px solid var(--mem-focus); outline-offset: 1px; }
 /* v1.10.44（设置页 P2）：被报错点名的控件短暂高亮，配合滚动定位。 */
 .mem-setting-hit { outline: 2px solid var(--mem-danger); outline-offset: 2px; border-radius: var(--mem-r-sm); }
+/* v1.11.6（P9）：字段级红字——错误直接挂在出错的控件下面，而不是只停在顶部横幅。 */
+.mem-setting-invalid { outline: 1px solid var(--mem-danger); outline-offset: 2px; border-radius: var(--mem-r-sm); }
+.mem-field-error { margin-top: 4px; color: var(--mem-danger); font-size: var(--mem-fs-caption); line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) {
   .mem-ui button { transition: none !important; }
   /* v1.10.35 (UI 阶段 4): all three animations (glow pulse, graph reveal, button
@@ -5413,14 +5416,25 @@
         }, []);
         // v1.10.44（设置页 P2）：保存失败如果点名了字段，就滚到那个控件并闪一下。
         React.useEffect(() => {
+          // v1.11.6（P9）：先把上一轮的字段级红字清干净——错误换了字段，旧红字必须消失。
+          document.querySelectorAll('.mem-field-error').forEach((node) => node.remove());
+          document.querySelectorAll('.mem-setting-invalid').forEach((node) => node.classList.remove('mem-setting-invalid'));
           if (!status || status.tone !== 'error' || !status.key) return undefined;
           try {
             const node = document.querySelector(`[data-setting-key="${String(status.key)}"]`);
             if (!node || typeof node.scrollIntoView !== 'function') return undefined;
             node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            node.classList.add('mem-setting-hit');
+            node.classList.add('mem-setting-hit', 'mem-setting-invalid');
+            const line = document.createElement('div');
+            line.className = 'mem-field-error';
+            line.textContent = status.fieldMessage || status.text;
+            node.appendChild(line);
             const timer = setTimeout(() => node.classList.remove('mem-setting-hit'), 2200);
-            return () => clearTimeout(timer);
+            return () => {
+              clearTimeout(timer);
+              line.remove();
+              node.classList.remove('mem-setting-invalid');
+            };
           } catch {
             return undefined;
           }
@@ -5690,7 +5704,7 @@
               announce('config-changed');
             } else {
               const error = (body && body.error) || {};
-      setStatus({ tone: 'error', text: `${error.code || 'MEM_E_UNKNOWN'}: ${error.message || '保存失败'}${error.key ? `（字段 ${error.key}）` : ''}`, key: error.key ?? null });
+      setStatus({ tone: 'error', text: `${error.code || 'MEM_E_UNKNOWN'}: ${error.message || '保存失败'}${error.key ? `（字段 ${error.key}）` : ''}`, key: error.key ?? null, fieldMessage: error.message || '保存失败' });
             }
           } catch (error) {
             setStatus({ tone: 'error', text: String((error && error.message) || error) });
