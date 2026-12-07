@@ -3667,6 +3667,25 @@
           step: 0.01,
           draft: 'tagTree.leafDecayFloor',
         },
+        // v1.11.19 (P8.2 逐组迁移 · L2.5 隔离层)
+        'temp.ttlDays': {
+          label: '隔离期（temp.ttlDays）',
+          hint: '观察窗口：到期时“最后窗口内被强化且 hitCount≥2”才晋升 L3，否则物理删除。',
+          min: 1,
+          max: 3650,
+          step: 1,
+          suffix: '天',
+          draft: 'temp.ttlDays',
+        },
+        'temp.promotionWindowDays': {
+          label: '晋升窗口（temp.promotionWindowDays）',
+          hint: '必须不大于隔离期；只统计窗口内的强化。',
+          min: 0,
+          max: 3650,
+          step: 1,
+          suffix: '天',
+          draft: 'temp.promotionWindowDays',
+        },
       });
 
       /** Render slider+numeric controls straight from the host schema + UI table. */
@@ -4827,27 +4846,8 @@
           h(
             Section,
             { title: 'L2.5 趋势隔离', hidden: simpleMode },
-            h(Field, {
-              label: '隔离期（天）',
-              value: draft.temp.ttlDays,
-              min: 1,
-              max: 3650,
-              step: 1,
-              suffix: '天',
-              onChange: (value) => edit('temp.ttlDays', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '晋升窗口（天）',
-              hint: '必须不大于隔离期。',
-              value: draft.temp.promotionWindowDays,
-              min: 0,
-              max: 3650,
-              step: 1,
-              suffix: '天',
-              onChange: (value) => edit('temp.promotionWindowDays', value),
-              disabled,
-            }),
+            // v1.11.19 (P8.2 逐组迁移): L2.5 隔离期/晋升窗口由 schema 表生成。
+            ...SchemaNumberFields({ bag, paths: ['temp.ttlDays', 'temp.promotionWindowDays'] }),
           ),
           // v1.9.13: the four versions of machinery (1.9.8–1.9.11) finally have switches.
           // Every control here maps to a key that is BOTH whitelisted by webRoutes and

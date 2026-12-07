@@ -4,6 +4,24 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.19] — 2026-12-07
+
+**P8.2 逐组迁移第二组：L2.5 隔离期 / 晋升窗口。**
+
+- `temp.ttlDays`、`temp.promotionWindowDays` 从手写 Field 改为 `SchemaNumberFields` 生成
+  （含单位后缀、范围与说明）；baseline（v11054）继续守住 diff 语义；
+- 测试：`v11056`，全套 **969/969**。
+
+### 迁移账本
+
+| 组 | 状态 |
+|---|---|
+| context 五条阈值 | ✅ v1.11.17 |
+| retention 的 L1.5 四旋钮 | ✅ v1.11.18 |
+| L2.5 隔离期/晋升窗口 | ✅ v1.11.19 |
+| ingest 的 Dream / L2 数值 | 待迁（8+ 项） |
+| graph 边/节点、space 原生窗口 | 待迁 |
+
 ## [1.11.18] — 2026-12-07
 
 **P8.2 收尾：baseline 安全网 + 逐组迁移第一组（retention 的 L1.5 四旋钮）。**
