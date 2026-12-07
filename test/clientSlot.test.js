@@ -315,11 +315,14 @@ test('the tag-tree knobs render as sliders with numeric boxes and hover tooltips
   assert.ok(source.includes("title: props.hint"), 'each control exposes its hint as a tooltip');
   for (const marker of [
     'mid 半衰期', 'mid 宽限期', '剪枝批大小', '衰减地板',
-    '幽灵', '模糊记忆', '下一次维护生效',
+    '幽灵', '不注入正文', '下一次维护生效',
   ]) {
     assert.ok(source.includes(marker), `tag-tree settings must explain ${marker}`);
   }
-  assert.ok(source.includes("edit('tagTree.midHalfLifeMultiplier'"), 'the multiplier is wired to the draft');
+  assert.ok(
+    source.includes("draft: 'tagTree.midHalfLifeMultiplier'") || source.includes("edit('tagTree.midHalfLifeMultiplier'"),
+    'the multiplier is wired to the draft',
+  );
   assert.ok(
     /'tagTree\.midHalfLifeMultiplier': Number\((?:draft|source)\.tagTree\.midHalfLifeMultiplier\)/.test(source),
     'the save patch carries the key',

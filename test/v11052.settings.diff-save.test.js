@@ -60,10 +60,10 @@ test('v11052 save: the patch is built from source drafts and diffed, with an emp
   assert.match(source, /const basePatch = savedDraft \? buildPatch\(savedDraft\) : null;/);
   assert.match(source, /const patch = basePatch \? diffPatch\(desiredPatch, basePatch\) : desiredPatch;/);
   assert.match(source, /没有需要保存的改动/);
-  assert.match(source, /diffPatch \}/, 'helper exported for tests');
+  assert.match(source, /diffPatch, draftFromConfig, buildPatch \}/, 'helper exported for tests');
   // The literal must no longer read `draft` directly (it is a function of `source` now).
   const builderStart = source.indexOf('const buildPatch = (source) => ({');
-  const builderEnd = source.indexOf('const desiredPatch', builderStart);
+  const builderEnd = source.indexOf('\n      });', builderStart);
   assert.ok(builderStart > 0 && builderEnd > builderStart);
   assert.equal(/\bdraft\./.test(source.slice(builderStart, builderEnd)), false);
 });

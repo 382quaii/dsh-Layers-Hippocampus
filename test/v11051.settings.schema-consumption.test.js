@@ -58,5 +58,5 @@ test('v11051 schema gate: the settings page wires the hook, the guard and the st
   assert.match(source, /const drift = unknownPatchKeys\(payloadPatch, configSchema\);/);
   assert.match(source, /配置面漂移：宿主不认识/);
   assert.match(source, /个可编辑键（来自宿主 schema）/);
-  assert.match(source, /unknownPatchKeys, diffPatch \}/, 'helper exported for tests');
+  assert.match(source, /unknownPatchKeys, diffPatch, draftFromConfig, buildPatch \}/, 'helper exported for tests');
 });

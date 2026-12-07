@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.18] — 2026-12-07
+
+**P8.2 收尾：baseline 安全网 + 逐组迁移第一组（retention 的 L1.5 四旋钮）。**
+
+- **baseline 测试**（`v11054`）：用真实 `uiConfig(resolveConfig({}))` 构建草稿，断言
+  ① 不改任何东西 → diff 为空；② 只改一个字段 → diff 恰好且仅含该键；
+  ③ `buildPatch` 产出的每个键都在 `EDITABLE_CONFIG_KEYS` 里且通过 `validatePatch`。
+  这是后续逐组迁移的安全网。
+- `buildPatch` 提到 factory 作用域并导出（与保存路径同一个构建器，测试不再靠正则猜）；
+- schema 元数据从 `alias` 泛化为 **`draft` 路径**（支持 `tagTree.midHalfLifeMultiplier` 这类嵌套草稿）；
+- **retention 组**的四个 L1.5 旋钮（mid 半衰期/宽限期/剪枝批/衰减地板）从手写 Slider 改为
+  `SchemaNumberFields` 生成；基线测试保证迁移前后 diff 语义不变；
+- 测试：`v11055` + 现有结构测试同步，全套 **968/968**。
+
+### 仍未迁移
+
+- ingest（Dream / L2 / L2.5 的数值）、graph（边数/节点数）、space（原生窗口等）仍是手写控件；
+  迁移时沿用同一模式：加 `SCHEMA_NUMBER_UI` 条目 → 换成 `SchemaNumberFields` → 跑 baseline。
+
 ## [1.11.17] — 2026-12-07
 
 **P8.2 第三刀（第二步）：schema 驱动渲染试点 + 两个"隐形旋钮"归位。**

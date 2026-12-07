@@ -3599,7 +3599,7 @@
           min: 0.1,
           max: 0.99,
           step: 0.01,
-          alias: 'context.threshold',
+          draft: 'context.threshold',
         },
         'context.smartPrune.onceFoldAt': {
           label: '一次性折叠触发比例（context.smartPrune.onceFoldAt）',
@@ -3607,7 +3607,7 @@
           min: 0,
           max: 0.85,
           step: 0.01,
-          alias: 'context.smartPruneOnceFoldAt',
+          draft: 'context.smartPruneOnceFoldAt',
         },
         'context.smartPrune.threshold': {
           label: '折叠阈值（context.smartPrune.threshold）',
@@ -3615,7 +3615,7 @@
           min: 0.01,
           max: 0.99,
           step: 0.01,
-          alias: 'context.smartPruneThreshold',
+          draft: 'context.smartPruneThreshold',
         },
         'context.smartPrune.hardStopRatio': {
           label: '折叠硬停线（context.smartPrune.hardStopRatio）',
@@ -3623,7 +3623,7 @@
           min: 0.5,
           max: 0.99,
           step: 0.01,
-          alias: 'context.smartPruneHardStop',
+          draft: 'context.smartPruneHardStop',
         },
         'context.autoRolloverThreshold': {
           label: '交接触发比例（context.autoRolloverThreshold）',
@@ -3631,7 +3631,41 @@
           min: 0.5,
           max: 0.99,
           step: 0.01,
-          alias: 'context.autoRolloverThreshold',
+          draft: 'context.autoRolloverThreshold',
+        },
+        // v1.11.18 (P8.2 逐组迁移 · retention): the four L1.5 knobs move to the schema table.
+        'tagTree.midHalfLifeMultiplier': {
+          label: 'mid 半衰期倍率（tagTree.midHalfLifeMultiplier）',
+          hint: 'mid 半衰期 = 倍率 × leaf 半衰期（1 天）。默认 3：mid 比叶子多活 3 倍。',
+          min: 1,
+          max: 10,
+          step: 0.5,
+          draft: 'tagTree.midHalfLifeMultiplier',
+        },
+        'tagTree.midGracePeriodDays': {
+          label: 'mid 宽限期（tagTree.midGracePeriodDays）',
+          hint: 'mid 失去最后一个叶子后的宽限天数（默认 30）。期内只返回幽灵元数据，不注入正文。',
+          min: 7,
+          max: 180,
+          step: 1,
+          suffix: '天',
+          draft: 'tagTree.midGracePeriodDays',
+        },
+        'tagTree.pruneBatchSize': {
+          label: '剪枝批大小（tagTree.pruneBatchSize）',
+          hint: '每次维护最多消费的待修剪叶子数（默认 100）；调小避免一次维护风暴。',
+          min: 10,
+          max: 500,
+          step: 10,
+          draft: 'tagTree.pruneBatchSize',
+        },
+        'tagTree.leafDecayFloor': {
+          label: 'leaf 衰减地板（tagTree.leafDecayFloor）',
+          hint: '0 = 只按引用归零死亡；>0 时衰减低于该分数又被排队的叶子会被修剪。',
+          min: 0,
+          max: 1,
+          step: 0.01,
+          draft: 'tagTree.leafDecayFloor',
         },
       });
 
@@ -3641,26 +3675,135 @@
         const draft = (bag && bag.draft) || {};
         const edit = (bag && bag.edit) || (() => {});
         const disabled = Boolean(bag && bag.disabled);
+        const readDraft = (path) => path.split('.').reduce((node, key) => (node === null || node === undefined ? undefined : node[key]), draft);
         return (paths || [])
           .filter((path) => schema.some((entry) => entry && entry.path === path && entry.type === 'number'))
           .map((path) => {
             const meta = SCHEMA_NUMBER_UI[path];
             if (!meta) return null;
-            const field = meta.alias.split('.').slice(1).join('.');
             return h(Slider, {
               key: path,
               label: meta.label,
               hint: meta.hint,
-              value: draft.context ? draft.context[field] : undefined,
+              value: readDraft(meta.draft),
               min: meta.min,
               max: meta.max,
               step: meta.step,
-              onChange: (value) => edit(meta.alias, value),
+              suffix: meta.suffix,
+              onChange: (value) => edit(meta.draft, value),
               disabled,
             });
           })
           .filter(Boolean);
       }
+
+            const buildPatch = (source) => ({
+        maintenanceCron: String(source.maintenanceCron).trim(),
+        briefing: Boolean(source.briefing),
+        promptSection: Boolean(source.promptSection),
+        autoMaintainOnBoot: Boolean(source.autoMaintainOnBoot),
+        enableDream: Boolean(source.enableDream),
+        enableReflection: Boolean(source.enableReflection),
+        dreamIdleMinutes: Number(source.dreamIdleMinutes),
+        graphMaxEdges: Number(source.graphMaxEdges),
+        graphMaxNodes: Number(source.graphMaxNodes),
+        'ui.graphGlowEnabled': Boolean((source.ui || {}).graphGlowEnabled),
+        'ui.graphGlowPreset': (source.ui || {}).graphGlowPreset || 'accent',
+        'ui.graphGlowCustom': normalizeHex((source.ui || {}).graphGlowCustom),
+        'ui.graphCanvasTint': (source.ui || {}).graphCanvasTint || 'auto',
+        'ui.graphActivityPersist': Boolean((source.ui || {}).graphActivityPersist),
+        storageBudgetMb: Number(source.storageBudgetMb),
+        'decay.halfLifeDays': Number(source.decayHalfLifeDays),
+        'activeSet.cap': Number(source.activeSetCap),
+        maxRecallTopK: Number(source.maxRecallTopK),
+        'retrieval.topK': Number(source.retrievalTopK),
+        'context.maxTokens': Number(source.context.maxTokens),
+        'context.maxInjectTokens': Number(source.context.maxInjectTokens),
+        'context.threshold': Number(source.context.threshold),
+        'context.target': Number(source.context.target),
+        'context.injectPrompt': Boolean(source.context.injectPrompt),
+        'context.injectMode': source.context.injectMode === 'full' ? 'full' : 'index',
+        'context.mode': source.context.mode === 'expert' ? 'expert' : 'task',
+        'context.hintsIdleSilenceAfter': Number(source.context.hintsIdleSilenceAfter),
+        'context.statePointer.enabled': Boolean(source.context.statePointer && source.context.statePointer.enabled),
+        'context.autoSpaceFollow': Boolean(source.context.autoSpaceFollow),
+        'context.autoRolloverEnabled': Boolean(source.context.autoRolloverEnabled),
+        'context.coldStartInjectSummary': Boolean(source.context.coldStartInjectSummary),
+        'context.coldStartInjectRecentTurns': Boolean(source.context.coldStartInjectRecentTurns),
+        'context.autoRolloverThreshold': Number(source.context.autoRolloverThreshold),
+        'context.nativeTokenLimit': Number(source.context.nativeTokenLimit),
+        'context.requireExplicitConsentForTransfer': Boolean(source.context.requireExplicitConsentForTransfer),
+        // v1.9.13: the operator's switches over the 1.9.8–1.9.11 machinery. Every
+        // one of these is in EDITABLE_CONFIG_KEYS and resolved by resolveConfig —
+        // the three-way test locks that, so a control can never render and not save.
+        'context.ownership':
+          source.context.ownership === 'lone' || source.context.ownership === 'shared' ? source.context.ownership : 'auto',
+        'context.smartPrune.enabled': Boolean(source.context.smartPruneEnabled),
+        'context.smartPrune.onceFoldAt': Number(source.context.smartPruneOnceFoldAt),
+        // v1.11.17: these two were loaded into the draft but never saved (no control,
+        // no mapping) — the fold-threshold pair was effectively read-only by accident.
+        'context.smartPrune.threshold': Number(source.context.smartPruneThreshold),
+        'context.smartPrune.hardStopRatio': Number(source.context.smartPruneHardStop),
+        'context.liveCompact.enabled': Boolean(source.context.liveCompactEnabled),
+        // v1.10.36: the A-batch knobs are now writable from the settings page (and the
+        // route list below accepts them).
+        'context.compaction.mode': source.context.compactionMode,
+        'context.liveCompact.toolResultChars': Number(source.context.liveCompactToolResultChars),
+        'context.liveCompact.protectTurns': Number(source.context.liveCompactProtectTurns),
+        'context.smartPrune.includeAssistant': Boolean(source.context.smartPruneIncludeAssistant),
+        'handoff.mode': source.handoff.mode,
+        'handoff.minIntervalMs': Number(source.handoff.minIntervalMs),
+        'handoff.requestBudgetMs': Number(source.handoff.requestBudgetMs),
+        'handoff.failFastBudgetMs': Number(source.handoff.failFastBudgetMs),
+        'index.maxPostingsPerTag': Number(source.index.maxPostingsPerTag),
+        'tools.disabled': Array.isArray(source.tools.disabled) ? [...source.tools.disabled] : [],
+        'tagging.autoTag': Boolean(source.tagging.autoTag),
+        'tagging.maxTags': Number(source.tagging.maxTags),
+        // v1.9.0: save the canonical key only. Writing both would be rejected as a
+        // disagreement by the resolver (it mirrors them itself).
+        'features.layers': Boolean(source.features.layers),
+        'features.crossSpaceTransfer': Boolean(source.features.crossSpaceTransfer),
+        'features.crossSpaceRecall': Boolean(source.features.crossSpaceRecall),
+        'dream.useLlm': Boolean(source.dream.useLlm),
+        // v1.9.1: only the transport policy is writable over HTTP; the endpoint
+        // and credential keys are deliberately absent from this form.
+        'dream.llm.useHost': Boolean(source.dream.llmUseHost),
+        'dream.llm.maxTokens': Number(source.dream.llmMaxTokens),
+        'dream.minGroupSize': Number(source.dream.minGroupSize),
+        'dream.maxGroupsPerRun': Number(source.dream.maxGroupsPerRun),
+        'dream.maxSummaryChars': Number(source.dream.maxSummaryChars),
+        'dream.maxSourceChars': Number(source.dream.maxSourceChars),
+        'dream.maxEventsPerGroup': Number(source.dream.maxEventsPerGroup),
+        'dream.llmTimeoutMs': Number(source.dream.llmTimeoutMs),
+        'dream.failureThreshold': Number(source.dream.failureThreshold),
+        'dream.cooldownMinutes': Number(source.dream.cooldownMinutes),
+        'dream.compensateAfterHours': Number(source.dream.compensateAfterHours),
+        'dream.onlyLowValley': Boolean(source.dream.onlyLowValley),
+        'l2Merge.enabled': Boolean(source.l2Merge.enabled),
+        'l2Merge.minGroupSize': Number(source.l2Merge.minGroupSize),
+        'l2Merge.maxGroupsPerRun': Number(source.l2Merge.maxGroupsPerRun),
+        'l2Merge.maxSummaryChars': Number(source.l2Merge.maxSummaryChars),
+        'temp.ttlDays': Number(source.temp.ttlDays),
+        'temp.promotionWindowDays': Number(source.temp.promotionWindowDays),
+        'raw.mode': String(source.rawMode),
+        'raw.minSalience': Number(source.rawMinSalience),
+        'raw.maxTotalMb': Number(source.rawMaxTotalMb),
+        'raw.retentionDays': Number(source.rawRetentionDays),
+        'raw.archiveAfterDays': Number(source.rawArchiveAfterDays),
+        'raw.compressionEngine': ['brotli', 'zstd', 'gzip'].includes(source.rawCompressionEngine)
+          ? source.rawCompressionEngine
+          : 'brotli',
+        'raw.maxScanTurns': Number(source.rawMaxScanTurns),
+        'delete.graceHours': Number(source.deleteGraceHours),
+        'review.enabled': Boolean(source.reviewEnabled),
+        'tagTree.midHalfLifeMultiplier': Number(source.tagTree.midHalfLifeMultiplier),
+        'tagTree.midGracePeriodDays': Number(source.tagTree.midGracePeriodDays),
+        'tagTree.pruneBatchSize': Number(source.tagTree.pruneBatchSize),
+        'tagTree.leafDecayFloor': Number(source.tagTree.leafDecayFloor),
+        // v1.10.42: hierarchy mode for the L1.5 tree.
+        'tagTree.hierarchy': source.tagTree.hierarchy,
+        'identity.eventTimePolicy': source.eventTimePolicy,
+      });
 
       function validateFoldOrdering({ onceFoldAt = 0, threshold = 0.85, hardStopRatio = 0.85, autoRolloverThreshold = 0.85 } = {}) {
         const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -4986,46 +5129,15 @@
               onChange: (value) => edit('tagTree.hierarchy', value),
               disabled,
             }),
-            h(Slider, {
-              label: 'mid 半衰期倍率（tagTree.midHalfLifeMultiplier）',
-              hint: 'mid 半衰期 = 倍率 × leaf 半衰期（1 天）。默认 3：mid 比叶子多活 3 倍。调大→幽灵留存更久，历史更完整；调小→层级更快被清理。',
-              value: draft.tagTree.midHalfLifeMultiplier,
-              min: 1,
-              max: 10,
-              step: 0.5,
-              onChange: (value) => edit('tagTree.midHalfLifeMultiplier', value),
-              disabled,
-            }),
-            h(Slider, {
-              label: 'mid 宽限期（tagTree.midGracePeriodDays）',
-              hint: 'mid 失去最后一个叶子后的宽限天数（默认 30）。期内新叶子可立即复活它；期内召回只返回"存在模糊记忆"的元数据，绝不注入正文。',
-              value: draft.tagTree.midGracePeriodDays,
-              min: 7,
-              max: 180,
-              step: 1,
-              suffix: '天',
-              onChange: (value) => edit('tagTree.midGracePeriodDays', value),
-              disabled,
-            }),
-            h(Slider, {
-              label: '剪枝批大小（tagTree.pruneBatchSize）',
-              hint: '每次维护最多消费的待修剪叶子数（默认 100）。调小→死叶分批消失、队列落盘跨重启排空，避免一次维护风暴。',
-              value: draft.tagTree.pruneBatchSize,
-              min: 10,
-              max: 500,
-              step: 10,
-              onChange: (value) => edit('tagTree.pruneBatchSize', value),
-              disabled,
-            }),
-            h(Slider, {
-              label: 'leaf 衰减地板（tagTree.leafDecayFloor）',
-              hint: '0 = 只按引用归零死亡（严格 forget 驱动）；>0 时衰减低于该分数、又被排队的叶子会被修剪。0.05 ≈ 5 个叶子寿命后进入历史视图。',
-              value: draft.tagTree.leafDecayFloor,
-              min: 0,
-              max: 1,
-              step: 0.01,
-              onChange: (value) => edit('tagTree.leafDecayFloor', value),
-              disabled,
+            // v1.11.18 (P8.2 逐组迁移): the four L1.5 knobs are schema-driven now.
+            ...SchemaNumberFields({
+              bag,
+              paths: [
+                'tagTree.midHalfLifeMultiplier',
+                'tagTree.midGracePeriodDays',
+                'tagTree.pruneBatchSize',
+                'tagTree.leafDecayFloor',
+              ],
             }),
           ),
           h(
@@ -5572,113 +5684,7 @@
           // NOTE: dataDir is NOT part of this save. Physical storage migration
           // (A/B copy, state=migrating, old dir kept as backup) lives in the
           // separate system-level StorageMigratorUI and is submitted on its own.
-          const buildPatch = (source) => ({
-            maintenanceCron: String(source.maintenanceCron).trim(),
-            briefing: Boolean(source.briefing),
-            promptSection: Boolean(source.promptSection),
-            autoMaintainOnBoot: Boolean(source.autoMaintainOnBoot),
-            enableDream: Boolean(source.enableDream),
-            enableReflection: Boolean(source.enableReflection),
-            dreamIdleMinutes: Number(source.dreamIdleMinutes),
-            graphMaxEdges: Number(source.graphMaxEdges),
-            graphMaxNodes: Number(source.graphMaxNodes),
-            'ui.graphGlowEnabled': Boolean((source.ui || {}).graphGlowEnabled),
-            'ui.graphGlowPreset': (source.ui || {}).graphGlowPreset || 'accent',
-            'ui.graphGlowCustom': normalizeHex((source.ui || {}).graphGlowCustom),
-            'ui.graphCanvasTint': (source.ui || {}).graphCanvasTint || 'auto',
-            'ui.graphActivityPersist': Boolean((source.ui || {}).graphActivityPersist),
-            storageBudgetMb: Number(source.storageBudgetMb),
-            'decay.halfLifeDays': Number(source.decayHalfLifeDays),
-            'activeSet.cap': Number(source.activeSetCap),
-            maxRecallTopK: Number(source.maxRecallTopK),
-            'retrieval.topK': Number(source.retrievalTopK),
-            'context.maxTokens': Number(source.context.maxTokens),
-            'context.maxInjectTokens': Number(source.context.maxInjectTokens),
-            'context.threshold': Number(source.context.threshold),
-            'context.target': Number(source.context.target),
-            'context.injectPrompt': Boolean(source.context.injectPrompt),
-            'context.injectMode': source.context.injectMode === 'full' ? 'full' : 'index',
-            'context.mode': source.context.mode === 'expert' ? 'expert' : 'task',
-            'context.hintsIdleSilenceAfter': Number(source.context.hintsIdleSilenceAfter),
-            'context.statePointer.enabled': Boolean(source.context.statePointer && source.context.statePointer.enabled),
-            'context.autoSpaceFollow': Boolean(source.context.autoSpaceFollow),
-            'context.autoRolloverEnabled': Boolean(source.context.autoRolloverEnabled),
-            'context.coldStartInjectSummary': Boolean(source.context.coldStartInjectSummary),
-            'context.coldStartInjectRecentTurns': Boolean(source.context.coldStartInjectRecentTurns),
-            'context.autoRolloverThreshold': Number(source.context.autoRolloverThreshold),
-            'context.nativeTokenLimit': Number(source.context.nativeTokenLimit),
-            'context.requireExplicitConsentForTransfer': Boolean(source.context.requireExplicitConsentForTransfer),
-            // v1.9.13: the operator's switches over the 1.9.8–1.9.11 machinery. Every
-            // one of these is in EDITABLE_CONFIG_KEYS and resolved by resolveConfig —
-            // the three-way test locks that, so a control can never render and not save.
-            'context.ownership':
-              source.context.ownership === 'lone' || source.context.ownership === 'shared' ? source.context.ownership : 'auto',
-            'context.smartPrune.enabled': Boolean(source.context.smartPruneEnabled),
-            'context.smartPrune.onceFoldAt': Number(source.context.smartPruneOnceFoldAt),
-            // v1.11.17: these two were loaded into the draft but never saved (no control,
-            // no mapping) — the fold-threshold pair was effectively read-only by accident.
-            'context.smartPrune.threshold': Number(source.context.smartPruneThreshold),
-            'context.smartPrune.hardStopRatio': Number(source.context.smartPruneHardStop),
-            'context.liveCompact.enabled': Boolean(source.context.liveCompactEnabled),
-            // v1.10.36: the A-batch knobs are now writable from the settings page (and the
-            // route list below accepts them).
-            'context.compaction.mode': source.context.compactionMode,
-            'context.liveCompact.toolResultChars': Number(source.context.liveCompactToolResultChars),
-            'context.liveCompact.protectTurns': Number(source.context.liveCompactProtectTurns),
-            'context.smartPrune.includeAssistant': Boolean(source.context.smartPruneIncludeAssistant),
-            'handoff.mode': source.handoff.mode,
-            'handoff.minIntervalMs': Number(source.handoff.minIntervalMs),
-            'handoff.requestBudgetMs': Number(source.handoff.requestBudgetMs),
-            'handoff.failFastBudgetMs': Number(source.handoff.failFastBudgetMs),
-            'index.maxPostingsPerTag': Number(source.index.maxPostingsPerTag),
-            'tools.disabled': Array.isArray(source.tools.disabled) ? [...source.tools.disabled] : [],
-            'tagging.autoTag': Boolean(source.tagging.autoTag),
-            'tagging.maxTags': Number(source.tagging.maxTags),
-            // v1.9.0: save the canonical key only. Writing both would be rejected as a
-            // disagreement by the resolver (it mirrors them itself).
-            'features.layers': Boolean(source.features.layers),
-            'features.crossSpaceTransfer': Boolean(source.features.crossSpaceTransfer),
-            'features.crossSpaceRecall': Boolean(source.features.crossSpaceRecall),
-            'dream.useLlm': Boolean(source.dream.useLlm),
-            // v1.9.1: only the transport policy is writable over HTTP; the endpoint
-            // and credential keys are deliberately absent from this form.
-            'dream.llm.useHost': Boolean(source.dream.llmUseHost),
-            'dream.llm.maxTokens': Number(source.dream.llmMaxTokens),
-            'dream.minGroupSize': Number(source.dream.minGroupSize),
-            'dream.maxGroupsPerRun': Number(source.dream.maxGroupsPerRun),
-            'dream.maxSummaryChars': Number(source.dream.maxSummaryChars),
-            'dream.maxSourceChars': Number(source.dream.maxSourceChars),
-            'dream.maxEventsPerGroup': Number(source.dream.maxEventsPerGroup),
-            'dream.llmTimeoutMs': Number(source.dream.llmTimeoutMs),
-            'dream.failureThreshold': Number(source.dream.failureThreshold),
-            'dream.cooldownMinutes': Number(source.dream.cooldownMinutes),
-            'dream.compensateAfterHours': Number(source.dream.compensateAfterHours),
-            'dream.onlyLowValley': Boolean(source.dream.onlyLowValley),
-            'l2Merge.enabled': Boolean(source.l2Merge.enabled),
-            'l2Merge.minGroupSize': Number(source.l2Merge.minGroupSize),
-            'l2Merge.maxGroupsPerRun': Number(source.l2Merge.maxGroupsPerRun),
-            'l2Merge.maxSummaryChars': Number(source.l2Merge.maxSummaryChars),
-            'temp.ttlDays': Number(source.temp.ttlDays),
-            'temp.promotionWindowDays': Number(source.temp.promotionWindowDays),
-            'raw.mode': String(source.rawMode),
-            'raw.minSalience': Number(source.rawMinSalience),
-            'raw.maxTotalMb': Number(source.rawMaxTotalMb),
-            'raw.retentionDays': Number(source.rawRetentionDays),
-            'raw.archiveAfterDays': Number(source.rawArchiveAfterDays),
-            'raw.compressionEngine': ['brotli', 'zstd', 'gzip'].includes(source.rawCompressionEngine)
-              ? source.rawCompressionEngine
-              : 'brotli',
-            'raw.maxScanTurns': Number(source.rawMaxScanTurns),
-            'delete.graceHours': Number(source.deleteGraceHours),
-            'review.enabled': Boolean(source.reviewEnabled),
-            'tagTree.midHalfLifeMultiplier': Number(source.tagTree.midHalfLifeMultiplier),
-            'tagTree.midGracePeriodDays': Number(source.tagTree.midGracePeriodDays),
-            'tagTree.pruneBatchSize': Number(source.tagTree.pruneBatchSize),
-            'tagTree.leafDecayFloor': Number(source.tagTree.leafDecayFloor),
-            // v1.10.42: hierarchy mode for the L1.5 tree.
-            'tagTree.hierarchy': source.tagTree.hierarchy,
-            'identity.eventTimePolicy': source.eventTimePolicy,
-          });
+
           // v1.11.16 (P8.2 third slice): send only the keys the user actually changed.
           // The full-patch POST used to re-assert every field on save; a stale client could
           // therefore overwrite a value it never touched (the 90/7 retention bug class).
@@ -6101,7 +6107,7 @@ h(
         // view fitting are pure functions, so the tests assert real numbers.
         graphGeometry: { computeLayout, separateOverlaps, layoutWorld, fitView, computeRadius, graphBounds, glowColors, mixHex },
         // v1.10.37: pure settings-page helpers, exported so they are testable without a DOM.
-        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering, settingKeyFromLabel, unknownPatchKeys, diffPatch },
+        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering, settingKeyFromLabel, unknownPatchKeys, diffPatch, draftFromConfig, buildPatch },
         // v1.5.0 pure helpers. The panel/settings can only be exercised in a
         // browser, but these three carry every decision worth locking: the session
         // status line, query filtering (edge consistency) and soft space-follow.
