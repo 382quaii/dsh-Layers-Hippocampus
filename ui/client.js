@@ -2818,6 +2818,9 @@
         // same order on every render (ready -> pending -> ready must not shift them).
         const [searchInput, setSearchInput] = React.useState('');
         const [searchQuery, setSearchQuery] = React.useState('');
+        // v1.11.12 (P8.3): four cards are the daily read; the other three are診断 data and
+        // live behind a toggle so the first screen stays short.
+        const [statDetails, setStatDetails] = React.useState(false);
         // v1.9.14: the drawer's tag rail drives THIS panel's search + graph filter.
         // Without this the rail is a second, decorative tag list.
         React.useEffect(() => {
@@ -3022,35 +3025,53 @@
               h(StatCard, { label: '活跃标签', value: fmtNumber(global.activeTags), hint: '当前空间常驻集合' }),
               h(StatCard, { label: '累计节省 Token', value: fmtNumber(tokens.cumulativeSavedTokens), hint: `${fmtNumber(tokens.evictedBlocks)} 块已驱逐` }),
               h(StatCard, { label: '图谱', value: `${fmtNumber(graphInfo.nodeCount)} / ${fmtNumber(graphInfo.edgeCount)}`, hint: `上限 ${fmtNumber(graphInfo.limit)} 边` }),
-              h(StatCard, {
-                label: '标签树',
-                value: `${fmtNumber(tagTreeInfo.nodeCount)} 节点`,
-                hint: `幽灵 ${fmtNumber(tagTreeInfo.ghostCount)} · 待修剪 ${fmtNumber(tagTreeInfo.pendingQueue)}` +
-                  // v1.10.43: make silent postings truncation visible on the card itself.
-                  (global?.indexTruncated?.dropped > 0
-                    ? ` · 索引截断：${fmtNumber(global.indexTruncated.dropped)} 条指针未入倒排（上限 ${fmtNumber(global.indexTruncated.cap)}/标签）`
-                    : ''),
-              }),
-              h(StatCard, {
-                label: 'raw 索引覆盖',
-                value:
-                  rawInfo.shards > 0
-                    ? `${fmtNumber(rawInfo.indexedShards || 0)} / ${fmtNumber(rawInfo.shards)}`
-                    : '—',
-                hint:
-                  rawInfo.compressionRatio !== null && rawInfo.compressionRatio !== undefined
-                    ? `归档压缩率 ${Math.round(rawInfo.compressionRatio * 100)}%`
-                    : '稀疏行索引（.idx.json）',
-              }),
-              h(StatCard, {
-                label: 'raw 冷归档',
-                value: rawInfo.archiveCount === undefined ? '—' : `${fmtNumber(rawInfo.archiveCount)} 个月`,
-                hint:
-                  rawInfo.archiveCount === undefined
-                    ? '旧宿主未上报'
-                    : `gzip ${fmtNumber(rawInfo.engines?.gzip || 0)} · zstd ${fmtNumber(rawInfo.engines?.zstd || 0)}` +
-                      (rawInfo.savedBytes ? ` · 省 ${fmtBytes(rawInfo.savedBytes)}` : ''),
-              }),
+              ...(statDetails
+                ? [
+                    h(StatCard, {
+                      label: '标签树',
+                      value: `${fmtNumber(tagTreeInfo.nodeCount)} 节点`,
+                      hint: `幽灵 ${fmtNumber(tagTreeInfo.ghostCount)} · 待修剪 ${fmtNumber(tagTreeInfo.pendingQueue)}` +
+                        // v1.10.43: make silent postings truncation visible on the card itself.
+                        (global?.indexTruncated?.dropped > 0
+                          ? ` · 索引截断：${fmtNumber(global.indexTruncated.dropped)} 条指针未入倒排（上限 ${fmtNumber(global.indexTruncated.cap)}/标签）`
+                          : ''),
+                    }),
+                    h(StatCard, {
+                      label: 'raw 索引覆盖',
+                      value:
+                        rawInfo.shards > 0
+                          ? `${fmtNumber(rawInfo.indexedShards || 0)} / ${fmtNumber(rawInfo.shards)}`
+                          : '—',
+                      hint:
+                        rawInfo.compressionRatio !== null && rawInfo.compressionRatio !== undefined
+                          ? `归档压缩率 ${Math.round(rawInfo.compressionRatio * 100)}%`
+                          : '稀疏行索引（.idx.json）',
+                    }),
+                    h(StatCard, {
+                      label: 'raw 冷归档',
+                      value: rawInfo.archiveCount === undefined ? '—' : `${fmtNumber(rawInfo.archiveCount)} 个月`,
+                      hint:
+                        rawInfo.archiveCount === undefined
+                          ? '旧宿主未上报'
+                          : `gzip ${fmtNumber(rawInfo.engines?.gzip || 0)} · zstd ${fmtNumber(rawInfo.engines?.zstd || 0)}` +
+                            (rawInfo.savedBytes ? ` · 省 ${fmtBytes(rawInfo.savedBytes)}` : ''),
+                    }),
+                  ]
+                : []),
+            ),
+          ),
+          // v1.11.12 (P8.3): the toggle is the only way in/out of the diagnostic cards.
+          h(
+            'div',
+            { style: { marginTop: 6 } },
+            h(
+              'button',
+              {
+                type: 'button',
+                style: smallButtonStyle,
+                onClick: () => setStatDetails((value) => !value),
+              },
+              statDetails ? '收起详情（只留 4 张关键卡）' : '显示详情（标签树 / raw 覆盖 / 冷归档）',
             ),
           ),
           Array.isArray(rawInfo.archiveMonths) && rawInfo.archiveMonths.length > 0

@@ -52,6 +52,18 @@ test('v11049 settings: every bag-read the groups use is actually in the bag (fol
   assert.match(bagBlock, /foldOrder,/, 'the bag must carry foldOrder');
 });
 
+test('v11049 P8.3 IA: four key cards stay, the diagnostic three live behind a toggle', () => {
+  assert.match(source, /const \[statDetails, setStatDetails\] = React\.useState\(false\);/);
+  // The three secondary cards are only rendered inside the statDetails branch.
+  assert.match(source, /\.\.\.\(statDetails\s*\n?\s*\? \[/);
+  assert.match(source, /显示详情（标签树 \/ raw 覆盖 \/ 冷归档）/);
+  assert.match(source, /收起详情（只留 4 张关键卡）/);
+  // The key four are unconditional.
+  for (const label of ['总记忆数', '活跃标签', '累计节省 Token', '图谱']) {
+    assert.ok(source.includes(`label: '${label}'`), `${label} must stay unconditional`);
+  }
+});
+
 test('v11049 P8.1: one shared GET channel, hidden pause, cursor ref', () => {
   assert.match(source, /const GET_CACHE_MS = 750;/);
   assert.match(source, /if \(hit\.pending\) return hit\.pending;/);

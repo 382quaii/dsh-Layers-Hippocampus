@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.12] — 2026-12-07
+
+**P8.3 IA 第一刀：面板首屏只留 4 张关键卡，其余 3 张进「详情」。**
+
+现场：面板首屏是 7 张 StatCard，1080p 下首屏看不到图谱与标签树。按 P8 方案第 ④ 条：
+
+- 常驻：总记忆数 / 活跃标签 / 累计节省 Token / 图谱；
+- 收进「显示详情」：标签树（含索引截断提示）/ raw 索引覆盖 / raw 冷归档；
+- 折叠状态只影响渲染，不改任何数据与请求；
+- 测试：`v11049` 新增 IA 断言，全套 **954/954**。
+
 ## [1.11.11] — 2026-12-07
 
 **去掉侧栏底部「记忆」按钮与抽屉（按用户要求）；修掉设置页白屏的真正根因。**
