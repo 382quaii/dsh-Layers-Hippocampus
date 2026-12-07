@@ -68,6 +68,6 @@ test('v11042 hierarchy: it is editable over HTTP and wired into the settings pag
     tagTree: { hierarchy: 'slash+colon' },
   });
   assert.match(client, /hierarchy: config\.tagTree\?\.hierarchy/);
-  assert.ok(client.includes("'tagTree.hierarchy': draft.tagTree.hierarchy"), 'save() sends it');
+  assert.ok(/'(?:tagTree\.hierarchy)': (?:draft|source)\.tagTree\.hierarchy/.test(client), 'save() sends it');
   assert.ok(client.includes('标签层级解析（tagTree.hierarchy）'), 'the settings control exists');
 });

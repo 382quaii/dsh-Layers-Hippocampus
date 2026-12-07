@@ -3560,6 +3560,20 @@
        * 其余是警告，不拦保存。
        */
       /**
+       * v1.11.16 (P8.2 third slice): keep only the entries whose value changed since the
+       * last saved draft. JSON equality is enough for the scalars / short arrays this form
+       * produces, and it makes "save re-asserted an untouched field" impossible.
+       */
+      function diffPatch(desired, base) {
+        const out = {};
+        for (const [key, value] of Object.entries(desired || {})) {
+          const before = base ? base[key] : undefined;
+          if (JSON.stringify(before) !== JSON.stringify(value)) out[key] = value;
+        }
+        return out;
+      }
+
+      /**
        * v1.11.15 (P8.2 second slice): the schema is the authority on what may be saved.
        * A rendered key the host does not accept is drift; catch it BEFORE the POST so the
        * message names the key instead of surfacing a server-side 400.
@@ -5495,113 +5509,125 @@
           // NOTE: dataDir is NOT part of this save. Physical storage migration
           // (A/B copy, state=migrating, old dir kept as backup) lives in the
           // separate system-level StorageMigratorUI and is submitted on its own.
-          const patch = {
-            maintenanceCron: String(draft.maintenanceCron).trim(),
-            briefing: Boolean(draft.briefing),
-            promptSection: Boolean(draft.promptSection),
-            autoMaintainOnBoot: Boolean(draft.autoMaintainOnBoot),
-            enableDream: Boolean(draft.enableDream),
-            enableReflection: Boolean(draft.enableReflection),
-            dreamIdleMinutes: Number(draft.dreamIdleMinutes),
-            graphMaxEdges: Number(draft.graphMaxEdges),
-            graphMaxNodes: Number(draft.graphMaxNodes),
-            'ui.graphGlowEnabled': Boolean((draft.ui || {}).graphGlowEnabled),
-            'ui.graphGlowPreset': (draft.ui || {}).graphGlowPreset || 'accent',
-            'ui.graphGlowCustom': normalizeHex((draft.ui || {}).graphGlowCustom),
-            'ui.graphCanvasTint': (draft.ui || {}).graphCanvasTint || 'auto',
-            'ui.graphActivityPersist': Boolean((draft.ui || {}).graphActivityPersist),
-            storageBudgetMb: Number(draft.storageBudgetMb),
-            'decay.halfLifeDays': Number(draft.decayHalfLifeDays),
-            'activeSet.cap': Number(draft.activeSetCap),
-            maxRecallTopK: Number(draft.maxRecallTopK),
-            'retrieval.topK': Number(draft.retrievalTopK),
-            'context.maxTokens': Number(draft.context.maxTokens),
-            'context.maxInjectTokens': Number(draft.context.maxInjectTokens),
-            'context.threshold': Number(draft.context.threshold),
-            'context.target': Number(draft.context.target),
-            'context.injectPrompt': Boolean(draft.context.injectPrompt),
-            'context.injectMode': draft.context.injectMode === 'full' ? 'full' : 'index',
-            'context.mode': draft.context.mode === 'expert' ? 'expert' : 'task',
-            'context.hintsIdleSilenceAfter': Number(draft.context.hintsIdleSilenceAfter),
-            'context.statePointer.enabled': Boolean(draft.context.statePointer && draft.context.statePointer.enabled),
-            'context.autoSpaceFollow': Boolean(draft.context.autoSpaceFollow),
-            'context.autoRolloverEnabled': Boolean(draft.context.autoRolloverEnabled),
-            'context.coldStartInjectSummary': Boolean(draft.context.coldStartInjectSummary),
-            'context.coldStartInjectRecentTurns': Boolean(draft.context.coldStartInjectRecentTurns),
-            'context.autoRolloverThreshold': Number(draft.context.autoRolloverThreshold),
-            'context.nativeTokenLimit': Number(draft.context.nativeTokenLimit),
-            'context.requireExplicitConsentForTransfer': Boolean(draft.context.requireExplicitConsentForTransfer),
+          const buildPatch = (source) => ({
+            maintenanceCron: String(source.maintenanceCron).trim(),
+            briefing: Boolean(source.briefing),
+            promptSection: Boolean(source.promptSection),
+            autoMaintainOnBoot: Boolean(source.autoMaintainOnBoot),
+            enableDream: Boolean(source.enableDream),
+            enableReflection: Boolean(source.enableReflection),
+            dreamIdleMinutes: Number(source.dreamIdleMinutes),
+            graphMaxEdges: Number(source.graphMaxEdges),
+            graphMaxNodes: Number(source.graphMaxNodes),
+            'ui.graphGlowEnabled': Boolean((source.ui || {}).graphGlowEnabled),
+            'ui.graphGlowPreset': (source.ui || {}).graphGlowPreset || 'accent',
+            'ui.graphGlowCustom': normalizeHex((source.ui || {}).graphGlowCustom),
+            'ui.graphCanvasTint': (source.ui || {}).graphCanvasTint || 'auto',
+            'ui.graphActivityPersist': Boolean((source.ui || {}).graphActivityPersist),
+            storageBudgetMb: Number(source.storageBudgetMb),
+            'decay.halfLifeDays': Number(source.decayHalfLifeDays),
+            'activeSet.cap': Number(source.activeSetCap),
+            maxRecallTopK: Number(source.maxRecallTopK),
+            'retrieval.topK': Number(source.retrievalTopK),
+            'context.maxTokens': Number(source.context.maxTokens),
+            'context.maxInjectTokens': Number(source.context.maxInjectTokens),
+            'context.threshold': Number(source.context.threshold),
+            'context.target': Number(source.context.target),
+            'context.injectPrompt': Boolean(source.context.injectPrompt),
+            'context.injectMode': source.context.injectMode === 'full' ? 'full' : 'index',
+            'context.mode': source.context.mode === 'expert' ? 'expert' : 'task',
+            'context.hintsIdleSilenceAfter': Number(source.context.hintsIdleSilenceAfter),
+            'context.statePointer.enabled': Boolean(source.context.statePointer && source.context.statePointer.enabled),
+            'context.autoSpaceFollow': Boolean(source.context.autoSpaceFollow),
+            'context.autoRolloverEnabled': Boolean(source.context.autoRolloverEnabled),
+            'context.coldStartInjectSummary': Boolean(source.context.coldStartInjectSummary),
+            'context.coldStartInjectRecentTurns': Boolean(source.context.coldStartInjectRecentTurns),
+            'context.autoRolloverThreshold': Number(source.context.autoRolloverThreshold),
+            'context.nativeTokenLimit': Number(source.context.nativeTokenLimit),
+            'context.requireExplicitConsentForTransfer': Boolean(source.context.requireExplicitConsentForTransfer),
             // v1.9.13: the operator's switches over the 1.9.8–1.9.11 machinery. Every
             // one of these is in EDITABLE_CONFIG_KEYS and resolved by resolveConfig —
             // the three-way test locks that, so a control can never render and not save.
             'context.ownership':
-              draft.context.ownership === 'lone' || draft.context.ownership === 'shared' ? draft.context.ownership : 'auto',
-            'context.smartPrune.enabled': Boolean(draft.context.smartPruneEnabled),
-            'context.smartPrune.onceFoldAt': Number(draft.context.smartPruneOnceFoldAt),
-            'context.liveCompact.enabled': Boolean(draft.context.liveCompactEnabled),
+              source.context.ownership === 'lone' || source.context.ownership === 'shared' ? source.context.ownership : 'auto',
+            'context.smartPrune.enabled': Boolean(source.context.smartPruneEnabled),
+            'context.smartPrune.onceFoldAt': Number(source.context.smartPruneOnceFoldAt),
+            'context.liveCompact.enabled': Boolean(source.context.liveCompactEnabled),
             // v1.10.36: the A-batch knobs are now writable from the settings page (and the
             // route list below accepts them).
-            'context.compaction.mode': draft.context.compactionMode,
-            'context.liveCompact.toolResultChars': Number(draft.context.liveCompactToolResultChars),
-            'context.liveCompact.protectTurns': Number(draft.context.liveCompactProtectTurns),
-            'context.smartPrune.includeAssistant': Boolean(draft.context.smartPruneIncludeAssistant),
-            'handoff.mode': draft.handoff.mode,
-            'handoff.minIntervalMs': Number(draft.handoff.minIntervalMs),
-            'handoff.requestBudgetMs': Number(draft.handoff.requestBudgetMs),
-            'handoff.failFastBudgetMs': Number(draft.handoff.failFastBudgetMs),
-            'index.maxPostingsPerTag': Number(draft.index.maxPostingsPerTag),
-            'tools.disabled': Array.isArray(draft.tools.disabled) ? [...draft.tools.disabled] : [],
-            'tagging.autoTag': Boolean(draft.tagging.autoTag),
-            'tagging.maxTags': Number(draft.tagging.maxTags),
+            'context.compaction.mode': source.context.compactionMode,
+            'context.liveCompact.toolResultChars': Number(source.context.liveCompactToolResultChars),
+            'context.liveCompact.protectTurns': Number(source.context.liveCompactProtectTurns),
+            'context.smartPrune.includeAssistant': Boolean(source.context.smartPruneIncludeAssistant),
+            'handoff.mode': source.handoff.mode,
+            'handoff.minIntervalMs': Number(source.handoff.minIntervalMs),
+            'handoff.requestBudgetMs': Number(source.handoff.requestBudgetMs),
+            'handoff.failFastBudgetMs': Number(source.handoff.failFastBudgetMs),
+            'index.maxPostingsPerTag': Number(source.index.maxPostingsPerTag),
+            'tools.disabled': Array.isArray(source.tools.disabled) ? [...source.tools.disabled] : [],
+            'tagging.autoTag': Boolean(source.tagging.autoTag),
+            'tagging.maxTags': Number(source.tagging.maxTags),
             // v1.9.0: save the canonical key only. Writing both would be rejected as a
             // disagreement by the resolver (it mirrors them itself).
-            'features.layers': Boolean(draft.features.layers),
-            'features.crossSpaceTransfer': Boolean(draft.features.crossSpaceTransfer),
-            'features.crossSpaceRecall': Boolean(draft.features.crossSpaceRecall),
-            'dream.useLlm': Boolean(draft.dream.useLlm),
+            'features.layers': Boolean(source.features.layers),
+            'features.crossSpaceTransfer': Boolean(source.features.crossSpaceTransfer),
+            'features.crossSpaceRecall': Boolean(source.features.crossSpaceRecall),
+            'dream.useLlm': Boolean(source.dream.useLlm),
             // v1.9.1: only the transport policy is writable over HTTP; the endpoint
             // and credential keys are deliberately absent from this form.
-            'dream.llm.useHost': Boolean(draft.dream.llmUseHost),
-            'dream.llm.maxTokens': Number(draft.dream.llmMaxTokens),
-            'dream.minGroupSize': Number(draft.dream.minGroupSize),
-            'dream.maxGroupsPerRun': Number(draft.dream.maxGroupsPerRun),
-            'dream.maxSummaryChars': Number(draft.dream.maxSummaryChars),
-            'dream.maxSourceChars': Number(draft.dream.maxSourceChars),
-            'dream.maxEventsPerGroup': Number(draft.dream.maxEventsPerGroup),
-            'dream.llmTimeoutMs': Number(draft.dream.llmTimeoutMs),
-            'dream.failureThreshold': Number(draft.dream.failureThreshold),
-            'dream.cooldownMinutes': Number(draft.dream.cooldownMinutes),
-            'dream.compensateAfterHours': Number(draft.dream.compensateAfterHours),
-            'dream.onlyLowValley': Boolean(draft.dream.onlyLowValley),
-            'l2Merge.enabled': Boolean(draft.l2Merge.enabled),
-            'l2Merge.minGroupSize': Number(draft.l2Merge.minGroupSize),
-            'l2Merge.maxGroupsPerRun': Number(draft.l2Merge.maxGroupsPerRun),
-            'l2Merge.maxSummaryChars': Number(draft.l2Merge.maxSummaryChars),
-            'temp.ttlDays': Number(draft.temp.ttlDays),
-            'temp.promotionWindowDays': Number(draft.temp.promotionWindowDays),
-            'raw.mode': String(draft.rawMode),
-            'raw.minSalience': Number(draft.rawMinSalience),
-            'raw.maxTotalMb': Number(draft.rawMaxTotalMb),
-            'raw.retentionDays': Number(draft.rawRetentionDays),
-            'raw.archiveAfterDays': Number(draft.rawArchiveAfterDays),
-            'raw.compressionEngine': ['brotli', 'zstd', 'gzip'].includes(draft.rawCompressionEngine)
-              ? draft.rawCompressionEngine
+            'dream.llm.useHost': Boolean(source.dream.llmUseHost),
+            'dream.llm.maxTokens': Number(source.dream.llmMaxTokens),
+            'dream.minGroupSize': Number(source.dream.minGroupSize),
+            'dream.maxGroupsPerRun': Number(source.dream.maxGroupsPerRun),
+            'dream.maxSummaryChars': Number(source.dream.maxSummaryChars),
+            'dream.maxSourceChars': Number(source.dream.maxSourceChars),
+            'dream.maxEventsPerGroup': Number(source.dream.maxEventsPerGroup),
+            'dream.llmTimeoutMs': Number(source.dream.llmTimeoutMs),
+            'dream.failureThreshold': Number(source.dream.failureThreshold),
+            'dream.cooldownMinutes': Number(source.dream.cooldownMinutes),
+            'dream.compensateAfterHours': Number(source.dream.compensateAfterHours),
+            'dream.onlyLowValley': Boolean(source.dream.onlyLowValley),
+            'l2Merge.enabled': Boolean(source.l2Merge.enabled),
+            'l2Merge.minGroupSize': Number(source.l2Merge.minGroupSize),
+            'l2Merge.maxGroupsPerRun': Number(source.l2Merge.maxGroupsPerRun),
+            'l2Merge.maxSummaryChars': Number(source.l2Merge.maxSummaryChars),
+            'temp.ttlDays': Number(source.temp.ttlDays),
+            'temp.promotionWindowDays': Number(source.temp.promotionWindowDays),
+            'raw.mode': String(source.rawMode),
+            'raw.minSalience': Number(source.rawMinSalience),
+            'raw.maxTotalMb': Number(source.rawMaxTotalMb),
+            'raw.retentionDays': Number(source.rawRetentionDays),
+            'raw.archiveAfterDays': Number(source.rawArchiveAfterDays),
+            'raw.compressionEngine': ['brotli', 'zstd', 'gzip'].includes(source.rawCompressionEngine)
+              ? source.rawCompressionEngine
               : 'brotli',
-            'raw.maxScanTurns': Number(draft.rawMaxScanTurns),
-            'delete.graceHours': Number(draft.deleteGraceHours),
-            'review.enabled': Boolean(draft.reviewEnabled),
-            'tagTree.midHalfLifeMultiplier': Number(draft.tagTree.midHalfLifeMultiplier),
-            'tagTree.midGracePeriodDays': Number(draft.tagTree.midGracePeriodDays),
-            'tagTree.pruneBatchSize': Number(draft.tagTree.pruneBatchSize),
-            'tagTree.leafDecayFloor': Number(draft.tagTree.leafDecayFloor),
+            'raw.maxScanTurns': Number(source.rawMaxScanTurns),
+            'delete.graceHours': Number(source.deleteGraceHours),
+            'review.enabled': Boolean(source.reviewEnabled),
+            'tagTree.midHalfLifeMultiplier': Number(source.tagTree.midHalfLifeMultiplier),
+            'tagTree.midGracePeriodDays': Number(source.tagTree.midGracePeriodDays),
+            'tagTree.pruneBatchSize': Number(source.tagTree.pruneBatchSize),
+            'tagTree.leafDecayFloor': Number(source.tagTree.leafDecayFloor),
             // v1.10.42: hierarchy mode for the L1.5 tree.
-            'tagTree.hierarchy': draft.tagTree.hierarchy,
-            'identity.eventTimePolicy': draft.eventTimePolicy,
-          };
+            'tagTree.hierarchy': source.tagTree.hierarchy,
+            'identity.eventTimePolicy': source.eventTimePolicy,
+          });
+          // v1.11.16 (P8.2 third slice): send only the keys the user actually changed.
+          // The full-patch POST used to re-assert every field on save; a stale client could
+          // therefore overwrite a value it never touched (the 90/7 retention bug class).
+          const desiredPatch = buildPatch(draft);
+          const basePatch = savedDraft ? buildPatch(savedDraft) : null;
+          const patch = basePatch ? diffPatch(desiredPatch, basePatch) : desiredPatch;
           // v1.6.3: 简洁模式只提交可见键，隐藏项在文件里保持原值（不重置为默认值）。
           const payloadPatch = simpleMode
             ? Object.fromEntries(Object.entries(patch).filter(([key]) => SIMPLE_PATCH_KEYS.includes(key)))
             : patch;
+          // Nothing changed: do not POST an empty patch (it would still rewrite the file).
+          if (Object.keys(payloadPatch).length === 0) {
+            setSaving(false);
+            setStatus({ tone: 'ok', text: '没有需要保存的改动' });
+            return;
+          }
           // v1.11.15 (P8.2): refuse BEFORE the POST when the client renders a key the host
           // does not publish. Naming it here is the difference between "server 400" and
           // "this build and this host disagree about `x`".
@@ -6008,7 +6034,7 @@ h(
         // view fitting are pure functions, so the tests assert real numbers.
         graphGeometry: { computeLayout, separateOverlaps, layoutWorld, fitView, computeRadius, graphBounds, glowColors, mixHex },
         // v1.10.37: pure settings-page helpers, exported so they are testable without a DOM.
-        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering, settingKeyFromLabel, unknownPatchKeys },
+        settingsTools: { countDraftChanges, settingMatches, validateFoldOrdering, settingKeyFromLabel, unknownPatchKeys, diffPatch },
         // v1.5.0 pure helpers. The panel/settings can only be exercised in a
         // browser, but these three carry every decision worth locking: the session
         // status line, query filtering (edge consistency) and soft space-follow.

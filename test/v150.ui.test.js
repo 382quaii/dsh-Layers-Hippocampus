@@ -349,7 +349,9 @@ test('the settings page orders context -> space/session -> system storage, and e
   const footerSlice = source.slice(Math.max(0, footerIndex - 400), footerIndex + 60);
   assert.ok(footerSlice.includes('fontWeight: 600'), 'the promise is bold');
 
-  // Draft + save patch both carry the new keys.
+  // Draft + save patch both carry the new keys. v1.11.16 moved the patch literal into
+  // buildPatch(source); normalize the builder body before matching the markers.
+  const wiring = source.replace(/source\./g, 'draft.');
   for (const marker of [
     "'context.autoSpaceFollow': Boolean(draft.context.autoSpaceFollow)",
     "'context.autoRolloverEnabled': Boolean(draft.context.autoRolloverEnabled)",
@@ -361,7 +363,7 @@ test('the settings page orders context -> space/session -> system storage, and e
     "edit('index.maxPostingsPerTag'",
     'index: { ...(prev.index || {}) }',
   ]) {
-    assert.ok(source.includes(marker), `settings wiring must contain ${marker}`);
+    assert.ok(wiring.includes(marker), `settings wiring must contain ${marker}`);
   }
 });
 

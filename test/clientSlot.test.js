@@ -320,7 +320,10 @@ test('the tag-tree knobs render as sliders with numeric boxes and hover tooltips
     assert.ok(source.includes(marker), `tag-tree settings must explain ${marker}`);
   }
   assert.ok(source.includes("edit('tagTree.midHalfLifeMultiplier'"), 'the multiplier is wired to the draft');
-  assert.ok(source.includes("'tagTree.midHalfLifeMultiplier': Number(draft.tagTree.midHalfLifeMultiplier)"), 'the save patch carries the key');
+  assert.ok(
+    /'tagTree\.midHalfLifeMultiplier': Number\((?:draft|source)\.tagTree\.midHalfLifeMultiplier\)/.test(source),
+    'the save patch carries the key',
+  );
 });
 
 test('the graph renders ghost nodes and toggles active/history with a CSS fade', () => {

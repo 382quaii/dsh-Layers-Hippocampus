@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.16] — 2026-12-07
+
+**P8.2 第三刀（第一步）：diff 保存 —— 只发用户真正改过的键。**
+
+旧行为：保存 = 94 行 patch 全量 POST。没动过的键也被重新断言，因此“前端默认值写错 /
+老客户端”就能覆盖用户没碰过的配置（v1.10.36 抓到的 `raw.retentionDays` 90 vs 365 就是这类）。
+
+- 把保存时的字面量重构成 `buildPatch(source)`，`save()` 变成
+  `diffPatch(buildPatch(draft), buildPatch(savedDraft))`；
+- 无改动时直接提示「没有需要保存的改动」，连空 patch 都不发；
+- 与 v1.11.15 的 schema 闸门串联：先 diff，再按 schema 拦未知键，最后才 POST；
+- 测试：`v11052.settings.diff-save.test.js` 两条（diff 语义 + 保存接线），并更新
+  5 处仍按旧字面量断言的结构测试；全套 **961/961**。
+
+### 仍未做（P8.2 第三刀第二步）
+
+- 用 schema 驱动 `draftFromConfig` 与控件渲染（消除 217 行手写字段）；
+  这一步会重写设置页主体，需单独一轮并先加“未改键值不变”的 baseline 测试。
+
 ## [1.11.15] — 2026-12-07
 
 **P8.2 第二刀：设置页开始消费宿主 schema（保存前拦漂移）。**

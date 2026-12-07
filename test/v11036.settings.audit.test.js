@@ -78,7 +78,7 @@ test('v11036 settings audit: the draft reads them and the save() patch sends the
 });
 
 test('v11036 settings audit: every key save() sends is editable over HTTP', () => {
-  const start = client.indexOf('const patch = {');
+  const start = client.indexOf('const buildPatch = (source) => ({');
   const end = client.indexOf('};', start);
   assert.ok(start > 0 && end > start, 'save() patch block must exist');
   const block = client.slice(start, end);
