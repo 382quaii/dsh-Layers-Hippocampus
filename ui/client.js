@@ -2874,6 +2874,8 @@
         // v1.11.12 (P8.3): four cards are the daily read; the other three are診断 data and
         // live behind a toggle so the first screen stays short.
         const [statDetails, setStatDetails] = React.useState(false);
+        // v1.11.22 (P8.3): 总览 / 图谱 / 记忆 三个 tab。display 切换而非卸载，保持 hooks 与滚动位置。
+        const [panelTab, setPanelTab] = React.useState('overview');
         // v1.9.14: the drawer's tag rail drives THIS panel's search + graph filter.
         // Without this the rail is a second, decorative tag list.
         React.useEffect(() => {
@@ -3054,6 +3056,30 @@
           ),
           h(
             'div',
+            { style: { display: 'flex', gap: 'var(--mem-4)', marginBottom: 8 } },
+            ...[
+              { id: 'overview', label: '总览' },
+              { id: 'graph', label: '图谱' },
+              { id: 'memories', label: '记忆' },
+            ].map((tab) =>
+              h(
+                'button',
+                {
+                  key: tab.id,
+                  type: 'button',
+                  onClick: () => setPanelTab(tab.id),
+                  style: {
+                    ...smallButtonStyle,
+                    ...(panelTab === tab.id ? { borderColor: palette.accent, color: palette.accent } : {}),
+                  },
+                },
+                tab.label,
+              ),
+            ),
+          ),
+          h('div', { 'data-panel-tab': 'overview', style: { display: panelTab === 'overview' ? 'block' : 'none' } },
+          h(
+            'div',
             { style: { display: 'flex', gap: 'var(--mem-5)', flexWrap: 'wrap', alignItems: 'flex-start' } },
             h(StorageRing, {
               used: storage.diskBytes || 0,
@@ -3186,6 +3212,8 @@
                   : null,
               )
             : null,
+          ),
+          h('div', { 'data-panel-tab': 'graph', style: { display: panelTab === 'graph' ? 'block' : 'none' } },
           // Tag search above the graph: native Enter commits the query, and the
           // graph below receives the filtered projection (filterGraphByQuery).
           h(TagSearch, {
@@ -3214,6 +3242,8 @@
                 },
                 graphState.error ? `图谱不可用：${graphState.error.code}` : '正在读取图谱缓存…',
               ),
+          ),
+          h('div', { 'data-panel-tab': 'memories', style: { display: panelTab === 'memories' ? 'block' : 'none' } },
           // UI_TASK_1/3: business rows are CHECKBOXES for the regulated mover. The
           // old per-row transfer button and the raw event_ids text box are gone.
           h(
@@ -3302,6 +3332,7 @@
                   },
                 })
               : null,
+          ),
           ),
           h(
             'div',

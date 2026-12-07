@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.22] — 2026-12-07
+
+**P8.3 tab 化：面板拆成 总览 / 图谱 / 记忆 三个 tab。**
+
+面板此前是一条长列：存储环 → 7 张卡 → 归档明细 → 搜索 → 图谱 → 记忆列表 → 维护信息，
+1080p 首屏看不到图谱，滚到底又丢了指标。
+
+- 顶部新增 tab bar（总览/图谱/记忆）；
+- 三块内容各包一个 `data-panel-tab` 容器，用 **display 切换**而不是卸载：
+  hooks 顺序稳定、切 tab 不重新请求、滚动位置保留；
+- 总览保留存储环 + 4 关键卡 + 详情折叠 + 归档明细；图谱 tab 放 TagSearch + KnowledgeGraph；
+  记忆 tab 放记忆详情/勾选/转移；维护信息仍在底部常驻；
+- 测试：`v11059` 两条（三 tab 结构 + 各段归属与顺序），全套 **976/976**。
+
 ## [1.11.21] — 2026-12-07
 
 **P8.2 收口：graph 规模 / 原生窗口迁入 schema 表；重复控件删除。**
