@@ -34,7 +34,7 @@ function fakeReact(renders = []) {
 }
 
 /** Evaluate the bundle with a capturing loader; returns the captured factory. */
-function loadBundle({ withLoader = true, react = true, fetchImpl } = {}) {
+function loadBundle({ withLoader = true, react = true, fetchImpl, localStorage } = {}) {
   const source = fs.readFileSync(CLIENT_PATH, 'utf8');
   const captured = {};
   const window = withLoader
@@ -47,6 +47,7 @@ function loadBundle({ withLoader = true, react = true, fetchImpl } = {}) {
         },
       }
     : {};
+  if (localStorage) window.localStorage = localStorage;
   const fakeFetch = fetchImpl ?? (() => Promise.reject(new Error('offline')));
   // No other globals are provided: a Node import or a document access would throw here.
   const run = new Function('window', 'document', 'fetch', 'console', '"use strict";\n' + source);
@@ -118,7 +119,7 @@ test('the factory survives a missing react module', () => {
   assert.doesNotThrow(() => module.apply({}));
 });
 
-test('apply registers the three slots through inject, never raw register', () => {
+test('apply registers the five slots through inject, never raw register', () => {
   const { makeModule } = loadBundle();
   const module = makeModule();
   assert.deepEqual(module.inject, ['slots']);
@@ -127,14 +128,16 @@ test('apply registers the three slots through inject, never raw register', () =>
   assert.doesNotThrow(() => module.apply({ slots: host.slots }));
   // v1.9.22: the pair (main + sidebar.panellist) registers THROUGH inject like every
   // other seat — a direct register at apply time is dropped on a cold boot.
-  // v1.11.8 (P8.0): three seats — the footer fallback and its drawer copy are gone;
-  // the sidebar icon opens the `main` panel directly.
+  // v1.11.9 (P8.3): the drawer (footer launcher + sheet) is always registered; the main
+  // pair is the opt-in copy (browser flag, on by default).
   assert.deepEqual(host.injected, [
     'main',
     'sidebar.panellist',
+    'sidebar.footer.action',
+    'shell.overlay',
     'settings.section',
   ]);
-  assert.equal(host.registrations.length, 3);
+  assert.equal(host.registrations.length, 5);
 
   const byName = (name) => host.registrations.filter((entry) => entry.options.name === name).map((entry) => entry.options);
   // v1.9.16: the real entry is the PAIR — a `main` panel keyed by the panel id and
@@ -144,10 +147,26 @@ test('apply registers the three slots through inject, never raw register', () =>
   assert.deepEqual(byName('sidebar.panellist'), [
     { name: 'sidebar.panellist', id: 'hippocampus-panel', order: 60, label: '海马体记忆' },
   ]);
+  assert.deepEqual(byName('sidebar.footer.action'), [
+    { name: 'sidebar.footer.action', id: 'hippocampus-open', order: 30, label: '海马体记忆' },
+  ]);
+  assert.deepEqual(byName('shell.overlay'), [
+    { name: 'shell.overlay', id: 'hippocampus-overlay', order: 30, label: '海马体记忆' },
+  ]);
   assert.deepEqual(byName('settings.section'), [
     { name: 'settings.section', id: 'hippocampus-settings', order: 25, label: '海马体记忆' },
   ]);
   for (const entry of host.registrations) assert.equal(typeof entry.component, 'function');
+});
+
+test('apply registers the drawer only when the main-panel flag is off', () => {
+  const { makeModule } = loadBundle({
+    localStorage: { getItem: (key) => (key === 'hippocampus:main-panel' ? 'off' : null), setItem() {} },
+  });
+  const module = makeModule();
+  const host = strictSlots();
+  module.apply({ slots: host.slots });
+  assert.deepEqual(host.injected, ['sidebar.footer.action', 'shell.overlay', 'settings.section']);
 });
 
 test('apply is inert without a slots service', () => {
@@ -177,6 +196,8 @@ test('a throwing register is contained and the other slots still mount', () => {
   assert.deepEqual(registered, [
     'main',
     'sidebar.panellist',
+    'sidebar.footer.action',
+    'shell.overlay',
   ]);
   assert.ok(warnings.some((line) => line.includes('settings.section')), 'the failure is reported, not rethrown');
 });

@@ -29,6 +29,8 @@ const CLIENT = path.join(ROOT, 'ui', 'client.js');
 const LIVE_SEATS = [
   'main',
   'settings.section',
+  'shell.overlay',
+  'sidebar.footer.action',
   'sidebar.panellist',
 ];
 
@@ -70,6 +72,8 @@ test('v1101 the sidebar entry is a PAIR: one id, one icon, one main panel', () =
 
 test('v1101 every mounted component is actually defined in the bundle', () => {
   for (const name of [
+    'SidebarMemoryAction',
+    'MemoryOverlay',
     'MemorySettings',
     'MemoryPanelHost',
     'MemoryPanelIcon',
@@ -78,27 +82,25 @@ test('v1101 every mounted component is actually defined in the bundle', () => {
   }
 });
 
-test('v1101 (P8.0) the runtime seat probe and the footer fallback are gone', () => {
-  // The old design registered a footer button and hid it from inside when the icon
-  // rendered — a render-time probe standing in for a seat that does not exist.
-  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore', 'SidebarMemoryAction', 'memoryPanelStore', 'MemoryOverlay']) {
-    assert.equal(source.includes(symbol), false, `${symbol} must not exist after P8.0`);
+test('v1101 (P8.3) the drawer is always available; the main copy is a browser switch', () => {
+  // The old render-time seat probe is gone: no register-then-hide dance.
+  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore']) {
+    assert.equal(source.includes(symbol), false, `${symbol} must not exist`);
   }
-  // The icon must stay HOOK-FREE: this shell may call a slot renderer as a plain
-  // function, and a hook there throws "Invalid hook call" (the blank-tile bug).
+  // Drawer entry + sheet + settings are unconditional; main/panellist sit behind the flag.
+  assert.match(source, /mount\('sidebar\.footer\.action'[^;]*\);/);
+  assert.match(source, /mount\('shell\.overlay'[^;]*\);/);
+  assert.match(source, /mount\('settings\.section'[^;]*\);/);
+  assert.match(source, /if \(readMainPanelEnabled\(\)\) \{/);
+  assert.match(source, /const MAIN_PANEL_KEY = 'hippocampus:main-panel';/);
+  // The overlay body is its own scroll viewport (the 2026-12-07 unscrollable-drawer bug).
+  assert.match(source, /overflowY: 'auto', overscrollBehavior: 'contain'/);
+});
+
+test('v1101 (P8.3) the icon stays hook-free and the overlay closes on Esc', () => {
   const iconStart = source.indexOf('function MemoryPanelIcon');
   assert.notEqual(iconStart, -1);
   const iconBody = source.slice(iconStart, source.indexOf('function ', iconStart + 10));
   assert.equal(/React\.useEffect|React\.useState|useRef\(/.test(iconBody), false, 'the icon must not use hooks');
-});
-
-test('v1101 (P8.0) one entry, one instance: the panel is rendered from the main host only', () => {
-  assert.equal(/mount\('shell\.overlay'/.test(source), false, 'no drawer copy of the panel');
-  assert.equal(/mount\('sidebar\.footer\.action'/.test(source), false, 'no fallback entry');
-  // Both branches of MemoryPanelHost render the same component; no other mount point
-  // renders it. A second instance is what used to double every poll.
-  const hostStart = source.indexOf('function MemoryPanelHost');
-  const hostEnd = source.indexOf('function ', hostStart + 10);
-  const hostBody = source.slice(hostStart, hostEnd);
-  assert.match(hostBody, /h\(MemoryPanel\)/);
+  assert.match(source, /event\.key === 'Escape'/);
 });

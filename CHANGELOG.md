@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.9] — 2026-12-07
+
+**P8.3（第一刀）：抽屉常驻、主栏可选；修掉面板不可滚动。**
+
+现场：P8.0 把抽屉删掉后，主栏面板**无法滚动**；用户要求改成"抽屉常驻、主栏可选（省一份渲染）"。
+
+- **抽屉常驻**：`sidebar.footer.action`（记忆按钮）+ `shell.overlay`（抽屉）+ 设置页恢复为
+  无条件注册；抽屉正文是独立的滚动容器（`flex:1 + minHeight:0 + overflowY:auto + overscrollBehavior:contain`），
+  Esc/遮罩仍可关闭；
+- **主栏可选**：`main` + `sidebar.panellist` 只在浏览器标志 `hippocampus:main-panel !== 'off'`
+  时注册（默认开）；设置页新增「界面：主栏面板」开关，切换后刷新页面生效。
+  两份渲染共用同一个 `MemoryPanel` 与同一条数据通道（P8.1 的共享 GET），代价是同一面板多一份 DOM；
+- **修滚动**：主栏宿主改为 `height/maxHeight:100% + minHeight:0 + display:flex + overflowY:auto`，
+  抽屉正文同样显式成为滚动视口（这两个位置正是"内容比容器高但滚不动"的断点）；
+- 测试：`v11049`（抽屉/主栏开关/两个滚动容器/共享通道/设置开关）+ `clientSlot` 新增
+  "flag off 只挂 3 个 seat" 用例，全套 **953/953**。
+
 ## [1.11.8] — 2026-12-07
 
 **P8.0 + P8.1：一入口、一实例、一条数据流（第一刀）。**

@@ -1,14 +1,15 @@
 /**
- * v1.11.8 — P8.0 + P8.1（第一刀）：一入口、一实例、一条数据流。
+ * v1.11.9 — P8.3（第一刀）：抽屉常驻、主栏可选，以及"面板本身可滚动"。
  *
- * P8.0：侧栏图标打开 `main` 面板；footer 兜底与它的抽屉副本（`shell.overlay`）都删除，
- *       同时删掉 `markPanelSeat`/`usePanelSeat` 那套"渲染期隐藏"探针。
- * P8.1：客户端只有一条共享的 GET 通道（同 URL 并发合并 + 750ms 结果缓存）；隐藏标签页
- *       的 stats 轮询暂停；activity 的 cursor 不再进 effect 依赖（否则每批数据重启 1s 定时器）；
- *       config 轮询默认从 3s 降到 15s。
+ * 现场（2026-12-07）：P8.0 删掉抽屉后，主栏面板**无法滚动**；同时用户明确要求
+ * "抽屉常驻，主栏可选（省渲染）"，代价是同一面板存在两份渲染。
  *
- * 这条测试锁的是**结构**，不是像素：删除某个补丁却把测试留在原地，正是这次重构最容易
- * 回归的形态。
+ * 结构：
+ *   - `shell.overlay`（抽屉）+ `sidebar.footer.action`（打开按钮）+ `settings` 永远注册；
+ *   - `main` / `sidebar.panellist` 只在浏览器标志 `hippocampus:main-panel` !== 'off' 时注册；
+ *   - 抽屉正文与主栏宿主都是独立滚动容器（height 链 + overflowY + overscroll）。
+ *
+ * 这条测试锁结构，不锁像素；真正的滚动行为用 Windows-MCP 在浏览器里验收。
  */
 
 import assert from 'node:assert/strict';
@@ -17,30 +18,42 @@ import test from 'node:test';
 
 const source = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
 
-test('v11049 P8.0: one entry, one instance — no footer fallback, no drawer copy', () => {
-  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore', 'SidebarMemoryAction', 'memoryPanelStore', 'MemoryOverlay']) {
+test('v11049 P8.3: the drawer is always registered; the main copy is behind a browser flag', () => {
+  assert.match(source, /const MAIN_PANEL_KEY = 'hippocampus:main-panel';/);
+  assert.match(source, /function readMainPanelEnabled\(\)/);
+  assert.match(source, /function writeMainPanelEnabled\(on\)/);
+  assert.match(source, /mount\('sidebar\.footer\.action'[^;]*\);/);
+  assert.match(source, /mount\('shell\.overlay'[^;]*\);/);
+  assert.match(source, /if \(readMainPanelEnabled\(\)\) \{/);
+  // no render-time probe
+  for (const symbol of ['markPanelSeat', 'usePanelSeat', 'panelSeatStore']) {
     assert.equal(source.includes(symbol), false, `${symbol} must not exist`);
   }
-  assert.equal(/mount\('sidebar\.footer\.action'/.test(source), false);
-  assert.equal(/mount\('shell\.overlay'/.test(source), false);
-  // The icon is the only entry; the main panel is the only surface.
-  assert.match(source, /mount\('sidebar\.panellist', \{ id: MEMORY_PANEL_ID/);
-  assert.match(source, /mount\('main', \{ key: MEMORY_PANEL_ID \}/);
 });
 
-test('v11049 P8.1: one shared GET channel (in-flight merge + short cache)', () => {
+test('v11049 P8.3: both surfaces are real scroll viewports', () => {
+  const overlayStart = source.indexOf('function MemoryOverlay');
+  const overlayBody = source.slice(overlayStart, source.indexOf('function ', overlayStart + 10));
+  assert.match(overlayBody, /overflowY: 'auto'/);
+  assert.match(overlayBody, /overscrollBehavior: 'contain'/);
+
+  const hostStart = source.indexOf('function MemoryPanelHost');
+  const hostBody = source.slice(hostStart, source.indexOf('function ', hostStart + 10));
+  assert.match(hostBody, /overflowY: 'auto'/);
+  assert.match(hostBody, /display: 'flex'/);
+});
+
+test('v11049 P8.1: one shared GET channel, hidden pause, cursor ref', () => {
   assert.match(source, /const GET_CACHE_MS = 750;/);
-  assert.match(source, /const getCache = new Map\(\)/);
-  assert.match(source, /function getJson\(url, init\) \{/);
-  assert.match(source, /return fetchJson\(url, init\);/);
   assert.match(source, /if \(hit\.pending\) return hit\.pending;/);
-  assert.match(source, /async function fetchJson\(url, init\) \{/);
-});
-
-test('v11049 P8.1: hidden tabs stop polling; activity cursor lives in a ref', () => {
   assert.match(source, /document\.visibilityState === 'hidden'/);
   assert.match(source, /const cursorRef = React\.useRef\(0\);/);
   assert.match(source, /query\.set\('since', String\(cursorRef\.current \|\| 0\)\)/);
   assert.equal(source.includes('feed.cursor]);'), false, 'the cursor must not restart the timer');
-  assert.match(source, /function useConfig\(\{ pollMs = 15000 \} = \{\}\)/);
+});
+
+test('v11049 P8.3: the settings page exposes the main-panel switch', () => {
+  assert.match(source, /主栏面板（侧栏图标直达）/);
+  assert.match(source, /writeMainPanelEnabled\(value\)/);
+  assert.match(source, /切换后刷新页面生效/);
 });

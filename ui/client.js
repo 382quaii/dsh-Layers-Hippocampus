@@ -1077,9 +1077,12 @@
 
       /** The `main` half of the pair: the panel a sidebar icon dispatches. */
       function MemoryPanelHost() {
+        // v1.11.9: the main slot must be a real scroll viewport. A bare overflow:auto on a
+        // 100%-height div left the panel unscrollable when the host column did not establish a
+        // height chain; flex + minHeight:0 + maxHeight gives the content a box to scroll in.
         return h(
           'div',
-          { style: { height: '100%', minHeight: 0, overflow: 'auto' } },
+          { style: { height: '100%', maxHeight: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: 'auto', overscrollBehavior: 'contain' } },
           PanelErrorBoundary ? h(PanelErrorBoundary, null, h(MemoryPanel)) : h(MemoryPanel),
         );
       }
@@ -1100,9 +1103,167 @@
         });
       }
 
-      // v1.11.8 (P8.0): the footer fallback and its sheet store are GONE. One entry
-      // (sidebar icon) opens one surface (the `main` panel); no second instance, no
-      // runtime probe, no "render then hide" dance.
+
+      // ---- v1.11.9 (P8.3): drawer is the PRIMARY surface; the main panel is opt-in --------
+      //
+      // The user's requirement: the drawer must ALWAYS be reachable, while the main-column
+      // copy of the same panel costs a second render and is therefore a switch. The flag is
+      // client-local (localStorage) because a surface choice is a browser preference, not a
+      // memory-engine setting; flipping it takes effect on the next page load.
+      const MAIN_PANEL_KEY = 'hippocampus:main-panel';
+
+      function readMainPanelEnabled() {
+        try {
+          return window.localStorage.getItem(MAIN_PANEL_KEY) !== 'off';
+        } catch (error) {
+          return true;
+        }
+      }
+
+      function writeMainPanelEnabled(on) {
+        try {
+          window.localStorage.setItem(MAIN_PANEL_KEY, on ? 'on' : 'off');
+        } catch (error) {
+          /* private mode: the choice lasts for this page */
+        }
+      }
+
+      const memoryPanelStore = { open: false, listeners: new Set() };
+
+      function setMemoryPanelOpen(next) {
+        const value = next === true;
+        if (memoryPanelStore.open === value) return;
+        memoryPanelStore.open = value;
+        for (const listener of memoryPanelStore.listeners) {
+          try {
+            listener(value);
+          } catch (error) {
+            report('memory panel listener', error);
+          }
+        }
+      }
+
+      function useMemoryPanelOpen() {
+        const [open, setOpen] = React.useState(memoryPanelStore.open);
+        React.useEffect(() => {
+          const listener = () => setOpen(memoryPanelStore.open);
+          memoryPanelStore.listeners.add(listener);
+          return () => memoryPanelStore.listeners.delete(listener);
+        }, []);
+        return open;
+      }
+
+      /** The always-available launcher in the sidebar footer. No probe, no self-hiding. */
+      function SidebarMemoryAction() {
+        const open = useMemoryPanelOpen();
+        return h(
+          'button',
+          {
+            type: 'button',
+            title: '海马体记忆：打开抽屉（Esc 关闭）',
+            'aria-label': '海马体记忆',
+            'aria-expanded': open ? 'true' : 'false',
+            onClick: () => setMemoryPanelOpen(!memoryPanelStore.open),
+            style: {
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 'var(--mem-3)',
+              padding: '5px 9px',
+              background: open ? 'var(--dsh-surface-raised, rgba(127,127,127,0.12))' : 'transparent',
+              border: 'none',
+              borderRadius: 'var(--mem-r-md)',
+              color: palette.text,
+              cursor: 'pointer',
+              font: 'inherit',
+            },
+          },
+          h(MemoryIcon, { size: 16, active: open }),
+          h('span', { style: { fontSize: 'var(--mem-fs-sm)' } }, '记忆'),
+        );
+      }
+
+      /**
+       * The drawer sheet. It renders the SAME MemoryPanel component; the body is the scroll
+       * viewport, so a long panel is scrollable inside the sheet (the 2026-12-07 regression
+       * was a fixed-height flex column with no overflow on its content box).
+       */
+      function MemoryOverlay() {
+        const open = useMemoryPanelOpen();
+        React.useEffect(() => {
+          if (!open || typeof window === 'undefined') return undefined;
+          const onKey = (event) => {
+            if (event && event.key === 'Escape') setMemoryPanelOpen(false);
+          };
+          window.addEventListener('keydown', onKey);
+          return () => window.removeEventListener('keydown', onKey);
+        }, [open]);
+        if (!open) return null;
+        return h(
+          'div',
+          { style: { position: 'fixed', inset: 0, zIndex: 3000, display: 'flex', justifyContent: 'flex-end' } },
+          h('div', {
+            onClick: () => setMemoryPanelOpen(false),
+            'aria-hidden': 'true',
+            style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.36)' },
+          }),
+          h(
+            'div',
+            {
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': '海马体记忆',
+              style: {
+                position: 'relative',
+                width: 'min(1120px, 98vw)',
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                background: 'var(--dsh-surface, #1b1b1f)',
+                color: palette.text,
+                borderLeft: `1px solid ${palette.border}`,
+                boxShadow: '-8px 0 24px rgba(0,0,0,0.35)',
+              },
+            },
+            h(
+              'div',
+              {
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 'var(--mem-5)',
+                  padding: '10px 14px',
+                  borderBottom: `1px solid ${palette.border}`,
+                  flex: '0 0 auto',
+                },
+              },
+              h('strong', { style: { fontSize: 'var(--mem-fs-body)' } }, '海马体记忆'),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => setMemoryPanelOpen(false),
+                  style: {
+                    padding: '4px 10px',
+                    background: 'transparent',
+                    border: `1px solid ${palette.border}`,
+                    borderRadius: 'var(--mem-r-md)',
+                    color: palette.text,
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  },
+                },
+                '关闭',
+              ),
+            ),
+            h(
+              'div',
+              { style: { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' } },
+              PanelErrorBoundary ? h(PanelErrorBoundary, null, h(MemoryPanel)) : h(MemoryPanel),
+            ),
+          ),
+        );
+      }
 
       // ---- v1.9.15 handoff → new conversation（v1.10.15 起不再有按钮） ----------
       //
@@ -2591,6 +2752,8 @@
         const [creating, setCreating] = React.useState(false);
         const [name, setName] = React.useState('');
         const [status, setStatus] = React.useState(null);
+        // v1.11.9 (P8.3): surface choice is a browser preference, not an engine setting.
+        const [mainPanelEnabled, setMainPanelEnabled] = React.useState(readMainPanelEnabled());
         const [busy, setBusy] = React.useState(false);
         // Capability handshake: an old host that does not serve /spaces is detected
         // BEFORE a request is made, so the 404 incident cannot repeat.
@@ -5617,6 +5780,22 @@
           { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 'var(--mem-5)', maxWidth: 980 } },
 h('div', { style: { fontSize: 'var(--mem-fs-title)', fontWeight: 600 } }, '海马体记忆'),
 h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast 校验，越界会被拒绝），并在可持久化时写回 Loader 配置。'),
+          h(
+            Section,
+            {
+              title: '界面：主栏面板（P8.3）',
+              hint: '抽屉是常驻主界面（侧栏底部「记忆」按钮打开，Esc 关闭）。主栏面板是同一个组件在主栏的第二份渲染：关掉可省一份渲染，侧栏图标也会消失；切换后刷新页面生效。',
+            },
+            h(Toggle, {
+              label: '主栏面板（侧栏图标直达）',
+              hint: '开启 = 侧栏图标 + 主栏面板（与抽屉共用一份数据，但多渲染一份）；关闭 = 只保留抽屉。',
+              checked: mainPanelEnabled,
+              onChange: (value) => {
+                writeMainPanelEnabled(value);
+                setMainPanelEnabled(value);
+              },
+            }),
+          ),
           // v1.9.12: 「现在是什么状态」 before 「改什么」. Every field below is READ-ONLY and
           // comes from the same /stats payload the panel uses, so the two surfaces cannot
           // disagree. The four facts that were invisible during the 2026-12-01 incident
@@ -5958,10 +6137,15 @@ h(
           //   sidebar.panellist  + main        the entry: an icon PAIRED with a main
           //                                    panel under the same id
           //   settings.section                the settings page
-          // v1.11.8 (P8.0): ONE entry, ONE instance. The icon addresses the `main`
-          // panel; there is no footer fallback and no drawer copy of the same panel.
-          mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost, null, { box: true });
-          mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
+          // v1.11.9 (P8.3): the drawer (footer button + sheet) is ALWAYS registered; the
+          // main-column pair is opt-in. Both render the same component; turning the main
+          // copy off removes a full second render without losing access to the panel.
+          if (readMainPanelEnabled()) {
+            mount('main', { key: MEMORY_PANEL_ID }, MemoryPanelHost, null, { box: true });
+            mount('sidebar.panellist', { id: MEMORY_PANEL_ID, order: 60, label: '海马体记忆' }, MemoryPanelIcon);
+          }
+          mount('sidebar.footer.action', { id: 'hippocampus-open', order: 30, label: '海马体记忆' }, SidebarMemoryAction);
+          mount('shell.overlay', { id: 'hippocampus-overlay', order: 30, label: '海马体记忆' }, MemoryOverlay, null, { box: true });
           mount('settings.section', { id: 'hippocampus-settings', order: 25, label: '海马体记忆' }, MemorySettings, null, { box: true });
         },
       };
