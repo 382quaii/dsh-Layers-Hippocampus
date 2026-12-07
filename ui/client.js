@@ -3584,6 +3584,84 @@
         return Object.keys(patch || {}).filter((key) => !known.has(key));
       }
 
+      /**
+       * v1.11.17 (P8.2 final slice, pilot): schema-driven numeric controls.
+       *
+       * The host schema decides WHICH keys exist and their type; this table only carries
+       * UI metadata (label/hint/range/step) — one table instead of min/max scattered in
+       * JSX. A key the host does not publish is silently skipped (schema is the authority);
+       * a key without UI metadata is skipped too, instead of rendering a guessed control.
+       */
+      const SCHEMA_NUMBER_UI = Object.freeze({
+        'context.threshold': {
+          label: '淘汰阈值（context.threshold）',
+          hint: '占用超过该比例即开始淘汰，必须大于收敛目标。',
+          min: 0.1,
+          max: 0.99,
+          step: 0.01,
+          alias: 'context.threshold',
+        },
+        'context.smartPrune.onceFoldAt': {
+          label: '一次性折叠触发比例（context.smartPrune.onceFoldAt）',
+          hint: '占用到这个比例折叠一次并立即交接；0 = 关闭一次性折叠。',
+          min: 0,
+          max: 0.85,
+          step: 0.01,
+          alias: 'context.smartPruneOnceFoldAt',
+        },
+        'context.smartPrune.threshold': {
+          label: '折叠阈值（context.smartPrune.threshold）',
+          hint: '投影占用达到它才允许折叠；必须低于硬停线，否则永远不会触发折叠。',
+          min: 0.01,
+          max: 0.99,
+          step: 0.01,
+          alias: 'context.smartPruneThreshold',
+        },
+        'context.smartPrune.hardStopRatio': {
+          label: '折叠硬停线（context.smartPrune.hardStopRatio）',
+          hint: '达到它就禁止折叠并强制交接。必须高于折叠阈值。',
+          min: 0.5,
+          max: 0.99,
+          step: 0.01,
+          alias: 'context.smartPruneHardStop',
+        },
+        'context.autoRolloverThreshold': {
+          label: '交接触发比例（context.autoRolloverThreshold）',
+          hint: '占原生窗口的比例，达到后触发自动交接；不要早于折叠阈值。',
+          min: 0.5,
+          max: 0.99,
+          step: 0.01,
+          alias: 'context.autoRolloverThreshold',
+        },
+      });
+
+      /** Render slider+numeric controls straight from the host schema + UI table. */
+      function SchemaNumberFields({ bag, paths }) {
+        const schema = (bag && bag.configSchema) || [];
+        const draft = (bag && bag.draft) || {};
+        const edit = (bag && bag.edit) || (() => {});
+        const disabled = Boolean(bag && bag.disabled);
+        return (paths || [])
+          .filter((path) => schema.some((entry) => entry && entry.path === path && entry.type === 'number'))
+          .map((path) => {
+            const meta = SCHEMA_NUMBER_UI[path];
+            if (!meta) return null;
+            const field = meta.alias.split('.').slice(1).join('.');
+            return h(Slider, {
+              key: path,
+              label: meta.label,
+              hint: meta.hint,
+              value: draft.context ? draft.context[field] : undefined,
+              min: meta.min,
+              max: meta.max,
+              step: meta.step,
+              onChange: (value) => edit(meta.alias, value),
+              disabled,
+            });
+          })
+          .filter(Boolean);
+      }
+
       function validateFoldOrdering({ onceFoldAt = 0, threshold = 0.85, hardStopRatio = 0.85, autoRolloverThreshold = 0.85 } = {}) {
         const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
         const once = num(onceFoldAt);
@@ -4224,16 +4302,8 @@
               onChange: (value) => edit('context.maxInjectTokens', value),
               disabled,
             }),
-            h(Field, {
-              label: '淘汰阈值',
-              hint: '占用超过该比例即开始淘汰，必须大于收敛目标。',
-              value: draft.context.threshold,
-              min: 0.1,
-              max: 0.99,
-              step: 0.01,
-              onChange: (value) => edit('context.threshold', value),
-              disabled,
-            }),
+            // v1.11.17 (P8.2): rendered from the host schema + SCHEMA_NUMBER_UI.
+            ...SchemaNumberFields({ bag, paths: ['context.threshold'] }),
             h(Field, {
               label: '收敛目标',
               value: draft.context.target,
@@ -4658,15 +4728,16 @@
               onChange: (value) => edit('context.smartPruneEnabled', value),
               disabled,
             }),
-            h(Field, {
-              label: '一次性折叠触发比例（context.smartPrune.onceFoldAt）',
-              hint: '占用到这个比例折叠一次并立即交接；0 = 关闭一次性折叠。上限 0.85（硬停线）。',
-              value: draft.context.smartPruneOnceFoldAt,
-              min: 0,
-              max: 0.85,
-              step: 0.05,
-              onChange: (value) => edit('context.smartPruneOnceFoldAt', value),
-              disabled,
+            // v1.11.17 (P8.2): onceFoldAt + the two fold thresholds were previously
+            // invisible (no control) AND unsaved (no buildPatch entry); the schema-driven
+            // block renders all three and the save map now carries threshold/hardStop.
+            ...SchemaNumberFields({
+              bag,
+              paths: [
+                'context.smartPrune.onceFoldAt',
+                'context.smartPrune.threshold',
+                'context.smartPrune.hardStopRatio',
+              ],
             }),
             h('div', {
               // v1.10.38（设置页 P1）：把四条阈值线的关系摆在字段旁边。
@@ -5126,16 +5197,8 @@
               onChange: (value) => edit('context.coldStartInjectRecentTurns', value),
               disabled,
             }),
-            h(Slider, {
-              label: '交接触发比例（context.autoRolloverThreshold）',
-              hint: '占原生窗口的比例，默认 0.85（85%）：达到后触发自动交接。调低→更早交班、原生窗口用得更短；调高→更晚交班、更接近窗口上限。',
-              value: draft.context.autoRolloverThreshold,
-              min: 0.5,
-              max: 0.99,
-              step: 0.01,
-              onChange: (value) => edit('context.autoRolloverThreshold', value),
-              disabled,
-            }),
+            // v1.11.17 (P8.2): schema-driven control.
+            ...SchemaNumberFields({ bag, paths: ['context.autoRolloverThreshold'] }),
             h(Field, {
               label: '原生窗口（context.nativeTokenLimit）',
               hint: '低于该 Token 数绝不折叠（Qwen 原生模式）；超过则走 L1.5 分层折叠',
@@ -5552,6 +5615,10 @@
               source.context.ownership === 'lone' || source.context.ownership === 'shared' ? source.context.ownership : 'auto',
             'context.smartPrune.enabled': Boolean(source.context.smartPruneEnabled),
             'context.smartPrune.onceFoldAt': Number(source.context.smartPruneOnceFoldAt),
+            // v1.11.17: these two were loaded into the draft but never saved (no control,
+            // no mapping) — the fold-threshold pair was effectively read-only by accident.
+            'context.smartPrune.threshold': Number(source.context.smartPruneThreshold),
+            'context.smartPrune.hardStopRatio': Number(source.context.smartPruneHardStop),
             'context.liveCompact.enabled': Boolean(source.context.liveCompactEnabled),
             // v1.10.36: the A-batch knobs are now writable from the settings page (and the
             // route list below accepts them).

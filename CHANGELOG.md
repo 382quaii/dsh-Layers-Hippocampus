@@ -4,6 +4,33 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.17] — 2026-12-07
+
+**P8.2 第三刀（第二步）：schema 驱动渲染试点 + 两个"隐形旋钮"归位。**
+
+试点范围：context 的五条阈值/比例线。宿主 schema 决定"键存在 + 类型"，客户端只保留一张
+`SCHEMA_NUMBER_UI`（label/hint/min/max/step/alias），控件由 `SchemaNumberFields` 生成：
+
+| 路径 | 状态 |
+|---|---|
+| `context.threshold` | 由 schema 生成（替换手写 Field） |
+| `context.smartPrune.onceFoldAt` | 由 schema 生成（替换手写 Field） |
+| `context.smartPrune.threshold` | **新增可见** + 补进 buildPatch |
+| `context.smartPrune.hardStopRatio` | **新增可见** + 补进 buildPatch |
+| `context.autoRolloverThreshold` | 由 schema 生成（替换手写 Slider） |
+
+顺带修掉真 bug：`smartPrune.threshold` / `hardStopRatio` 一直"进了 draft、没有控件、也没有进
+buildPatch"——界面上看不见、保存也发不出去（阈值顺序那行显示的是它们，但用户改不了）。
+
+- 本机配置：`autoRolloverThreshold` 已由用户手动改为 **0.85**（`/config` 已核对）；
+- 测试：`v11053.settings.schema-render.test.js` 三条 + 两条旧结构测试放宽（允许 alias 绑定），
+  全套 **964/964**。
+
+### 仍未做
+
+- `draftFromConfig` / `buildPatch` 的其余字段仍手写；下一步把更多组迁到 schema 表并最终删掉
+  alias 映射（预计 P8.2 收尾时完成）。
+
 ## [1.11.16] — 2026-12-07
 
 **P8.2 第三刀（第一步）：diff 保存 —— 只发用户真正改过的键。**

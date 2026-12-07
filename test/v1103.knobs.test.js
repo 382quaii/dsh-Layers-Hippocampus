@@ -61,8 +61,10 @@ test('v1101 every exposed knob is whitelisted, drafted, saved and form-bound', (
     assert.ok(EDITABLE_CONFIG_KEYS.includes(knob.key), `${knob.key} must be in EDITABLE_CONFIG_KEYS`);
     // (2) the save patch sends it
     assert.ok(CLIENT.includes(`'${knob.key}':`), `${knob.key} must appear in the save patch`);
-    // (3) the form edits a draft path
-    assert.ok(CLIENT.includes(`edit('${knob.draft}'`), `${knob.key} must have a bound control (edit('${knob.draft}'))`);
+    // (3) the form edits a draft path — either a direct edit() call or (v1.11.17, the
+    // schema-driven pilot) an alias entry in SCHEMA_NUMBER_UI that the renderer binds.
+    const bound = CLIENT.includes(`edit('${knob.draft}'`) || CLIENT.includes(`alias: '${knob.draft}'`);
+    assert.ok(bound, `${knob.key} must have a bound control (edit('${knob.draft}') or alias '${knob.draft}')`);
     // (4) the resolver produces it — the part that used to be missing
     const resolved = resolveConfig(setPath({}, knob.key, knob.value));
     assert.deepEqual(getPath(resolved, knob.key), knob.value, `${knob.key} must survive resolveConfig`);
