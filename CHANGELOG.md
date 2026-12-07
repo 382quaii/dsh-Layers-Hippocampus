@@ -4,6 +4,24 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.7] — 2026-12-07
+
+**折叠归属改用 `lone`（海马体主折），并给“卸载后无兜底”上锁。**
+
+现场：用户观察“只有 0.8 左右才压缩”。查清是 `ownership: auto` 在探测到宿主 compaction 时
+把 `smartPrune` 让了出去（`ownership.js` 的 host-compaction 分支），所以配置里的
+`threshold: 0.55 / onceFoldAt: 0.5` 从未生效，0.8 那次是宿主 `compaction-basic`。
+
+选择 **B（海马体主折）**，但按用户的卸载安全要求做了两件事：
+
+1. **宿主 compaction 保持启用**（不要关）：它是插件被市场禁用/删除后的唯一兜底，
+   “关掉宿主压缩 + 卸载插件”才会出现上下文无限增长；
+2. `lone` 的判定会探测宿主压缩：未启用时 reason 标成 **`lone(no-host-fallback)`**，
+   状态行能直接看出“现在没有兜底”；设置页 hint 写明“选 lone 前请确认宿主 compaction 仍启用”。
+
+- 本机 profile：`context.ownership: auto → lone`（需重启生效）；
+- 测试：`v11048.ownership.lone-safety.test.js` 两条（reason 标记 + hint 文案），全套 **948/948**。
+
 ## [1.11.6] — 2026-12-07
 
 **P9 完成：设置页字段级红字（错误挂在控件下面，不再只停在顶部横幅）。**

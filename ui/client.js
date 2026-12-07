@@ -4719,7 +4719,7 @@
             { title: '折叠与交接（1.9.8–1.9.13）', hidden: simpleMode },
             h(Select, {
               label: '折叠归属（context.ownership）',
-              hint: 'auto（默认）：探测到别的插件在折叠就让出 smartPrune/liveCompact，只保留交接；lone：无论谁在场都由海马体折叠；shared：只观察，不折叠也不交接。',
+              hint: 'auto（默认）：探测到别的插件在折叠就让出 smartPrune/liveCompact，只保留交接；lone：无论谁在场都由海马体折叠——★ 选 lone 前请确认宿主 compaction 仍然启用：插件被市场禁用/删除后，它是唯一的兜底，关掉它 + 没有插件 = 上下文无限增长（billion-context）。shared：只观察，不折叠也不交接。',
               value: draft.context.ownership,
               options: OWNERSHIP_OPTIONS,
               onChange: (value) => edit('context.ownership', value),

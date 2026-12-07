@@ -71,8 +71,21 @@ export function decideOwnership({ mode = OWNERSHIP_MODE.AUTO, peers = null } = {
 
   // `lone` is the escape hatch for a profile where the sibling folder is broken or
   // unwanted. It is loud: the conflict is reported, not hidden.
+  //
+  // v1.11.7: `lone` also has an UNINSTALL-SAFETY caveat worth surfacing. The profile
+  // may enable lone so the hippocampus folds at its own threshold; if the operator then
+  // disables/deletes this plugin, the host compaction is the only remaining folder.
+  // Keep it enabled. We cannot control the host's setting from here, but we can say
+  // loudly in the decision reason that no host fallback was detected.
   if (normalizedMode === OWNERSHIP_MODE.LONE) {
-    return decision(SWITCH.ON, SWITCH.ON, SWITCH.ON, 'lone', foreign.length > 0);
+    const noHostFallback = peers?.probed === true && peers?.hostCompaction !== 'enabled';
+    return decision(
+      SWITCH.ON,
+      SWITCH.ON,
+      SWITCH.ON,
+      noHostFallback ? 'lone(no-host-fallback)' : 'lone',
+      foreign.length > 0,
+    );
   }
   // `shared` exists so an operator can watch what the other component does.
   if (normalizedMode === OWNERSHIP_MODE.SHARED) {
