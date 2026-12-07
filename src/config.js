@@ -1291,7 +1291,11 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
   // ⚠️ 2026-12-05 20:47/20:49 两次宿主崩溃发生在 relay 注入上线之后（写路径
   // `format v4 message requires a producer-owned source kind`，磁盘上无坏行），
   // 因此在查清那条注入消息的来源之前，relay 只做**显式开启**，默认不走。
-  const handoffMode = requireEnum(handoffIn.mode ?? 'new-session', 'handoff.mode', ['relay', 'new-session']);
+  // v1.11.5（P1 转正）：relay 成为默认交接继续方式。
+  // 历史顾虑是"注入消息用插件 source kind 会让宿主的 appendLines 崩"，这条已经查清并有
+  // 回归测试守着：`buildNoticeMessage` 写的是 `source: { kind: 'user' }`（不是 plugin），
+  // 与 v1.10.15 事故里的第三方插件消息不是同一形状。relay 让折叠型长会话不必再新开对话。
+  const handoffMode = requireEnum(handoffIn.mode ?? 'relay', 'handoff.mode', ['relay', 'new-session']);
   const handoffFailFastBudgetMs = requireInteger(
     handoffIn.failFastBudgetMs === undefined ? 800 : handoffIn.failFastBudgetMs,
     'handoff.failFastBudgetMs',

@@ -60,9 +60,9 @@ async function withRuntime(config, body) {
   }
 }
 
-test('v11021 config: handoff.mode defaults to new-session (relay is opt-in), accepts relay, rejects typos', () => {
-  assert.equal(resolveConfig({}).handoff.mode, 'new-session');
-  assert.equal(resolveConfig({ handoff: { mode: 'relay' } }).handoff.mode, 'relay');
+test('v11021 config: handoff.mode defaults to relay (v1.11.5), new-session still accepted, typos rejected', () => {
+  assert.equal(resolveConfig({}).handoff.mode, 'relay');
+  assert.equal(resolveConfig({ handoff: { mode: 'new-session' } }).handoff.mode, 'new-session');
   assert.throws(
     () => resolveConfig({ handoff: { mode: 'bogus' } }),
     (error) => error.code === 'MEM_E_CONFIG_UNKNOWN_ENUM',
@@ -101,14 +101,22 @@ test('v11021 the prompt says "continue here" in relay mode and "new conversation
     assert.match(relay, /就地压缩/);
     assert.doesNotMatch(relay, /请提示用户新建对话续接/);
   });
-  // Default mode is new-session (see the crash note in config.js): the prompt keeps
-  // telling the model to move on.
-  await withRuntime({}, async ({ runtime, dir }) => {
+  // Explicit new-session still keeps the old prompt.
+  await withRuntime({ handoff: { mode: 'new-session' } }, async ({ runtime, dir }) => {
     seedMarker(dir);
     runtime.lastPressure = { ratio: 0.8, tokens: 800_000, at: runtime.memory.clock.now() };
     const legacy = runtime.promptState();
     assert.match(legacy, /请提示用户新建对话续接|新建对话续接/);
   });
+});
+
+test('v11021 relay: the skeleton message never claims a plugin source kind', async () => {
+  // v1.10.15 的宿主崩溃来自第三方插件写 `source.kind = 'plugin'`。relay 注入必须始终
+  // 是 `user`，否则默认开启 relay 等于把这个崩溃重新引入。
+  const { buildNoticeMessage } = await import('../src/handoff/notice.js');
+  const message = buildNoticeMessage('hello');
+  assert.equal(message.source.kind, 'user');
+  assert.equal(message.role, 'user');
 });
 
 test('v11021 relay refuses without an active marker', async () => {

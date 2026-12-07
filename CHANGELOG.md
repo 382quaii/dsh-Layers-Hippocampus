@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.5] — 2026-12-07
+
+**P1 转正：交接默认改为 `relay`（本会话继续），不再默认提示“新建对话”。**
+
+历史顾虑：v1.10.15 的宿主崩溃是第三方插件写了 `source.kind = 'plugin'` 的注入消息导致的，
+所以 relay 当时只做成“显式开启”。现在查清并加了回归测试：
+
+- relay 的骨架消息由 `buildNoticeMessage` 构造，`source.kind` **始终是 `user`**（不是 plugin），
+  与那次崩溃的消息形状无关；
+- `handoff.mode` 默认值从 `new-session` 改为 `relay`；`new-session` 仍可显式选择；
+- 对折叠型长会话的意义：上下文一直被压在阈值以下，自动交接几乎不触发；relay 让手动
+  `/memory handoff`（或真触发时的交接）**在当前会话内继续**，不必新开对话；
+- 测试：`v11021` 五条（默认 relay、prompt 文案、骨架注入、source.kind 守卫、无标记拒绝），
+  全套 **942/942**。
+
 ## [1.11.4] — 2026-12-07
 
 **修掉 tagTree.hierarchy 的第二处断点：缓存层把字符串枚举丢了。**
