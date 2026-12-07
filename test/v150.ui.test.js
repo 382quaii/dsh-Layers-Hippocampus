@@ -359,7 +359,7 @@ test('the settings page orders context -> space/session -> system storage, and e
     "'context.nativeTokenLimit': Number(draft.context.nativeTokenLimit)",
     "'index.maxPostingsPerTag': Number(draft.index.maxPostingsPerTag)",
     "draft: 'context.autoRolloverThreshold'",
-    "edit('context.nativeTokenLimit'",
+    "draft: 'context.nativeTokenLimit'",
     "edit('index.maxPostingsPerTag'",
     'index: { ...(prev.index || {}) }',
   ]) {

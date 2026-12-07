@@ -4,6 +4,27 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.21] — 2026-12-07
+
+**P8.2 收口：graph 规模 / 原生窗口迁入 schema 表；重复控件删除。**
+
+- `graphMaxNodes`、`graphMaxEdges`、`context.nativeTokenLimit` 改为 `SchemaNumberFields` 生成；
+- 删掉 space 组里重复的 `graphMaxEdges` 控件（同一配置键只剩一个 owner，与 P8 方案第 ④ 条一致）；
+- 测试：`v11058` 两条，全套 **974/974**。
+
+### P8.2 收口账本
+
+| 组 | 迁移 |
+|---|---|
+| context 阈值线（5） | ✅ v1.11.17 |
+| retention L1.5（4） | ✅ v1.11.18 |
+| L2.5（2） | ✅ v1.11.19 |
+| Dream / L2（12） | ✅ v1.11.20 |
+| graph / 原生窗口（3） | ✅ v1.11.21 |
+
+仍未纳入 schema 表的是**非数值控件与特殊组件**（工具目录多选、迁移卡片、颜色选择、模式下拉等）——
+它们需要各自的数据源，不属于"数值范围"这一层；后续要做的是把它们也收进 schema 的 `type` 表达。
+
 ## [1.11.20] — 2026-12-07
 
 **修复"设置区整块空白" + P8.2 逐组迁移第三组（ingest：Dream / L2 合并）。**

@@ -3699,6 +3699,11 @@
         'l2Merge.minGroupSize': { label: '成组最少条数（l2Merge.minGroupSize）', hint: '同标签至少这么多条才合并。', min: 2, max: 20, step: 1, draft: 'l2Merge.minGroupSize' },
         'l2Merge.maxGroupsPerRun': { label: '单次最多合并组数（l2Merge.maxGroupsPerRun）', hint: '一次维护最多合并多少组。', min: 1, max: 50, step: 1, draft: 'l2Merge.maxGroupsPerRun' },
         'l2Merge.maxSummaryChars': { label: '合并文本字数上限（l2Merge.maxSummaryChars）', hint: '合并后文本的最大字符数。', min: 100, max: 2000, step: 20, draft: 'l2Merge.maxSummaryChars' },
+        // v1.11.21 (P8.2 收口): graph size + native window.
+        'graphMaxNodes': { label: '节点上限（graphMaxNodes）', hint: '默认 80。调大能看见更多标签，但布局更密。', min: 10, max: 2000, step: 10, draft: 'graphMaxNodes' },
+        'graphMaxEdges': { label: '边上限（graphMaxEdges）', hint: '保存后立即按新上限重新拉取图谱并重绘。', min: 100, max: 2000, step: 100, draft: 'graphMaxEdges' },
+        'context.nativeTokenLimit': { label: '原生窗口（context.nativeTokenLimit）', hint: '低于该 token 数绝不折叠；超过则走 L1.5 分层折叠。', min: 512, max: 1000000, step: 512, draft: 'context.nativeTokenLimit' },
+
       });
 
       /** Render slider+numeric controls straight from the host schema + UI table. */
@@ -4289,26 +4294,8 @@
           h(
             Section,
             { title: '图谱规模', hint: '节点按「事件数最少优先」隐藏，事件最多的标签永远保留；被隐藏的数量会在图标题里以 +N 提示。' },
-            h(Field, {
-              label: '节点上限（graphMaxNodes）',
-              hint: '默认 80。调大能看见更多标签，但布局更密。',
-              value: draft.graphMaxNodes,
-              min: 10,
-              max: 2000,
-              step: 10,
-              onChange: (value) => edit('graphMaxNodes', value),
-              disabled,
-            }),
-            h(Field, {
-              label: '边上限（graphMaxEdges）',
-              hint: '保存后立即按新上限重新拉取 /api/hippocampus/graph 并重绘。',
-              value: draft.graphMaxEdges,
-              min: 100,
-              max: 2000,
-              step: 100,
-              onChange: (value) => edit('graphMaxEdges', value),
-              disabled,
-            }),
+            // v1.11.21 (P8.2 收口): graph size is schema-driven now.
+            ...SchemaNumberFields({ bag, paths: ['graphMaxNodes', 'graphMaxEdges'] }),
           ),
           h(
             Section,
@@ -5105,16 +5092,7 @@
               onChange: (value) => edit('storageBudgetMb', value),
               disabled,
             }),
-            h(Field, {
-              label: '图谱最大边数（graphMaxEdges）',
-              hint: '保存后立即按新上限重新拉取 /api/hippocampus/graph 并重绘。',
-              value: draft.graphMaxEdges,
-              min: 100,
-              max: 2000,
-              step: 100,
-              onChange: (value) => edit('graphMaxEdges', value),
-              disabled,
-            }),
+            // v1.11.21: duplicate graphMaxEdges control removed — the graph group owns it.
           ),
           h(
             Section,
@@ -5237,16 +5215,8 @@
             }),
             // v1.11.17 (P8.2): schema-driven control.
             ...SchemaNumberFields({ bag, paths: ['context.autoRolloverThreshold'] }),
-            h(Field, {
-              label: '原生窗口（context.nativeTokenLimit）',
-              hint: '低于该 Token 数绝不折叠（Qwen 原生模式）；超过则走 L1.5 分层折叠',
-              value: draft.context.nativeTokenLimit,
-              min: 512,
-              max: 1000000,
-              step: 512,
-              disabled,
-              onChange: (value) => edit('context.nativeTokenLimit', value),
-            }),
+            // v1.11.21 (P8.2 收口): schema-driven.
+            ...SchemaNumberFields({ bag, paths: ['context.nativeTokenLimit'] }),
             h(Slider, {
               label: '单标签索引上限（index.maxPostingsPerTag）',
               hint: '每个标签最多保留的最新且显著度最高的指针数，默认 500；超出部分只移出内存索引，JSONL 完整保留',
