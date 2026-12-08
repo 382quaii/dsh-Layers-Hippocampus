@@ -223,7 +223,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   // Display threshold for the storage ring (MB). Never evicts anything.
   storageBudgetMb: 50,
   maxRecallTopK: 100,
-  retrieval: Object.freeze({ topK: 20, segmenter: 'off', segmenterPath: null }),
+  retrieval: Object.freeze({ topK: 20, segmenter: 'off', segmenterPath: null, fusion: 'weighted' }),
   // Tag-explosion defence (v1.5.0): a single tag may keep at most this many
   // postings in the in-memory inverted index. Older/lower-salience events are
   // dropped from the index only — the JSONL log itself is never touched.
@@ -1074,6 +1074,11 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       got: retrievalIn.segmenterPath,
     });
   }
+  const retrievalFusion = requireEnum(
+    retrievalIn.fusion ?? defaults.retrieval.fusion,
+    'retrieval.fusion',
+    ['weighted', 'rrf'],
+  );
 
   const contextIn = input.context ?? {};
   const contextMaxTokens = requireInteger(
@@ -2016,7 +2021,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     ui: uiConfig,
     storageBudgetMb,
     maxRecallTopK,
-    retrieval: { topK: retrievalTopK, segmenter: retrievalSegmenter, segmenterPath: retrievalSegmenterPath },
+    retrieval: { topK: retrievalTopK, segmenter: retrievalSegmenter, segmenterPath: retrievalSegmenterPath, fusion: retrievalFusion },
     index: { maxPostingsPerTag: indexMaxPostingsPerTag },
     context: {
       // v1.9.13: who may fold. Resolved here so a settings-page save is not ignored.
@@ -2140,6 +2145,8 @@ export function toMemoryOptions(config) {
   policy.temp = { ...(policy.temp ?? {}), ttlDays: config.temp.ttlDays, promotionWindowDays: config.temp.promotionWindowDays };
   policy.decay = { ...(policy.decay ?? {}), halfLifeDays: config.decay.halfLifeDays };
   policy.activeSet = { ...(policy.activeSet ?? {}), cap: config.activeSet.cap };
+  // v1.12.1 (P13.2): ranking mode rides along with the other policy overrides.
+  policy.retrieval = { ...(policy.retrieval ?? {}), fusion: config.retrieval.fusion };
   // Two-phase delete + review schedule are policy values with config names.
   policy.delete = { ...(policy.delete ?? {}), graceHours: config.delete.graceHours };
   policy.review = {

@@ -98,6 +98,13 @@ export const DEFAULT_POLICY = Object.freeze({
     recentWindowTurns: 50,
     /** v1.6.9: how many 1-hop associative summaries may join one recall result. */
     associativeLimit: 2,
+    /**
+     * v1.12.1 (P13.2): ranking mode for text queries.
+     *   'weighted' — score product (default, backward compatible);
+     *   'rrf'      — Reciprocal Rank Fusion over text/tag/recency/salience routes.
+     */
+    fusion: 'weighted',
+    rrfK: 60,
   },
 
   // ---- Delete pipeline ----------------------------------------------------
@@ -276,6 +283,10 @@ export function validatePolicy(policy) {
   if (!Number.isInteger(policy.retrieval.recentWindowTurns) || policy.retrieval.recentWindowTurns < 0) {
     throw new MemoryError(ErrorCodes.INVALID_POLICY, 'retrieval.recentWindowTurns must be a non-negative integer');
   }
+  if (policy.retrieval.fusion !== undefined && !['weighted', 'rrf'].includes(policy.retrieval.fusion)) {
+    throw new MemoryError(ErrorCodes.INVALID_POLICY, 'retrieval.fusion must be weighted|rrf');
+  }
+  requirePositiveInt(policy.retrieval.rrfK, 'retrieval.rrfK');
   if (!Number.isInteger(policy.retrieval.associativeLimit) || policy.retrieval.associativeLimit < 0) {
     throw new MemoryError(ErrorCodes.INVALID_POLICY, 'retrieval.associativeLimit must be a non-negative integer');
   }
@@ -323,8 +334,22 @@ export function resolvePolicy(overrides = {}) {
 }
 
 /** Stable hash of the effective policy, stored in every index generation. */
+/**
+ * v1.12.1: query-time ranking knobs are excluded from the persisted policy hash.
+ *
+ * `retrieval.fusion` / `rrfK` change how surviving hits are ORDERED, never what the index
+ * contains — folding them into `policyHash` would force a needless index rebuild on every
+ * ranking experiment. Everything else is still covered.
+ */
+const POLICY_HASH_EXCLUDED = Object.freeze({ retrieval: ['fusion', 'rrfK'] });
+
 export function hashPolicy(policy) {
-  return sha256(canonicalJson(policy)).slice(0, 16);
+  const view = JSON.parse(JSON.stringify(policy ?? {}));
+  for (const [group, keys] of Object.entries(POLICY_HASH_EXCLUDED)) {
+    if (!view[group] || typeof view[group] !== 'object') continue;
+    for (const key of keys) delete view[group][key];
+  }
+  return sha256(canonicalJson(view)).slice(0, 16);
 }
 
 /** tag token normalisation: trim, lowercase, collapse separators. */

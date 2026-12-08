@@ -22,6 +22,41 @@ import { normaliseTagToken } from './policy.js';
 import { classifyHit, parseTagPath, DAY_MS } from './tagTreeRebuild.js';
 import { assertAssociativeHops } from './tagGraph.js';
 import { sentenceWindows } from './sentences.js';
+
+/** v1.12.1 (P13.2): route weights for Reciprocal Rank Fusion. */
+export const RRF_ROUTE_WEIGHTS = Object.freeze({ text: 1, tags: 0.7, recency: 0.4, salience: 0.3 });
+
+/**
+ * Reciprocal Rank Fusion over the text / tag / recency / salience routes.
+ *
+ * Each route ranks the candidates it can speak about (a hit with lexical 0 simply does
+ * not enter the text route); a pinned hit gets a fixed bonus. Returns a NEW array so the
+ * caller's pre-filter list keeps its weighted order for `minScore` accounting.
+ */
+export function reciprocalRankFusion(hits = [], { k = 60, weights = RRF_ROUTE_WEIGHTS } = {}) {
+  if (!Array.isArray(hits) || hits.length === 0) return [];
+  const routes = {
+    text: (hit) => (hit.lexical ?? 0),
+    tags: (hit) => ((hit.tagAffinity ?? 1) > 1 ? hit.tagAffinity : 0),
+    recency: (hit) => Number(hit.anchorTime ?? hit.eventTime ?? 0),
+    salience: (hit) => Number(hit.salience ?? 0),
+  };
+  const fused = new Map(hits.map((hit) => [hit.eventId, 0]));
+  for (const [route, key] of Object.entries(routes)) {
+    const ranked = hits
+      .filter((hit) => key(hit) > 0)
+      .sort((a, b) => key(b) - key(a) || String(a.eventId).localeCompare(String(b.eventId)));
+    ranked.forEach((hit, index) => {
+      fused.set(hit.eventId, fused.get(hit.eventId) + (weights[route] ?? 0) / (k + index + 1));
+    });
+  }
+  for (const hit of hits) {
+    if (hit.pinned === true) fused.set(hit.eventId, fused.get(hit.eventId) + 2 / (k + 1));
+  }
+  return hits
+    .slice()
+    .sort((a, b) => (fused.get(b.eventId) ?? 0) - (fused.get(a.eventId) ?? 0) || b.score - a.score);
+}
 import { PRIVACY_SECRET_TAG } from './privacy.js';
 import { clamp, round, snippet } from './util.js';
 
@@ -806,6 +841,7 @@ export function recall({
     return {
       eventId,
       eventTime: event.eventTime,
+      anchorTime: Number(event.anchorTime ?? event.eventTime) || 0,
       day: event.day ?? blockByEvent.get(eventId) ?? null,
       score,
       salience: event.salience,
@@ -896,7 +932,11 @@ export function recall({
     base.notes.push(`min-score-relaxed:${minScore}`);
   }
 
-  const hits = filtered.slice(0, topK).map((hit) => ({
+  // v1.12.1 (P13.2): optional multi-route fusion for text queries. The min-score filter
+  // already ran on the weighted score; RRF only re-orders the survivors (pinned wins).
+  const fusionMode = policy.retrieval?.fusion === 'rrf' && text.length > 0;
+  const ordered = fusionMode ? reciprocalRankFusion(filtered, { k: policy.retrieval.rrfK ?? 60 }) : filtered;
+  const hits = ordered.slice(0, topK).map((hit) => ({
     ...hit,
     score: round(hit.score, 6),
   }));

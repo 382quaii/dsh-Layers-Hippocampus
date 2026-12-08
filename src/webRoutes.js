@@ -83,6 +83,8 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   // v1.11.25: optional dictionary segmenter (interface only; dictionary is user-supplied).
   'retrieval.segmenter',
   'retrieval.segmenterPath',
+  // v1.12.1 (P13.2): ranking mode (weighted | rrf).
+  'retrieval.fusion',
   'context.maxTokens',
   // v1.5.6: one recall's response cap (JSON payload handed to the caller).
   'context.maxInjectTokens',

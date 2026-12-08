@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.12.0',
+  version: '1.12.1',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3589,6 +3589,7 @@ export function uiConfig(config) {
       topK: config.retrieval.topK,
       segmenter: config.retrieval.segmenter,
       segmenterPath: config.retrieval.segmenterPath,
+      fusion: config.retrieval.fusion,
     },
     // v1.5.0 index cap: the settings form edits index.maxPostingsPerTag.
     index: config.index,
@@ -3685,7 +3686,7 @@ export async function apply(ctx, rawConfig = {}) {
   // the whole plugin unregistered in 1.6.2 (UI polled /stats → 404 forever).
   const config = resolveConfig(rawConfig);
   const options = toMemoryOptions(config);
-  // v1.12.0: optional dictionary segmentation (interface only). Fail-open: a missing or
+  // v1.12.1: optional dictionary segmentation (interface only). Fail-open: a missing or
   // unreadable dictionary keeps the pure bigram scorer.
   try {
     if (config.retrieval?.segmenter === 'dictionary') {
@@ -5178,7 +5179,7 @@ export async function apply(ctx, rawConfig = {}) {
             runtime.minimalStatusLine(panel),
             `记忆引擎：ready（v${CAPABILITIES.version}）`,
             `事件 ${global.events ?? '?'} 条 · L3 摘要 ${global.semanticSummaries ?? '?'} 条 · 活跃标签 ${global.activeTags ?? '?'} 个（上限 ${runtime.config?.activeSet?.cap ?? '?'}）`,
-            // v1.12.0: the inverted index drops overflow pointers silently; say it out loud.
+            // v1.12.1: the inverted index drops overflow pointers silently; say it out loud.
             ...(global.indexTruncated?.dropped > 0
               ? [`索引截断：${global.indexTruncated.tags} 个标签共丢弃 ${global.indexTruncated.dropped} 条指针（上限 ${global.indexTruncated.cap ?? '?'}/标签）`]
               : []),

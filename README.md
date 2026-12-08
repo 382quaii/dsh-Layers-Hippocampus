@@ -45,7 +45,8 @@
   不再凑 5 条“看起来很像”的噪声；无文本的浏览式查询仍保留最近记录兜底。
 - **可选字典分词**：只提供接口，词表由用户自备（`retrieval.segmenter: dictionary` +
   `retrieval.segmenterPath`），最长匹配；文件缺失自动 fail-open 回 bigram。
-- **句子窗口**：命中带 `charStart`/`charEnd`/`windowText`，调用方可直接跳到原句。
+- **可选多路融合（RRF）**：`retrieval.fusion: rrf` 让文本/标签/新近/显著度四条路由按排名融合，
+  默认仍是加权分；两种模式都可直接上线对比，不改索引。
 - **索引健康**：`memory_admin action=health` 报告 `INDEX_STALE` / `INDEX_SPEC_MISMATCH` /
   `POSTINGS_TRUNCATED` / `INDEX_EMPTY`，只读、不触发重建。
 - **图边模型**：边带 `kind` —— 同事件共现（`cooccur`）与相邻两天（`temporal`）；

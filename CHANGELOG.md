@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.1] — 2026-12-08
+
+**P13.2 RRF 多路融合（可选，默认仍为加权）。**
+
+- `reciprocalRankFusion()`：文本 / 标签 / 新近 / 显著度四条路由各出排名，按
+  `Σ weight/(k+rank)` 融合（k=60，权重 1/0.7/0.4/0.3）；pinned 固定加成；
+- `retrieval.fusion: 'weighted' | 'rrf'`（默认 `weighted`，保持现有行为）；
+  可经 `PATCH /config` 修改；
+- **实测**（120 条真实 episode / 30 条查询）：weighted 与 rrf 的 recall@5 都是 **60%**
+  ——本评测集以文本信号为主，RRF 的价值在“标签命中 + 新近”同时出现时改变排序次序；
+- `policyHash` 现在**排除** `retrieval.fusion`/`rrfK`：排序实验不再触发索引重建；
+- 测试：`v11069` 四条（融合排序/ pinned / 配置校验 / 融合下召回行为）；全套 **1002/1002**。
+
 ## [1.12.0] — 2026-12-08
 
 **P14 分层冷档压缩 + P13 召回质量整版发布。**
