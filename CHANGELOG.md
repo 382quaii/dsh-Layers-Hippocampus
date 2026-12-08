@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.26] — 2026-12-08
+
+**P13.M2：无匹配时诚实返回空，不再凑 5 条噪声。**
+
+- text 查询只保留：词面命中（lexical>0）/ 标签命中（tagAffinity>1）/ pinned / monthly memo；
+- 最佳词面分数 < 0.3 → `hits: []` + `noMatch: true` + `notes: ['no-match']`；
+  旧的“minScore 过滤后回退到全部候选按 salience 排”对 text 查询不再生效；
+- 无 text 的浏览式查询保留兜底（面板/接口仍能列出最近记录）；
+- 月度备忘（如“上个月做了什么”）不受影响；
+- 测试：`v11064` 两条；全套 **987/987**。
+
 ## [1.11.25] — 2026-12-08
 
 **P13：位置加权（adjacency）+ 可选字典分词接口（字典由用户自备，默认关）。**

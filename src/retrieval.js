@@ -90,6 +90,9 @@ export function similarity(a, b) {
 
 const CJK_RUN = /[\u4e00-\u9fff]{1,}/g;
 
+/** v1.11.26: below this best lexical match a text query is honestly answered with no hits. */
+export const NO_MATCH_LEXICAL_FLOOR = 0.3;
+
 /**
  * v1.11.24 (P13.M1): CJK character bigrams.
  *
@@ -859,9 +862,21 @@ export function recall({
   }
 
   const minScore = policy.candidates.minScore;
+  // v1.11.26 (P13.M2): a text query must not be answered with "closest noise". Keep a hit
+  // only when the text actually matched (lexical > 0), a tag matched, or it is pinned.
   let filtered = scored.filter((hit) => hit.pinned === true || hit.score >= minScore);
-  if (filtered.length === 0 && scored.length > 0) {
-    // Never silently return nothing when there is something: return it, say so.
+  if (text) {
+    filtered = filtered.filter(
+      (hit) => (hit.lexical ?? 0) > 0 || (hit.tagAffinity ?? 1) > 1 || hit.pinned === true || hit.monthly === true,
+    );
+  }
+  const bestLexical = Math.max(lexicalFirst[0]?.match ?? 0, ...scored.map((hit) => hit.lexical ?? 0));
+  const noMatch =
+    text.length > 0 && filtered.length === 0 && scored.length > 0 && bestLexical < NO_MATCH_LEXICAL_FLOOR;
+  if (noMatch) base.notes.push('no-match');
+  if (filtered.length === 0 && scored.length > 0 && !noMatch) {
+    // Never silently return nothing when there is a legitimate non-text reason: return it,
+    // say so. With a text query and no lexical evidence we do NOT resurrect noise.
     filtered = scored;
     base.notes.push(`min-score-relaxed:${minScore}`);
   }
@@ -878,6 +893,7 @@ export function recall({
     mode,
     degradedReason,
     hits,
+    ...(text.length > 0 ? { noMatch } : {}),
     semantic: semanticHits,
     tempSemantic: tempHits,
     oversizedTagHints,
