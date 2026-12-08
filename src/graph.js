@@ -29,7 +29,12 @@ export const GRAPH_HARD_CAP = 2000;
 /** Neighbours kept per node before the global sort. */
 export const GRAPH_TOP_NEIGHBORS = 8;
 /** Bump when the cached shape changes; older files are ignored, not migrated. */
-export const GRAPH_SCHEMA = 1;
+export const GRAPH_SCHEMA = 2;
+/** v1.11.29 (P13.5): temporal edges connect tags on ADJACENT days. */
+export const GRAPH_TEMPORAL_DAYS = 30;
+export const GRAPH_TEMPORAL_WINDOW = 1;
+export const GRAPH_TEMPORAL_WEIGHT = 0.15;
+export const GRAPH_TEMPORAL_PER_TAG = 3;
 
 function nodeId(tag) {
   return String(tag);
@@ -46,8 +51,10 @@ function nodeId(tag) {
  */
 export function buildGraph(events = [], { maxEdges = GRAPH_HARD_CAP, topNeighbors = GRAPH_TOP_NEIGHBORS, now = Date.now() } = {}) {
   const weights = new Map(); // "a\u0000b" -> weight, a < b
+  const kinds = new Map(); // "a\u0000b" -> 'cooccur' | 'temporal'
   const nodeMass = new Map(); // tag -> event mass
   const nodeEvents = new Map(); // tag -> event count
+  const dayTags = new Map(); // day -> Set(tag), for temporal edges
 
   for (const event of events) {
     // v1.5.6: system bookkeeping tags never enter the user-facing graph.
@@ -65,7 +72,55 @@ export function buildGraph(events = [], { maxEdges = GRAPH_HARD_CAP, topNeighbor
       for (let j = i + 1; j < unique.length; j += 1) {
         const key = `${unique[i]}\u0000${unique[j]}`;
         weights.set(key, (weights.get(key) ?? 0) + Math.max(0.05, salience));
+        kinds.set(key, 'cooccur');
       }
+    }
+    // v1.11.29 (P13.5): remember which tags appeared on this day for temporal edges.
+    const day = typeof event?.day === 'string' ? event.day : null;
+    if (day) {
+      if (!dayTags.has(day)) dayTags.set(day, new Set());
+      for (const tag of unique) dayTags.get(day).add(tag);
+    }
+  }
+
+  // ---- 1b. temporal edges (P13.5): adjacent days, capped per tag --------------
+  // Co-occurrence is the strongest signal; adjacency catches "these two topics were
+  // worked on back-to-back" without inventing a shared-event link.
+  if (dayTags.size > 1) {
+    const days = [...dayTags.keys()].sort();
+    const recent = new Set(days.slice(-GRAPH_TEMPORAL_DAYS));
+    const temporal = new Map(); // key -> count
+    for (let i = 1; i < days.length; i += 1) {
+      if (!recent.has(days[i]) || !recent.has(days[i - 1])) continue;
+      const prev = dayTags.get(days[i - 1]);
+      const cur = dayTags.get(days[i]);
+      for (const a of prev) {
+        for (const b of cur) {
+          if (a === b) continue;
+          const key = a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
+          if (weights.has(key)) continue; // co-occurrence wins
+          temporal.set(key, (temporal.get(key) ?? 0) + 1);
+        }
+      }
+    }
+    const perTagTemporal = new Map();
+    for (const [key, count] of temporal) {
+      const [a, b] = key.split('\u0000');
+      if (!perTagTemporal.has(a)) perTagTemporal.set(a, []);
+      if (!perTagTemporal.has(b)) perTagTemporal.set(b, []);
+      perTagTemporal.get(a).push({ other: b, count });
+      perTagTemporal.get(b).push({ other: a, count });
+    }
+    const allowed = new Map();
+    for (const [tag, neighbours] of perTagTemporal) {
+      neighbours.sort((x, y) => y.count - x.count || x.other.localeCompare(y.other));
+      allowed.set(tag, new Set(neighbours.slice(0, GRAPH_TEMPORAL_PER_TAG).map((entry) => entry.other)));
+    }
+    for (const [key, count] of temporal) {
+      const [a, b] = key.split('\u0000');
+      if (!allowed.get(a)?.has(b) || !allowed.get(b)?.has(a)) continue;
+      weights.set(key, GRAPH_TEMPORAL_WEIGHT * Math.min(3, count));
+      kinds.set(key, 'temporal');
     }
   }
 
@@ -98,7 +153,7 @@ export function buildGraph(events = [], { maxEdges = GRAPH_HARD_CAP, topNeighbor
   const edges = [...kept.entries()]
     .map(([key, weight]) => {
       const [source, target] = key.split('\u0000');
-      return { source, target, weight: round(weight, 4) };
+      return { source, target, weight: round(weight, 4), kind: kinds.get(key) ?? 'cooccur' };
     })
     .sort((x, y) => y.weight - x.weight || x.source.localeCompare(y.source) || x.target.localeCompare(y.target));
 

@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.29] — 2026-12-08
+
+**P13.5 图边模型：共现 + 时间邻接（可区分、有上限）。**
+
+- 边新增 `kind` 字段：
+  - **`cooccur`**：同一事件的标签共现（强信号，权重按 salience 累计）；
+  - **`temporal`**：**相邻两天**出现在不同事件里的标签对（“这两天在折腾同一类事”），
+    权重 0.15/次、最多 0.45；
+- 时间边只处理最近 30 天，且**每个标签最多保留 3 个时间邻居**（按次数排序），
+  防止忙碌的一天把图撑爆；同一对标签已有共现边时**不重复计数**（共现优先）；
+- `GRAPH_SCHEMA` 升到 2：旧缓存不会被误读，下次维护自动重建；
+- 测试：`v11067` 三条（kind 区分 / 每标签上限 / 共现优先）；全套 **995/995**。
+
 ## [1.11.28] — 2026-12-08
 
 **P13.3 句子窗口：命中指向原句，而不是整条记录。**
