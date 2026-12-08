@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.27] — 2026-12-08
+
+**P13.4 索引健康：`INDEX_STALE` 可观测 + 检索 spec 版本。**
+
+- 新模块 `src/health.js`：`inspectIndexHealth()` 检查
+  1. **INDEX_MISSING**（无 generation）
+  2. **INDEX_STALE**（日志 jsonl 的 mtime 比索引 manifest 新超过 60s；两侧都用文件系统时间，
+     避免 FakeClock 与真实 mtime 混用造成误报）
+  3. **INDEX_SPEC_MISMATCH**（索引 manifest 的 `retrievalSpec` ≠ 当前 `RETRIEVAL_SPEC`）
+  4. **POSTINGS_TRUNCATED**（有 posting 被裁，带 dropped 计数）
+  5. **INDEX_EMPTY**
+- 索引 manifest 现在记录 `retrievalSpec`（当前 2：bigram + 邻接 + 诚实空）；
+- `memory.checkIndexHealth()` 只读检查，不触发重建；`memory_admin action=health` 暴露同一份报告；
+- 测试：`v11065` 三条（合成视图各故障码 + 活库健康 + 工具接线）；全套 **990/990**。
+
 ## [1.11.26] — 2026-12-08
 
 **P13.M2：无匹配时诚实返回空，不再凑 5 条噪声。**

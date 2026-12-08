@@ -81,6 +81,7 @@ export class IndexStore {
       generation: gen,
       manifest,
       builtAt: manifest.builtAt,
+      retrievalSpec: manifest.retrievalSpec ?? null,
       policyHash: manifest.policyHash,
       sourceLogGen: manifest.sourceLogGen,
       // v1.6.1: the on-disk index stores repeated long contents ONCE (templates) and

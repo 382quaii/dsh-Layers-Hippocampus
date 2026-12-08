@@ -43,7 +43,7 @@ import { PendingDeletes } from './pendingDelete.js';
 import { foldRecords } from './index/buildIndex.js';
 import { Maintenance } from './maintenance.js';
 import { TagTreeCache, eventsFromIndex } from './tagTreeCache.js';
-import {
+import { inspectIndexHealth } from './health.js';import {
   SUPER_TAG_THRESHOLD,
   degradeGhostHits,
   recall as runRecall,
@@ -3500,6 +3500,19 @@ export class Memory {
    * and the L1/L2/L3 cards can never show a blended view. `spaceIds` is the root
    * router's id list (a child store does not know its siblings).
    */
+  /**
+   * v1.11.27 (P13.4): index health — stale / spec-mismatch / truncation / empty.
+   * Read-only; never triggers a rebuild.
+   */
+  checkIndexHealth() {
+    return inspectIndexHealth({
+      view: this.indexManager.snapshot(),
+      logDir: this.paths.log,
+      indexDir: this.paths.index,
+      now: this.clock.now(),
+    });
+  }
+
   async status({ targetSpaceId, spaceIds = null } = {}) {
     this.assertOpen();
     const spaceId = this.assertSpaceFeature(targetSpaceId);

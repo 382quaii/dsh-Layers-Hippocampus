@@ -241,6 +241,7 @@ export function buildIndex({
   return {
     version: 2,
     builtAt: now,
+    retrievalSpec: 2,
     policyHash: hashPolicy(policy),
     sourceLogGen,
     aliases: Object.fromEntries([...aliases.entries()].sort(([a], [b]) => a.localeCompare(b))),

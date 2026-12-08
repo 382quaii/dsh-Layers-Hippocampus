@@ -93,6 +93,9 @@ const CJK_RUN = /[\u4e00-\u9fff]{1,}/g;
 /** v1.11.26: below this best lexical match a text query is honestly answered with no hits. */
 export const NO_MATCH_LEXICAL_FLOOR = 0.3;
 
+/** v1.11.27: query-side matching spec version (bigram + adjacency + honest empty). */
+export const RETRIEVAL_SPEC = 2;
+
 /**
  * v1.11.24 (P13.M1): CJK character bigrams.
  *

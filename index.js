@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.11.26',
+  version: '1.11.27',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3685,7 +3685,7 @@ export async function apply(ctx, rawConfig = {}) {
   // the whole plugin unregistered in 1.6.2 (UI polled /stats → 404 forever).
   const config = resolveConfig(rawConfig);
   const options = toMemoryOptions(config);
-  // v1.11.26: optional dictionary segmentation (interface only). Fail-open: a missing or
+  // v1.11.27: optional dictionary segmentation (interface only). Fail-open: a missing or
   // unreadable dictionary keeps the pure bigram scorer.
   try {
     if (config.retrieval?.segmenter === 'dictionary') {
@@ -4610,7 +4610,7 @@ export async function apply(ctx, rawConfig = {}) {
         parameters: {
           action: {
             type: 'string',
-            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session'],
+            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health'],
             description: 'What to do',
             required: true,
           },
@@ -4619,10 +4619,10 @@ export async function apply(ctx, rawConfig = {}) {
         execute: async (args = {}) => {
           try {
             const action = args.action;
-            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session'].includes(action)) {
+            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health'].includes(action)) {
               return errorJson(
                 new MemoryError(ErrorCodes.INVALID_INPUT, `unknown admin action: ${JSON.stringify(action)}`, {
-                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session'],
+                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health'],
                 }),
               );
             }
@@ -4641,6 +4641,11 @@ export async function apply(ctx, rawConfig = {}) {
             if (action === 'active_task') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('active_task'));
               return JSON.stringify({ ok: true, activeTask: runtime.memory.activeTask() });
+            }
+            if (action === 'health') {
+              if (runtime.phase !== 'ready') return errorJson(runtime.notReady('health'));
+              const health = runtime.memory.checkIndexHealth();
+              return JSON.stringify({ ok: health.ok, health });
             }
             if (action === 'maintain') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('maintain'));
@@ -5173,7 +5178,7 @@ export async function apply(ctx, rawConfig = {}) {
             runtime.minimalStatusLine(panel),
             `记忆引擎：ready（v${CAPABILITIES.version}）`,
             `事件 ${global.events ?? '?'} 条 · L3 摘要 ${global.semanticSummaries ?? '?'} 条 · 活跃标签 ${global.activeTags ?? '?'} 个（上限 ${runtime.config?.activeSet?.cap ?? '?'}）`,
-            // v1.11.26: the inverted index drops overflow pointers silently; say it out loud.
+            // v1.11.27: the inverted index drops overflow pointers silently; say it out loud.
             ...(global.indexTruncated?.dropped > 0
               ? [`索引截断：${global.indexTruncated.tags} 个标签共丢弃 ${global.indexTruncated.dropped} 条指针（上限 ${global.indexTruncated.cap ?? '?'}/标签）`]
               : []),
