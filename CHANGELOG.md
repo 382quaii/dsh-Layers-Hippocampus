@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.2] — 2026-12-08
+
+**冷档 7z 手动导出（可选外部工具，绝不进在线归档路径）。**
+
+- `memory_admin action=export_7z target=<path.7z> [verify=true]`：把冷档（`raw/` 分片与月度归档）
+  打成 `.7z` 备份；
+- 7z 参数沿用评审结论：`-m0=lzma2 -mx=9 -md=256m -mfb=273 -ms=on`；字典上限 512MB、默认 256MB；
+- **只导出、不删源**；成功后默认 `7z t` 校验，坏卷直接删除半成品并报错；
+- 7z 不存在时返回 `7z-not-found`（提示安装或设置 `sevenZipPath`），插件其余功能不受影响；
+- 原因：7z 是“一次写、几乎不读、内存充足”的备份格式，不适合 `deep_raw` 的流式回读；
+  因此它只做手动导出，不在线归档；
+- 测试：`v11070` 五条（探测/参数/校验/失败清理/工具接线）；全套 **1007/1007**。
+
 ## [1.12.1] — 2026-12-08
 
 **P13.2 RRF 多路融合（可选，默认仍为加权）。**

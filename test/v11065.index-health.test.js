@@ -72,7 +72,7 @@ test('v11065 memory.checkIndexHealth reports a healthy live generation with the 
 
 test('v11065 the admin tool exposes action=health', () => {
   const source = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(source, /'reset_session', 'health'\]/);
+  assert.match(source, /'reset_session', 'health', 'export_7z'\]/);
   assert.match(source, /if \(action === 'health'\)/);
   assert.match(source, /runtime\.memory\.checkIndexHealth\(\)/);
 });

@@ -284,6 +284,10 @@ append-only 日志天然是 O(n)，只压不改斜率。三层各自掰弯一段
 
   档位按 `minAgeDays` 升序、自动补 0 天档；`raw.compressionEngine` 只在没有档位时兜底。
   Brotli quality 11 仍是默认档，`gzip`/`zstd` 全部 Node 内置，**零依赖**。旧格式历史归档依然可读。
+
+- **手动 7z 备份（可选，不参与在线归档）**：装好 7-Zip 后可用
+  `memory_admin action=export_7z target=D:/backup/hippocampus.7z` 把冷档打成 LZMA2 极限压缩卷；
+  默认 `7z t` 校验、字典 256MB、**不删除源文件**。7z 不存在时明确返回 `7z-not-found`。
 - 读取归档时用 `createBrotliDecompress()` / `createGunzip()` / `createZstdDecompress()`
   **流式逐行解压**，命中即停，绝不把整个归档读进内存。
 - **稀疏行索引**：每个分片旁挂 `<day>.jsonl.idx.json`（每 64 行采样），`deep_raw` 据此跳过

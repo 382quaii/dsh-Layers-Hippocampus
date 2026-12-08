@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.12.1',
+  version: '1.12.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3686,7 +3686,7 @@ export async function apply(ctx, rawConfig = {}) {
   // the whole plugin unregistered in 1.6.2 (UI polled /stats → 404 forever).
   const config = resolveConfig(rawConfig);
   const options = toMemoryOptions(config);
-  // v1.12.1: optional dictionary segmentation (interface only). Fail-open: a missing or
+  // v1.12.2: optional dictionary segmentation (interface only). Fail-open: a missing or
   // unreadable dictionary keeps the pure bigram scorer.
   try {
     if (config.retrieval?.segmenter === 'dictionary') {
@@ -4607,23 +4607,34 @@ export async function apply(ctx, rawConfig = {}) {
           'Maintenance and observability. status = dashboard panel; maintain = run the offline job now; ' +
           'active_tags = resident active set; semantic = L3 summaries; active_task = current checkpoint ' +
           '(read straight from the index, never filtered by the active set); reset_session = escape hatch that ' +
-          'clears the rollover token baseline and consumes the handoff marker when a session is wedged.',
+          'clears the rollover token baseline and consumes the handoff marker when a session is wedged; ' +
+          'health = index staleness/spec/truncation report; export_7z = manual cold-tier backup (needs target).',
         parameters: {
           action: {
             type: 'string',
-            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health'],
+            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z'],
             description: 'What to do',
             required: true,
+          },
+          target: {
+            type: 'string',
+            description: 'export_7z: absolute path ending with .7z (needs 7-Zip installed; source is kept)',
+            required: false,
+          },
+          verify: {
+            type: 'boolean',
+            description: 'export_7z: run `7z t` before reporting success (default true)',
+            required: false,
           },
         },
         output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
         execute: async (args = {}) => {
           try {
             const action = args.action;
-            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health'].includes(action)) {
+            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z'].includes(action)) {
               return errorJson(
                 new MemoryError(ErrorCodes.INVALID_INPUT, `unknown admin action: ${JSON.stringify(action)}`, {
-                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health'],
+                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z'],
                 }),
               );
             }
@@ -4647,6 +4658,21 @@ export async function apply(ctx, rawConfig = {}) {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('health'));
               const health = runtime.memory.checkIndexHealth();
               return JSON.stringify({ ok: health.ok, health });
+            }
+            if (action === 'export_7z') {
+              if (runtime.phase !== 'ready') return errorJson(runtime.notReady('export_7z'));
+              if (typeof args.target !== 'string' || !args.target.trim()) {
+                return errorJson(
+                  new MemoryError(ErrorCodes.INVALID_INPUT, 'export_7z requires target=<path ending with .7z>', {
+                    approved: false,
+                  }),
+                );
+              }
+              const exported = await runtime.memory.exportCold7z({
+                target: args.target,
+                verify: args.verify !== false,
+              });
+              return JSON.stringify({ ok: exported.ok, export: exported });
             }
             if (action === 'maintain') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('maintain'));
@@ -5179,7 +5205,7 @@ export async function apply(ctx, rawConfig = {}) {
             runtime.minimalStatusLine(panel),
             `记忆引擎：ready（v${CAPABILITIES.version}）`,
             `事件 ${global.events ?? '?'} 条 · L3 摘要 ${global.semanticSummaries ?? '?'} 条 · 活跃标签 ${global.activeTags ?? '?'} 个（上限 ${runtime.config?.activeSet?.cap ?? '?'}）`,
-            // v1.12.1: the inverted index drops overflow pointers silently; say it out loud.
+            // v1.12.2: the inverted index drops overflow pointers silently; say it out loud.
             ...(global.indexTruncated?.dropped > 0
               ? [`索引截断：${global.indexTruncated.tags} 个标签共丢弃 ${global.indexTruncated.dropped} 条指针（上限 ${global.indexTruncated.cap ?? '?'}/标签）`]
               : []),

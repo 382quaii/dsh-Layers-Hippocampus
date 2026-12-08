@@ -43,7 +43,8 @@ import { PendingDeletes } from './pendingDelete.js';
 import { foldRecords } from './index/buildIndex.js';
 import { Maintenance } from './maintenance.js';
 import { TagTreeCache, eventsFromIndex } from './tagTreeCache.js';
-import { inspectIndexHealth } from './health.js';import {
+import { inspectIndexHealth } from './health.js';
+import { exportTo7z, find7z } from './export7z.js';import {
   SUPER_TAG_THRESHOLD,
   degradeGhostHits,
   recall as runRecall,
@@ -3511,6 +3512,23 @@ export class Memory {
       indexDir: this.paths.index,
       now: this.clock.now(),
     });
+  }
+
+  /**
+   * v1.12.2: manual 7z backup of the cold tier (raw shards + monthly archives).
+   * Never deletes the source; requires a user-installed 7-Zip and a `.7z` target path.
+   */
+  async exportCold7z({ target = null, verify = true, dictionaryMb = 256 } = {}) {
+    if (typeof target !== 'string' || !target.trim()) {
+      throw invalidInput('export target must be a non-empty path ending with .7z', { target: target ?? null });
+    }
+    const resolved = path.resolve(target);
+    if (!/\.7z$/i.test(resolved)) throw invalidInput('export target must end with .7z', { target: resolved });
+    const sevenZipPath = find7z();
+    if (!sevenZipPath) {
+      return { ok: false, reason: '7z-not-found', hint: 'install 7-Zip or set env sevenZipPath' };
+    }
+    return exportTo7z({ sources: [this.paths.raw], target: resolved, sevenZipPath, verify, dictionaryMb });
   }
 
   async status({ targetSpaceId, spaceIds = null } = {}) {
