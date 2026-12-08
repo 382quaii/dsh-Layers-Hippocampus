@@ -12,7 +12,8 @@
 | 仓库 | <https://github.com/382quaii/dsh-Layers-Hippocampus> |
 | 许可证 | MIT |
 | 运行时依赖 | **零**（Host 只用 Node 内置模块；React 由 Harness 注入） |
-| 详细设计 | [docs/ARCHITECTURE.zh.md](docs/ARCHITECTURE.zh.md) |
+| 详细设计 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| 历史长文 | [docs/ARCHITECTURE.zh.md](docs/ARCHITECTURE.zh.md)（旧版细节，未随 v1.12 重排） |
 | 变更记录 | [CHANGELOG.md](CHANGELOG.md) |
 
 ---
