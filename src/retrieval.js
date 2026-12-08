@@ -21,6 +21,7 @@ import { ErrorCodes, MemoryError } from './errors.js';
 import { normaliseTagToken } from './policy.js';
 import { classifyHit, parseTagPath, DAY_MS } from './tagTreeRebuild.js';
 import { assertAssociativeHops } from './tagGraph.js';
+import { sentenceWindows } from './sentences.js';
 import { PRIVACY_SECRET_TAG } from './privacy.js';
 import { clamp, round, snippet } from './util.js';
 
@@ -792,6 +793,16 @@ export function recall({
       }
     }
     const score = event.salience * decay * tagAffinity * lexicalBoost * associationFactor * timeBoost * handoffFactor;
+    // v1.11.28 (P13.3): point at the exact sentence that matched, when there is a text query.
+    let matchWindow = null;
+    if (text && lexical > 0) {
+      for (const window of sentenceWindows(event.content)) {
+        const windowScore = textMatchScore(text, window.text);
+        if (windowScore > 0 && (!matchWindow || windowScore > matchWindow.score)) {
+          matchWindow = { ...window, score: windowScore };
+        }
+      }
+    }
     return {
       eventId,
       eventTime: event.eventTime,
@@ -810,6 +821,7 @@ export function recall({
       ...(oversizedRecentIds.has(eventId) ? { oversizedRecent: true } : {}),
       reinforcementCount: event.reinforcementCount ?? 0,
       snippet: snippet(event.content, 400),
+      ...(matchWindow ? { charStart: matchWindow.charStart, charEnd: matchWindow.charEnd, windowText: matchWindow.text } : {}),
     };
   };
   // Keep the best k (k = topK) so the pruning bound is exact, not approximate.

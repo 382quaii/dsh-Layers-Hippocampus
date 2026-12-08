@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.28] — 2026-12-08
+
+**P13.3 句子窗口：命中指向原句，而不是整条记录。**
+
+- 新模块 `src/sentences.js`：按句末标点（。！？；!?; 换行）切窗口，单句超长按 200 字硬切，
+  无重叠、无缝隙，返回 `{ charStart, charEnd, text }`；
+- recall 命中在 `lexical > 0` 时补三个字段：**`charStart` / `charEnd` / `windowText`**
+  （命中分最高的句子）；无文本查询或未命中时字段不出现；
+- 成本只发生在“已返回的命中”上（≤ topK 条），不影响候选扫描；
+- 测试：`v11066` 两条（窗口切分覆盖性 + 命中偏移能 slice 回原句）；全套 **992/992**。
+
 ## [1.11.27] — 2026-12-08
 
 **P13.4 索引健康：`INDEX_STALE` 可观测 + 检索 spec 版本。**
