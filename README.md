@@ -7,7 +7,7 @@
 
 | | |
 | --- | --- |
-| 版本 | **1.12.0** |
+| 版本 | **1.12.3** |
 | 包名 | `dsh-layers-hippocampus` |
 | 仓库 | <https://github.com/382quaii/dsh-Layers-Hippocampus> |
 | 许可证 | MIT |
