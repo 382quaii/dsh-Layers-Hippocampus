@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.25] — 2026-12-08
+
+**P13：位置加权（adjacency）+ 可选字典分词接口（字典由用户自备，默认关）。**
+
+- `textMatchScore` 增加**相邻度奖励**：查询里相邻的 bigram 在文档里也相邻，才说明是连续短语；
+  分开的 2 字片段不再因“在查询里挨着”而误加分；
+- 新增 `src/segmenter.js`：**只提供接口**，不随包发字典。`retrieval.segmenter: 'off'|'dictionary'`
+  + `retrieval.segmenterPath` 指向用户自备的词表（UTF-8 每行一词，`#` 注释）；最长匹配；
+  文件缺失/不可读时**fail-open**（告警并回 bigram），加载失败绝不会让 recall 不可用；
+- 分词生效时打分 = `max(bigram, 0.4·bigram + 0.6·word)`——字典只能帮忙，不能降低命中；
+- 配置校验：非法枚举 / 空路径直接 `CONFIG_INVALID`；两个键加入可保存白名单；uiConfig 透出；
+- 测试：`v11062`（位置加权/分词接口/fail-open）、`v11063`（配置与接线）；全套 **985/985**。
+
+### 性能（本机实测）
+
+- 纯 bigram 扫描 5000 条 × 400 字：约 **6ms/次**（词面前置只在召回时做一次）；
+- 位置加权是常数级附加（每个 bigram 一次查表），无额外分配；
+- 字典分词按最长匹配逐字符查表（上限 12 字），最坏约为 bigram 的 2–4 倍；默认关闭，开启才付费。
+
 ## [1.11.24] — 2026-12-08
 
 **P13.M1：中文 2-gram 召回，实测 recall@5 从 6.7% → 60%。**

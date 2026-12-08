@@ -110,11 +110,25 @@ export function cjkGrams(text) {
   return grams;
 }
 
+/** Optional dictionary segmenter (v1.11.25). `null` = pure bigram path. */
+let activeSegmenter = null;
+
+/** Install (or clear) a user-provided segmenter. Interface only: no dictionary ships. */
+export function setSegmenter(segmenter) {
+  activeSegmenter = segmenter && typeof segmenter.segment === 'function' ? segmenter : null;
+  return activeSegmenter;
+}
+
+export function getSegmenter() {
+  return activeSegmenter;
+}
+
 /**
- * v1.11.24 (P13.M1): lexical match score for the recall path.
+ * v1.11.24/25 (P13): lexical match score.
  *
- * 1.0 for an exact substring (CJK included), otherwise a weighted mix of token overlap
- * (latin/digits) and CJK bigram coverage. Deterministic, no index required.
+ * exact substring = 1; otherwise latin/digit token coverage + CJK bigram coverage with an
+ * adjacency bonus (adjacent query bigrams present in the document = contiguous phrase).
+ * When a user segmenter is installed, word coverage is blended: max(bigram, .4 bigram + .6 word).
  */
 export function textMatchScore(query, content) {
   const q = String(query ?? '').trim().toLowerCase();
@@ -124,16 +138,50 @@ export function textMatchScore(query, content) {
   const qTokens = tokenize(q).filter((token) => !/^[\u4e00-\u9fff]+$/.test(token));
   const bodyTokens = new Set(tokenize(body));
   const tokenHits = qTokens.filter((token) => bodyTokens.has(token)).length;
-  const qGrams = cjkGrams(q);
   const bodyGrams = cjkGrams(body);
+
+  // Ordered CJK bigrams, adjacency computed WITHIN a run only: two separate 2-char runs
+  // must not fake a contiguous phrase just because they sit next to each other in the query.
+  const runs = q.match(CJK_RUN) ?? [];
+  let totalGrams = 0;
   let gramHits = 0;
-  for (const gram of qGrams) if (bodyGrams.has(gram)) gramHits += 1;
+  let pairTotal = 0;
+  let pairHits = 0;
+  for (const run of runs) {
+    let previousMatched = null;
+    for (let i = 0; i + 1 < run.length; i += 1) {
+      const gram = run.slice(i, i + 2);
+      const matched = bodyGrams.has(gram);
+      totalGrams += 1;
+      if (matched) gramHits += 1;
+      if (previousMatched !== null) {
+        pairTotal += 1;
+        if (previousMatched && matched) pairHits += 1;
+      }
+      previousMatched = matched;
+    }
+  }
+  const gramScore = totalGrams > 0 ? gramHits / totalGrams : 0;
+  const adjacencyBonus = pairTotal > 0 ? (pairHits / pairTotal) * 0.15 : 0;
+
   const parts = [];
   if (qTokens.length > 0) parts.push({ weight: 1, score: tokenHits / qTokens.length });
-  if (qGrams.size > 0) parts.push({ weight: 1.5, score: gramHits / qGrams.size });
-  if (parts.length === 0) return 0;
-  const totalWeight = parts.reduce((sum, part) => sum + part.weight, 0);
-  return parts.reduce((sum, part) => sum + part.weight * part.score, 0) / totalWeight;
+  if (totalGrams > 0) parts.push({ weight: 1.5, score: Math.min(1, gramScore * 0.85 + adjacencyBonus) });
+
+  let bigramScore = 0;
+  if (parts.length > 0) {
+    const totalWeight = parts.reduce((sum, part) => sum + part.weight, 0);
+    bigramScore = parts.reduce((sum, part) => sum + part.weight * part.score, 0) / totalWeight;
+  }
+  if (!activeSegmenter) return bigramScore;
+
+  const qWords = new Set(activeSegmenter.segment(q));
+  if (qWords.size === 0) return bigramScore;
+  const bodyWords = new Set(activeSegmenter.segment(body));
+  let wordHits = 0;
+  for (const word of qWords) if (bodyWords.has(word)) wordHits += 1;
+  const wordScore = wordHits / qWords.size;
+  return Math.max(bigramScore, 0.4 * bigramScore + 0.6 * wordScore);
 }
 
 function uniqueSorted(values) {

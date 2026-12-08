@@ -78,6 +78,9 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'storageBudgetMb',
   'maxRecallTopK',
   'retrieval.topK',
+  // v1.11.25: optional dictionary segmenter (interface only; dictionary is user-supplied).
+  'retrieval.segmenter',
+  'retrieval.segmenterPath',
   'context.maxTokens',
   // v1.5.6: one recall's response cap (JSON payload handed to the caller).
   'context.maxInjectTokens',

@@ -223,7 +223,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   // Display threshold for the storage ring (MB). Never evicts anything.
   storageBudgetMb: 50,
   maxRecallTopK: 100,
-  retrieval: Object.freeze({ topK: 20 }),
+  retrieval: Object.freeze({ topK: 20, segmenter: 'off', segmenterPath: null }),
   // Tag-explosion defence (v1.5.0): a single tag may keep at most this many
   // postings in the in-memory inverted index. Older/lower-salience events are
   // dropped from the index only — the JSONL log itself is never touched.
@@ -1008,6 +1008,23 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       `config.retrieval.topK (${retrievalTopK}) must not exceed config.maxRecallTopK (${maxRecallTopK})`,
       { key: 'retrieval.topK', got: retrievalTopK, max: maxRecallTopK },
     );
+  }
+  // v1.11.25: optional Chinese dictionary segmentation. The dictionary is NOT shipped;
+  // `segmenterPath` points at a user-provided word list. 'off' keeps the bigram scorer.
+  const retrievalSegmenter = requireEnum(
+    retrievalIn.segmenter ?? defaults.retrieval.segmenter,
+    'retrieval.segmenter',
+    ['off', 'dictionary'],
+  );
+  const retrievalSegmenterPath =
+    retrievalIn.segmenterPath === undefined || retrievalIn.segmenterPath === null
+      ? null
+      : String(retrievalIn.segmenterPath).trim();
+  if (retrievalSegmenterPath !== null && retrievalSegmenterPath.length === 0) {
+    throw configError(ErrorCodes.CONFIG_INVALID, 'config.retrieval.segmenterPath must be a non-empty path or null', {
+      key: 'retrieval.segmenterPath',
+      got: retrievalIn.segmenterPath,
+    });
   }
 
   const contextIn = input.context ?? {};
@@ -1950,7 +1967,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     ui: uiConfig,
     storageBudgetMb,
     maxRecallTopK,
-    retrieval: { topK: retrievalTopK },
+    retrieval: { topK: retrievalTopK, segmenter: retrievalSegmenter, segmenterPath: retrievalSegmenterPath },
     index: { maxPostingsPerTag: indexMaxPostingsPerTag },
     context: {
       // v1.9.13: who may fold. Resolved here so a settings-page save is not ignored.

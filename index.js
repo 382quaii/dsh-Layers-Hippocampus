@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.11.24',
+  version: '1.11.25',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3585,7 +3585,11 @@ export function uiConfig(config) {
     ui: config.ui,
     storageBudgetMb: config.storageBudgetMb,
     maxRecallTopK: config.maxRecallTopK,
-    retrieval: { topK: config.retrieval.topK },
+    retrieval: {
+      topK: config.retrieval.topK,
+      segmenter: config.retrieval.segmenter,
+      segmenterPath: config.retrieval.segmenterPath,
+    },
     // v1.5.0 index cap: the settings form edits index.maxPostingsPerTag.
     index: config.index,
     context: config.context,
@@ -3681,6 +3685,21 @@ export async function apply(ctx, rawConfig = {}) {
   // the whole plugin unregistered in 1.6.2 (UI polled /stats → 404 forever).
   const config = resolveConfig(rawConfig);
   const options = toMemoryOptions(config);
+  // v1.11.25: optional dictionary segmentation (interface only). Fail-open: a missing or
+  // unreadable dictionary keeps the pure bigram scorer.
+  try {
+    if (config.retrieval?.segmenter === 'dictionary') {
+      const { loadDictionarySegmenter } = await import('./src/segmenter.js');
+      const { setSegmenter } = await import('./src/retrieval.js');
+      const { segmenter, reason } = loadDictionarySegmenter(config.retrieval.segmenterPath, {
+        logger: ctx?.logger ?? null,
+      });
+      setSegmenter(segmenter);
+      if (!segmenter) ctx?.logger?.warn?.(`hippocampus: segmenter disabled (${reason})`);
+    }
+  } catch (error) {
+    ctx?.logger?.warn?.(`hippocampus: segmenter setup failed: ${String(error?.message || error)}`);
+  }
   const startupWarnings = Array.isArray(config.warnings) ? config.warnings : [];
   for (const warning of startupWarnings) ctx?.logger?.warn?.(`hippocampus/config: ${warning}`);
   if (config.startup?.degraded) {
@@ -5154,7 +5173,7 @@ export async function apply(ctx, rawConfig = {}) {
             runtime.minimalStatusLine(panel),
             `记忆引擎：ready（v${CAPABILITIES.version}）`,
             `事件 ${global.events ?? '?'} 条 · L3 摘要 ${global.semanticSummaries ?? '?'} 条 · 活跃标签 ${global.activeTags ?? '?'} 个（上限 ${runtime.config?.activeSet?.cap ?? '?'}）`,
-            // v1.11.24: the inverted index drops overflow pointers silently; say it out loud.
+            // v1.11.25: the inverted index drops overflow pointers silently; say it out loud.
             ...(global.indexTruncated?.dropped > 0
               ? [`索引截断：${global.indexTruncated.tags} 个标签共丢弃 ${global.indexTruncated.dropped} 条指针（上限 ${global.indexTruncated.cap ?? '?'}/标签）`]
               : []),
