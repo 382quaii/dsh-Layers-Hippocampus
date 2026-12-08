@@ -965,6 +965,7 @@ export class RawStore {
       eligible,
       now,
       engine: config.compressionEngine ?? 'brotli',
+      tiers: config.compressionTiers ?? null,
     });
     if (result.archived.length > 0) {
       this._total = null;

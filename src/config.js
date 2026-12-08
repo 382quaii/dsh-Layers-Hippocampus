@@ -399,6 +399,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     // Monthly archive compressor. `brotli` (quality 11) is the default极限压缩;
     // `zstd` / `gzip` remain selectable. All three are Node built-ins — no installs.
     compressionEngine: 'brotli',
+    // v1.12.0 (P14): layered cold-tier compression. Each month archive picks the engine
+    // of the tier with the largest `minAgeDays` <= the month's age. Times are configurable.
+    compressionTiers: Object.freeze([{ minAgeDays: 0, engine: 'brotli' }]),
     // v1.6.1 semantic-layer evolution: once a shard falls outside the hot window AND
     // its distillation has produced L2/L3 output, the raw bytes may be physically
     // cleaned (always through the tombstone path, so nothing can resurrect).
@@ -594,6 +597,51 @@ function requireEnum(value, key, allowed) {
     );
   }
   return value;
+}
+
+/**
+ * v1.12.0 (P14): layered cold-tier compression tiers.
+ *
+ * `[{ minAgeDays, engine }, ...]`, sorted ascending and unique by age. The first tier is
+ * forced to 0 days so every month has a defined engine; `raw.compressionEngine` is only
+ * the fallback when tiers are absent.
+ */
+function resolveCompressionTiers(value, fallback = [{ minAgeDays: 0, engine: 'brotli' }]) {
+  if (value === undefined) return fallback.map((tier) => ({ ...tier }));
+  if (!Array.isArray(value) || value.length === 0) {
+    throw configError(
+      ErrorCodes.CONFIG_INVALID_TYPE,
+      'config.raw.compressionTiers must be a non-empty array of { minAgeDays, engine }',
+      { key: 'raw.compressionTiers', got: value },
+    );
+  }
+  const seen = new Set();
+  const tiers = value.map((tier, index) => {
+    if (!isPlainObject(tier)) {
+      throw configError(
+        ErrorCodes.CONFIG_INVALID_TYPE,
+        `config.raw.compressionTiers[${index}] must be an object`,
+        { key: `raw.compressionTiers[${index}]`, got: tier },
+      );
+    }
+    const minAgeDays = requireInteger(tier.minAgeDays, `raw.compressionTiers[${index}].minAgeDays`, {
+      min: 0,
+      max: 36500,
+    });
+    const engine = requireEnum(tier.engine, `raw.compressionTiers[${index}].engine`, ['brotli', 'gzip', 'zstd']);
+    if (seen.has(minAgeDays)) {
+      throw configError(
+        ErrorCodes.CONFIG_CONFLICT,
+        `config.raw.compressionTiers has duplicate minAgeDays=${minAgeDays}`,
+        { key: 'raw.compressionTiers', minAgeDays },
+      );
+    }
+    seen.add(minAgeDays);
+    return { minAgeDays, engine };
+  });
+  tiers.sort((a, b) => a.minAgeDays - b.minAgeDays);
+  if (tiers[0].minAgeDays !== 0) tiers.unshift({ minAgeDays: 0, engine: tiers[0].engine });
+  return tiers;
 }
 
 /**
@@ -1485,6 +1533,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     'raw.compressionEngine',
     ['brotli', 'gzip', 'zstd'],
   );
+  const rawCompressionTiers = resolveCompressionTiers(rawIn.compressionTiers, defaults.raw.compressionTiers);
   const rawHotWindowDays = requireInteger(
     rawIn.hotWindowDays === undefined ? defaults.raw.hotWindowDays : rawIn.hotWindowDays,
     'raw.hotWindowDays',
@@ -2042,6 +2091,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       archiveAfterDaysDerived: rawArchiveAfterDaysDerived,
       coldAccessWindowDays: rawColdAccessWindowDays,
       compressionEngine: rawCompressionEngine,
+      compressionTiers: rawCompressionTiers,
       hotWindowDays: rawHotWindowDays,
       distillPrune: rawDistillPrune,
       maxScanMb: rawMaxScanMb,

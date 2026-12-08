@@ -23,6 +23,7 @@ import {
   createDecompressStream,
   engineForArchive,
   isArchiveFile,
+  pickTierEngine,
   resolveEngine,
 } from './compression.js';
 
@@ -31,6 +32,16 @@ const MONTH_MS = 30 * 86_400_000;
 
 export function archiveMonthOf(day) {
   return String(day).slice(0, 7); // YYYY-MM
+}
+
+/** v1.12.0 (P14): how old a month is, measured from its last day. */
+export function monthAgeDays(month, now) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month));
+  if (!match) return 0;
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const monthEnd = Date.UTC(year, monthIndex + 1, 1) - 1;
+  return Math.max(0, (Number(now) - monthEnd) / 86_400_000);
 }
 
 export function archiveName(month, engine = 'brotli') {
@@ -101,13 +112,12 @@ export class RawArchive {
    * Build (or extend) the month archive from eligible shards.
    * @returns {Promise<{ archived: string[], month: string|null, bytes: number, skipped: string[], reason?: string }>}
    */
-  async archive({ shards, eligible, now = this.clock.now(), engine = 'brotli' }) {
+  async archive({ shards, eligible, now = this.clock.now(), engine = 'brotli', tiers = null }) {
     const state = this.readState();
     const monthGateMs = Number(state.lastRunAt ?? 0);
     if (monthGateMs > 0 && now - monthGateMs < MONTH_MS) {
       return { archived: [], month: null, bytes: 0, skipped: [], reason: 'monthly-gate' };
     }
-    const resolved = resolveEngine(engine);
     const byMonth = new Map();
     for (const day of eligible) {
       const month = archiveMonthOf(day);
@@ -127,6 +137,9 @@ export class RawArchive {
         skipped.push(`${month}:already-archived`);
         continue;
       }
+      // v1.12.0 (P14): layered compression — the engine follows the month's AGE.
+      const ageDays = monthAgeDays(month, now);
+      const resolved = resolveEngine(pickTierEngine(ageDays, tiers, engine));
       const name = archiveName(month, resolved.engine);
       const target = this.archivePath(name);
       const sources = days.filter((day) => shards.includes(`${day}.jsonl`)).sort();
@@ -151,17 +164,31 @@ export class RawArchive {
         archived.push(month);
         const targetBytes = fs.existsSync(target) ? fs.statSync(target).size : 0;
         bytes += targetBytes;
-        archiveStats.set(month, { bytesBefore, bytesAfter: targetBytes });
+        archiveStats.set(month, { bytesBefore, bytesAfter: targetBytes, engine: resolved.engine });
       } catch (error) {
         skipped.push(`${month}:${error?.code ?? error?.message ?? 'failed'}`);
       }
     }
     if (archived.length > 0) {
       const archives = { ...(state.archives ?? {}) };
-      for (const month of archived) archives[month] = { name: archiveName(month, resolved.engine), at: now, engine: resolved.engine, ...(archiveStats.get(month) ?? {}) };
+      for (const month of archived) {
+        const stat = archiveStats.get(month) ?? {};
+        const monthEngine = stat.engine ?? engine;
+        archives[month] = { name: archiveName(month, monthEngine), at: now, engine: monthEngine, ...stat };
+      }
       writeJsonAtomic(this.archiveFile, { lastRunAt: now, archives });
     }
-    return { archived, month: archived[0] ?? null, bytes, skipped, engine: resolved.engine, fallback: resolved.fallback };
+    const lastStat = archived[0] ? archiveStats.get(archived[0]) ?? {} : {};
+    const lastEngine = lastStat.engine ?? engine;
+    const lastResolved = resolveEngine(lastEngine);
+    return {
+      archived,
+      month: archived[0] ?? null,
+      bytes,
+      skipped,
+      engine: lastResolved.engine,
+      fallback: lastResolved.fallback,
+    };
   }
 }
 

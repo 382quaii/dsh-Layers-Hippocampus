@@ -78,6 +78,8 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'storageBudgetMb',
   'maxRecallTopK',
   'retrieval.topK',
+  // v1.12.0 (P14): layered cold-tier compression, editable via PATCH /config.
+  'raw.compressionTiers',
   // v1.11.25: optional dictionary segmenter (interface only; dictionary is user-supplied).
   'retrieval.segmenter',
   'retrieval.segmenterPath',

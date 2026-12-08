@@ -7,7 +7,7 @@
 
 | | |
 | --- | --- |
-| 版本 | **1.9.7** |
+| 版本 | **1.12.0** |
 | 包名 | `dsh-layers-hippocampus` |
 | 仓库 | <https://github.com/382quaii/dsh-Layers-Hippocampus> |
 | 许可证 | MIT |
@@ -35,6 +35,21 @@
   `tombstone → archive → consolidation → purge`。
 - Tombstone 哈希参与 recall 与 `deep_raw` 的过滤：**已遗忘的内容不会因为日志冗余而复活**，
   即使同一段文本再次出现在磁盘上也会被剔除。
+
+### 召回质量（v1.12.0，零依赖）
+
+- **中文 2-gram + 邻接加权**：中文整句不再被当成一个 token；错字/词序/省略按 bigram 覆盖率
+  降级，相邻 bigram 额外加分。实测（120 条真实 episode、30 条查询）**recall@5 = 60%**，
+  改造前基线 **6.7%**。
+- **诚实返回空**：文本查询找不到匹配时返回 `hits: []` + `noMatch: true` + `notes: ['no-match']`，
+  不再凑 5 条“看起来很像”的噪声；无文本的浏览式查询仍保留最近记录兜底。
+- **可选字典分词**：只提供接口，词表由用户自备（`retrieval.segmenter: dictionary` +
+  `retrieval.segmenterPath`），最长匹配；文件缺失自动 fail-open 回 bigram。
+- **句子窗口**：命中带 `charStart`/`charEnd`/`windowText`，调用方可直接跳到原句。
+- **索引健康**：`memory_admin action=health` 报告 `INDEX_STALE` / `INDEX_SPEC_MISMATCH` /
+  `POSTINGS_TRUNCATED` / `INDEX_EMPTY`，只读、不触发重建。
+- **图边模型**：边带 `kind` —— 同事件共现（`cooccur`）与相邻两天（`temporal`）；
+  时间边只看最近 30 天、每个标签最多 3 个时间邻居，共现边优先。
 
 ### L1–L3 记忆金字塔
 
@@ -255,8 +270,19 @@ append-only 日志天然是 O(n)，只压不改斜率。三层各自掰弯一段
 - **多维冷热判定**（严禁只看时间）：同时满足 `生成时间 > raw.archiveAfterDays`（默认 **90 天**）、
   近 `raw.coldAccessWindowDays`（默认 **90 天**）**零访问**、且不含 `pinned` / `status:handoff` /
   高频标签，才进入归档。
-- **极限分层压缩**：冷数据按月合并为 `raw-archive-YYYY-MM.jsonl.br`，默认 **Brotli quality 11**；
-  可切 `gzip` / `zstd`（全部 Node 内置，**零依赖**）。旧格式历史归档依然可读。
+- **分层冷档压缩（v1.12.0）**：冷数据按月合并为 `raw-archive-YYYY-MM.jsonl.{br,gz,zst}`。
+  用 `raw.compressionTiers` 按**月份年龄**选引擎（同一份配置、随月龄自动换档，时间可改）：
+
+  ```yaml
+  raw:
+    compressionTiers:
+      - { minAgeDays: 0,   engine: gzip  }   # 刚归档：快
+      - { minAgeDays: 120, engine: brotli }  # 4 个月后：省空间
+      - { minAgeDays: 365, engine: zstd  }   # 一年后：换 zstd（快解压）
+  ```
+
+  档位按 `minAgeDays` 升序、自动补 0 天档；`raw.compressionEngine` 只在没有档位时兜底。
+  Brotli quality 11 仍是默认档，`gzip`/`zstd` 全部 Node 内置，**零依赖**。旧格式历史归档依然可读。
 - 读取归档时用 `createBrotliDecompress()` / `createGunzip()` / `createZstdDecompress()`
   **流式逐行解压**，命中即停，绝不把整个归档读进内存。
 - **稀疏行索引**：每个分片旁挂 `<day>.jsonl.idx.json`（每 64 行采样），`deep_raw` 据此跳过

@@ -59,6 +59,29 @@ export function resolveEngine(requested, probe = probeCompression()) {
   return { engine: 'gzip', fallback: false, probe };
 }
 
+/**
+ * v1.12.0 (P14): pick the engine for a month archive by its age in days.
+ *
+ * Tiers are `{ minAgeDays, engine }`; the tier with the largest `minAgeDays` that is <=
+ * `ageDays` wins. With no tiers, `fallback` (raw.compressionEngine) is used unchanged.
+ */
+export function pickTierEngine(ageDays, tiers = null, fallback = 'brotli') {
+  const list = Array.isArray(tiers) ? tiers : [];
+  let chosen = fallback;
+  let bestAge = -1;
+  const age = Number(ageDays);
+  if (!Number.isFinite(age)) return chosen;
+  for (const tier of list) {
+    const minAgeDays = Number(tier?.minAgeDays);
+    if (!Number.isFinite(minAgeDays) || minAgeDays < 0) continue;
+    if (age >= minAgeDays && minAgeDays > bestAge) {
+      bestAge = minAgeDays;
+      chosen = tier.engine;
+    }
+  }
+  return chosen;
+}
+
 /** Maximum quality for each engine (the "极限压缩" setting). */
 export const ENGINE_MAX_LEVEL = Object.freeze({ gzip: 9, brotli: 11, zstd: 22 });
 

@@ -4,6 +4,41 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.0] — 2026-12-08
+
+**P14 分层冷档压缩 + P13 召回质量整版发布。**
+
+### P14 · 分层冷档压缩（本版核心）
+
+- `raw.compressionTiers`：按**月份年龄**选择归档引擎，升序、自动补 0 天档、时间可改：
+
+  ```yaml
+  raw:
+    compressionTiers:
+      - { minAgeDays: 0,   engine: gzip }
+      - { minAgeDays: 120, engine: brotli }
+      - { minAgeDays: 365, engine: zstd }
+  ```
+
+- 每月归档的引擎按其“月末距今”的天数选择；`raw.compressionEngine` 仅在没有档位时兜底；
+- 归档状态记录 engine，旧格式历史归档照常可读；`zstd` 在 Node 22+ 可用，不可用自动回 gzip；
+- 配置校验：非法引擎 / 重复档位 / 空数组直接 `CONFIG_INVALID`；`raw.compressionTiers` 可经
+  `PATCH /config` 修改；
+- 测试：`v11068` 三条（档位选择 / 月龄 / 配置校验）。
+
+### P13 · 召回质量（1.11.23–1.11.29 汇总）
+
+- **中文 2-gram + 邻接位置加权**：recall@5 从 6.7% → **60%**（120 条真实 episode / 30 条查询）；
+- **诚实返回空**：`noMatch: true` + `notes: ['no-match']`，不再返回噪声；
+- **可选字典分词接口**（默认关，用户自备词表，fail-open）；
+- **句子窗口**：命中带 `charStart`/`charEnd`/`windowText`；
+- **索引健康**：`memory_admin action=health`（`INDEX_STALE` / `INDEX_SPEC_MISMATCH` /
+  `POSTINGS_TRUNCATED` / `INDEX_EMPTY`）；
+- **图边模型**：`cooccur` / `temporal` 两类边，时间边最近 30 天、每标签 ≤3；
+- 注入精简：`[Memory Hints]` 单行、标签上限 3、指针标签上限 2、标题 40 字。
+
+全套测试 **998/998**。
+
 ## [1.11.29] — 2026-12-08
 
 **P13.5 图边模型：共现 + 时间邻接（可区分、有上限）。**
