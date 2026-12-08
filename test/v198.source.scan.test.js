@@ -29,7 +29,7 @@ function walk(dir, out = []) {
   return out;
 }
 
-const SOURCES = [path.join(ROOT, 'index.js'), ...walk(path.join(ROOT, 'src'))];
+const SOURCES = [path.join(ROOT, 'plugin.js'), ...walk(path.join(ROOT, 'src'))];
 
 function rel(file) {
   return path.relative(ROOT, file).replace(/\\/g, '/');
@@ -63,7 +63,7 @@ test('v198 a bare checkHandoff call exists ONLY in the engine fallback and the w
   }
   assert.deepEqual(
     Object.fromEntries([...tally.entries()].sort()),
-    { 'index.js': 1, 'src/memory.js': 1 },
+    { 'plugin.js': 1, 'src/memory.js': 1 },
     'a new direct call site must be routed through runtime.handoff.request()/offer() instead',
   );
 });
@@ -76,7 +76,7 @@ test('v198 the coordinator does not call the engine itself (dependency-free by c
 });
 
 test('v198 no automatic path may pass a boolean force any more', () => {
-  const index = codeOf(path.join(ROOT, 'index.js'));
+  const index = codeOf(path.join(ROOT, 'plugin.js'));
   // `force: true` still legitimately exists for captureRaw (a different knob). What may
   // not exist is a BOOLEAN force reaching the handoff machinery.
   const offenders = index
@@ -99,7 +99,7 @@ test('v198 the legacy in-flight flag lives in the engine only', () => {
 });
 
 test('v198 every automatic path is labelled with a source (for /memory status and logs)', () => {
-  const index = codeOf(path.join(ROOT, 'index.js'));
+  const index = codeOf(path.join(ROOT, 'plugin.js'));
   const callSites = count(index, /runtime\.handoff\.(request|offer)\(\{/g);
   const sources = count(index, /source:\s*'(?:once-fold|hard-stop|fail-fast|command|tool-boundary|turn-boundary)'/g);
   assert.equal(callSites, sources, 'every request()/offer() call site must declare which path it is');

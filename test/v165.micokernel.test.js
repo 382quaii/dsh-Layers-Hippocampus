@@ -241,7 +241,7 @@ test('the host half contains no UI or append-mode listener', () => {
     }
   };
   walk(path.join(root.pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'src'));
-  files.push(path.join(root.pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'index.js'));
+  files.push(path.join(root.pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'plugin.js'));
 
   const forbidden = [
     /\buiWorkspace\b/,

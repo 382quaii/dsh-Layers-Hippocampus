@@ -311,7 +311,7 @@ test('v181 runtime: a throwing orchestrator cannot break the panel', async () =>
 
 test('v181 boundary: the hippocampus computes no project id and reads no layer directory itself', () => {
   const root = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-  const source = fs.readFileSync(path.join(root, '..', 'index.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, '..', 'plugin.js'), 'utf8');
   // Computing a project id is the orchestrator's job; the store only forwards.
   assert.equal(source.includes('projectIdFromWorkspace'), false, 'the store must not derive a project id');
   // And it must not scan the layer root behind the orchestrator's back.

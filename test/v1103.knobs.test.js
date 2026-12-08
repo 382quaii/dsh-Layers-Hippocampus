@@ -99,7 +99,7 @@ test('v1101 an illegal value fails fast instead of being clamped', () => {
 });
 
 test('v1101 the runtime reads the ownership mode from the RESOLVED config first', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'plugin.js'), 'utf8');
   const resolvedFirst = /mode = runtime\.config\?\.context\?\.ownership \?\? runtime\.rawConfig\?\.context\?\.ownership/;
   assert.match(source, resolvedFirst, 'a saved ownership must win over a stale raw config');
 });

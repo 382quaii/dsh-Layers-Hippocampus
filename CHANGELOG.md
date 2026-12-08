@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.3] — 2026-12-08
+
+**P8.4 文件拆分：入口 facade + 独立模块，无构建步骤。**
+
+- `index.js` 只剩入口 facade（`export * from './plugin.js'`），宿主导入路径不变；
+- 插件主体移到 `plugin.js`（原 6.5k 行内容，相对路径不需要改）；
+- 浏览器/配置投影 `uiConfig` 拆到 `host/uiConfig.js`（纯函数，无运行时、无 I/O）；
+- **不加 esbuild**：宿主直接加载 ESM，打包只会多一个依赖与一个生成物、零运行时收益；
+- 读取源码做静态断言的老测试改为读 `plugin.js`（实现所在处），`index.js` 只做转发；
+- 测试：全套 **1007/1007**（含 facade 导出可达性、来源扫描）。
+
 ## [1.12.2] — 2026-12-08
 
 **冷档 7z 手动导出（可选外部工具，绝不进在线归档路径）。**

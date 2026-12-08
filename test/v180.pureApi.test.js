@@ -257,7 +257,7 @@ function walkSources(dir) {
 }
 
 test('v180 vocabulary: plugin code carries no business words in executable source', () => {
-  const roots = [path.join(REPO_ROOT, 'index.js'), path.join(REPO_ROOT, 'src'), path.join(REPO_ROOT, 'ui', 'client.js')];
+  const roots = [path.join(REPO_ROOT, 'plugin.js'), path.join(REPO_ROOT, 'src'), path.join(REPO_ROOT, 'ui', 'client.js')];
   const files = [];
   for (const root of roots) {
     if (!fs.existsSync(root)) continue;

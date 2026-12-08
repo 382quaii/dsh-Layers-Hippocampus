@@ -102,7 +102,7 @@ test('v11070 memory.exportCold7z: validates target, degrades when 7z is absent',
 });
 
 test('v11070 the admin tool exposes action=export_7z with target/verify', () => {
-  const source = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
   assert.match(source, /'health', 'export_7z'\]/);
   assert.match(source, /if \(action === 'export_7z'\)/);
   assert.match(source, /runtime\.memory\.exportCold7z\(/);

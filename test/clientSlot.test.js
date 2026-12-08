@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 const CLIENT_PATH = new URL('../ui/client.js', import.meta.url);
-const HOST_PATH = new URL('../index.js', import.meta.url);
+const HOST_PATH = new URL('../plugin.js', import.meta.url);
 const MANIFEST_PATH = new URL('../package.json', import.meta.url);
 
 function fakeReact(renders = []) {

@@ -7,7 +7,7 @@ import test from 'node:test';
 import { DEFAULT_CONFIG, resolveConfig } from '../src/config.js';
 import { EDITABLE_CONFIG_KEYS } from '../src/webRoutes.js';
 
-const source = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
 
 test('v11063 dictionary segmentation is OFF by default and validated when set', () => {
   const defaults = resolveConfig({});

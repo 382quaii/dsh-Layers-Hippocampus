@@ -21,7 +21,7 @@ import { fakeCtx, tempDir } from './helpers.js';
 
 const root = path.join(import.meta.dirname, '..');
 const clientSource = fs.readFileSync(path.join(root, 'ui', 'client.js'), 'utf8');
-const hostSource = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
+const hostSource = fs.readFileSync(path.join(root, 'plugin.js'), 'utf8');
 
 test('v11043 index: panel.global carries the truncation counters and the cap', async () => {
   const dir = tempDir('index-trunc');

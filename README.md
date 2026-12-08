@@ -505,3 +505,17 @@ node scripts/repair-handoff.mjs --data-dir ...  # 交接脏数据修复（默认
 ## 许可证
 
 MIT
+
+## 代码布局（v1.12.3）
+
+`	ext
+index.js            入口 facade（export * from ./plugin.js）
+plugin.js           插件主体：注册、工具、prompt、生命周期
+host/uiConfig.js    浏览器/配置投影（纯函数）
+src/**              引擎：记忆、索引、检索、上下文、冷档、导出
+ui/client.js        Web 面板客户端
+test/**             测试（node:test，零依赖）
+`
+
+- 宿主直接加载 ESM，**没有构建步骤**；不引入 esbuild（打包只增依赖与生成物）。
+- 新测试引用实现请指向 plugin.js；index.js 只做转发，保持宿主导入路径不变。
