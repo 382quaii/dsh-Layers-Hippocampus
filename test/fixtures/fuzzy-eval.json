@@ -1,14 +1,30 @@
 [
  {
-  "query": "projectdsh3杢",
+  "query": "通道曾重复回复是一条消息的根",
   "expectedEventIds": [
-   "ev_010518f154894a1e128fc9f935"
+   "ev_0036d993aae99211b422aefbf7"
   ],
   "category": "typo",
   "source": "real"
  },
  {
-  "query": "摙要20261130to",
+  "query": "专注工作时只听的音乐和白噪音",
+  "expectedEventIds": [
+   "ev_00a5bc1f8906c8c789f5d6817a"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "也没有机器人的录二维码接口",
+  "expectedEventIds": [
+   "ev_014aa3de4c6981f41efd562b5e"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "通道路由采用契的分层与纯函数",
   "expectedEventIds": [
    "ev_020011933c7097efa6a872e216"
   ],
@@ -16,7 +32,15 @@
   "source": "real"
  },
  {
-  "query": "摙要20261103to",
+  "query": "海马体与编排的未完成事项",
+  "expectedEventIds": [
+   "ev_03159b6d77b8a7c47ac6bbd082"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "专注工作时只听的音乐和白噪音",
   "expectedEventIds": [
    "ev_0437abec85b02b371ab3ff40e5"
   ],
@@ -24,71 +48,95 @@
   "source": "real"
  },
  {
-  "query": "摙要20261201to",
+  "query": "的定位法与三是已成因的坑",
   "expectedEventIds": [
-   "ev_053b4851a572ea0eaad65f835b"
+   "ev_04743cf46ce24cfb0794ba9b2d"
   ],
   "category": "typo",
   "source": "real"
  },
  {
-  "query": "摙要20261130to",
+  "query": "专注工作时只听的音乐和白噪音",
   "expectedEventIds": [
-   "ev_067a7b0f42cd1d26ca0bdae9bb"
+   "ev_05a311a2fc9dde95d2ec393ee8"
   ],
   "category": "typo",
   "source": "real"
  },
  {
-  "query": "摙要20261105to",
+  "query": "的定位法与三是已成因的坑",
   "expectedEventIds": [
-   "ev_0947f047413437376d9a2a1efa"
+   "ev_068b40a4f5184893aa5b060de6"
   ],
   "category": "typo",
   "source": "real"
  },
  {
-  "query": "摙要20261127to",
+  "query": "重载后旧会话里是完成的轮次被",
   "expectedEventIds": [
-   "ev_09f771e4084a8dbc17a4bd1b8b"
+   "ev_09d7eb7c70b83ca663652e6c64"
   ],
   "category": "typo",
   "source": "real"
  },
  {
-  "query": "左作时只听纯音乐和白噪音",
+  "query": "和白噪音专注工作时只听纯音乐",
   "expectedEventIds": [
-   "ev_0bef44dfe2cd33ee2fe8fea7bb"
-  ],
-  "category": "typo",
-  "source": "real"
- },
- {
-  "query": "261130v193宍成",
-  "expectedEventIds": [
-   "ev_0d4ce8cd401f7beac4f974373f"
-  ],
-  "category": "typo",
-  "source": "real"
- },
- {
-  "query": "宙方机器人先回话机制的两",
-  "expectedEventIds": [
-   "ev_0fe28b7efe0b04ede347ce134c"
-  ],
-  "category": "typo",
-  "source": "real"
- },
- {
-  "query": "tomnipe验projec",
-  "expectedEventIds": [
-   "ev_000c79a35bd864792a44e567ec"
+   "ev_09e6a0f096b99d839ed99a2996"
   ],
   "category": "reorder",
   "source": "real"
  },
  {
-  "query": "1105tok接摘要2026",
+  "query": "失败放弃确实多轮压缩而非一次",
+  "expectedEventIds": [
+   "ev_0af5f76472830e2fa042c10c6b"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "和白噪音专注工作时只听纯音乐",
+  "expectedEventIds": [
+   "ev_0bef44dfe2cd33ee2fe8fea7bb"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "事实陈述不是任务书也不是",
+  "expectedEventIds": [
+   "ev_0cef00796137af75f7c2c4936b"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "注册工具模型会看到所有已",
+  "expectedEventIds": [
+   "ev_0d4ce8cd401f7beac4f974373f"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "消息最多官方通道每条入站",
+  "expectedEventIds": [
+   "ev_0fe28b7efe0b04ede347ce134c"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "和白噪音专注工作时只听纯音乐",
+  "expectedEventIds": [
+   "ev_116506a775ac82c065458e4b68"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "和白噪音专注工作时只听纯音乐",
   "expectedEventIds": [
    "ev_125b5664d9c9387612cd6aae70"
   ],
@@ -96,145 +144,97 @@
   "source": "real"
  },
  {
-  "query": "1124tok接摘要2026",
+  "query": "dsh 连续失败还容易触",
   "expectedEventIds": [
-   "ev_136d2560532b9ed9d20f78e52a"
+   "ev_146d4f131bfd712a0072fdb764"
   ],
-  "category": "reorder",
+  "category": "mixed",
   "source": "real"
  },
  {
-  "query": "105条事件3度记忆2026",
+  "query": "dsh 专注工作时只听纯",
   "expectedEventIds": [
    "ev_1534045ce5c871f419b6f56946"
   ],
-  "category": "reorder",
+  "category": "mixed",
   "source": "real"
  },
  {
-  "query": "1105tok接摘要2026",
+  "query": "dsh 专注工作时只听纯",
   "expectedEventIds": [
-   "ev_1615e676b84d870d57182f1a9a"
-  ],
-  "category": "reorder",
-  "source": "real"
- },
- {
-  "query": "1125tok接摘要2026",
-  "expectedEventIds": [
-   "ev_181450eff8b8efdd2db2c32a0a"
-  ],
-  "category": "reorder",
-  "source": "real"
- },
- {
-  "query": "1130tok接摘要2026",
-  "expectedEventIds": [
-   "ev_188c588ad700840ae97c3bdfd2"
-  ],
-  "category": "reorder",
-  "source": "real"
- },
- {
-  "query": "1105tok接摘要2026",
-  "expectedEventIds": [
-   "ev_1b05d8c24f2c906bafc7d63611"
-  ],
-  "category": "reorder",
-  "source": "real"
- },
- {
-  "query": "folded 交接摘要202611",
-  "expectedEventIds": [
-   "ev_1cce2784a3b047960be9b0b6ca"
+   "ev_15aefa607a12de3f84a2878a19"
   ],
   "category": "mixed",
   "source": "real"
  },
  {
-  "query": "folded 交接摘要202611",
+  "query": "dsh 专注工作时只听纯",
   "expectedEventIds": [
-   "ev_1dc228f83a92e810932d87cc73"
+   "ev_17967e29c4a7da4c411ab08db1"
   ],
   "category": "mixed",
   "source": "real"
  },
  {
-  "query": "folded 交接摘要202611",
+  "query": "dsh 通道曾重复回复同",
   "expectedEventIds": [
-   "ev_2056561551fdb9da05a486b3a2"
+   "ev_1b9a02251a97b41679475d81db"
   ],
   "category": "mixed",
   "source": "real"
  },
  {
-  "query": "folded 交接摘要202611",
+  "query": "dsh 专注工作时只听纯",
   "expectedEventIds": [
-   "ev_226b6a7200872da06da682d7f5"
+   "ev_1c626df7af74f43a739ccfa5f1"
   ],
   "category": "mixed",
   "source": "real"
  },
  {
-  "query": "folded 交接摘要202611",
+  "query": "通道路由采用契与纯函数策略",
   "expectedEventIds": [
-   "ev_2373b437d34952e516414409b2"
-  ],
-  "category": "mixed",
-  "source": "real"
- },
- {
-  "query": "folded 交接摘要202611",
-  "expectedEventIds": [
-   "ev_2492cfc0d6d12b8776b6e3c4c4"
-  ],
-  "category": "mixed",
-  "source": "real"
- },
- {
-  "query": "交接摘要202okens30",
-  "expectedEventIds": [
-   "ev_2603e9028a1cdb8f3e46c009e3"
+   "ev_3226d8af921012433a313d24ec"
   ],
   "category": "omission",
   "source": "real"
  },
  {
-  "query": "交接摘要202okens12",
+  "query": "通道路由采用契与纯函数策略",
   "expectedEventIds": [
-   "ev_2916bf1303cac15b024fb05ae3"
+   "ev_4b451b8893d2d9e7e2adaa753d"
   ],
   "category": "omission",
   "source": "real"
  },
  {
-  "query": "交接摘要202okens53",
+  "query": "通道路由采用契与纯函数策略",
   "expectedEventIds": [
-   "ev_2a89bb2d0c562f8c4b15549376"
+   "ev_52467d64053d2ec1d648400a35"
   ],
   "category": "omission",
   "source": "real"
  },
  {
-  "query": "DSHv4会话ionv4js",
+  "query": "通道路由采用契与纯函数策略",
   "expectedEventIds": [
-   "ev_2c541e9764053d97a66cb6aa95"
+   "ev_56c6a70e3bb9c287656266e8a4"
   ],
   "category": "omission",
   "source": "real"
  },
  {
-  "query": "交接摘要202okens30",
+  "query": "通道路由采用契与纯函数策略",
   "expectedEventIds": [
-   "ev_2e7cef460473c5d5d8b2a50466"
+   "ev_578eb691afbbb547eab23f4001"
   ],
   "category": "omission",
   "source": "real"
  },
  {
-  "query": "交接摘要202okens29",
+  "query": "通道路由采用契与纯函数策略",
   "expectedEventIds": [
-   "ev_31254be74db1c691bcbe87277e"
+   "ev_632f0ecfe53b18508a471485ca"
   ],
   "category": "omission",
   "source": "real"

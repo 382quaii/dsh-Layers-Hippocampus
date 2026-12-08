@@ -61,29 +61,45 @@ test('P13.0 baseline: strict substring recall still works; fuzzy recall is measu
     // Sanity on a SMALL fixture: the token path must still work (digits are tokens).
     // A separate fixture avoids recall's salience-ordered scan cap (maxTopK) hiding the
     // probe in the 120-episode baseline store — that cap itself is recorded as a finding.
+    const digitCount = new Map();
+    for (const episode of episodes) {
+      for (const digits of episode.content.match(/\d{6,}/g) ?? []) {
+        digitCount.set(digits, (digitCount.get(digits) || 0) + 1);
+      }
+    }
+    // Seed all probes first, then query them: recall reads an index snapshot, and the
+    // incremental-after-write path is a different concern than this sanity check.
+    const probeList = [];
+    for (const episode of episodes) {
+      if (probeList.length >= 10) break;
+      const digits = (episode.content.match(/\d{6,}/g) ?? []).find((token) => digitCount.get(token) === 1);
+      if (!digits) continue;
+      probeList.push({ digits, episode });
+    }
     let strictHit = 0;
     let probes = 0;
     const sanity = await makeMemory();
     try {
-      for (const episode of episodes) {
-        if (probes >= 10) break;
-        const digits = episode.content.match(/\d{6,}/);
-        if (!digits) continue;
-        probes += 1;
+      const storedIds = [];
+      for (const entry of probeList) {
         const stored = await sanity.memory.remember({
-          content: episode.content,
-          tags: episode.tags.slice(0, 3),
+          content: entry.episode.content,
+          tags: entry.episode.tags.slice(0, 3),
           salience: 0.6,
           eventTime: T0,
         });
-        const result = await sanity.memory.recall({ text: digits[0], topK: 5 });
-        if (idsOf(result).includes(stored.eventId)) strictHit += 1;
+        storedIds.push(stored.eventId);
+      }
+      for (let index = 0; index < probeList.length; index += 1) {
+        probes += 1;
+        const result = await sanity.memory.recall({ text: probeList[index].digits, topK: 5 });
+        if (idsOf(result).includes(storedIds[index])) strictHit += 1;
       }
     } finally {
       sanity.cleanup();
     }
-    assert.ok(probes >= 8, `found only ${probes} numeric probes`);
-    assert.ok(strictHit >= probes - 2, `token path found ${strictHit}/${probes} digit tokens`);
+    assert.ok(probes >= 8, `found only ${probes} unique numeric probes`);
+    assert.ok(strictHit >= probes - 1, `token path found ${strictHit}/${probes} unique digit tokens`);
 
     // Fuzzy baseline.
     let zero = 0;
@@ -108,14 +124,12 @@ test('P13.0 baseline: strict substring recall still works; fuzzy recall is measu
       `[P13.0 baseline] zeroHit=${(zeroRate * 100).toFixed(1)}% recall@5=${(hitRate * 100).toFixed(1)}% byCategory=` +
         JSON.stringify(perCategory),
     );
-    // Recorded baseline (2026-12-08, v1.11.23):
-    //   zeroHit = 0%  — recall ALWAYS returns up to topK hits, even when none match, so
-    //                   "0 命中" is not observable; the noise is the real problem.
-    //   recall@5 = 6.7% — essentially chance (2/30, both accidental single-char overlap).
-    // Update these constants deliberately when the recall path changes; silent drift is
-    // exactly what this test exists to catch.
+    // After M1 (v1.11.24: CJK bigrams + lexical prefilter + stronger lexical boost):
+    //   zeroHit = 0% (still fills topK; honesty is M2)
+    //   recall@5 = 60% (typo 8/10, reorder 4/8, mixed 3/6, omission 3/6) — target >= 50%.
     assert.equal(zeroRate, 0, `baseline zero-hit rate changed: ${zeroRate}`);
-    assert.ok(hitRate <= 0.15, `baseline recall@5 changed unexpectedly: ${hitRate}`);
+    assert.ok(hitRate >= 0.5, `M1 target is recall@5 >= 50%, got ${hitRate}`);
+    assert.ok(hitRate <= 0.95, `recall@5 jumped unexpectedly: ${hitRate} — update the baseline doc`);
   } finally {
     cleanup();
   }

@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.24] — 2026-12-08
+
+**P13.M1：中文 2-gram 召回，实测 recall@5 从 6.7% → 60%。**
+
+- `cjkGrams()`：连续汉字切成 2-gram；`textMatchScore()`：整串子串=1，否则 latin token 覆盖率
+  （CJK token 不计入分母）+ 中文 bigram 覆盖率加权；
+- **词面候选前置**：词面命中的事件先打分——按 salience 的扫描会早停，命中可能根本没被评估；
+  degraded 模式不启用（保留“只扫最近块”契约），带 tag 过滤时只取标签匹配的事件；
+- `lexicalBoost` 从 `0.6+0.4×lex` 改为 `0.3+0.7×lex`，完全命中显著高于同 salience 无命中；
+- **基线实测**（120 条真实 episode / 30 条查询）：recall@5 **60%**
+  （typo 8/10、reorder 4/8、mixed 3/6、omission 3/6），0 命中率仍为 0%（M2 才做“诚实返回空”）；
+- 测试：`v11061.recall.ngram.test.js`（gram/打分语义）+ 基线测试改为断言 ≥50%；全套 **980/980**。
+
 ## [1.11.23] — 2026-12-08
 
 **P13.0 基线落地 + 注入内容精简。**

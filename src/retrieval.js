@@ -88,6 +88,54 @@ export function similarity(a, b) {
   return union === 0 ? 0 : intersection / union;
 }
 
+const CJK_RUN = /[\u4e00-\u9fff]{1,}/g;
+
+/**
+ * v1.11.24 (P13.M1): CJK character bigrams.
+ *
+ * The tokenizer keeps a whole Chinese run as ONE token, so a 10-char query is a different
+ * token from the 40-char sentence it came from and scores 0. Bigrams make 错字/词序/省略
+ * degrade gracefully (one wrong char breaks two bigrams, not every match).
+ */
+export function cjkGrams(text) {
+  const grams = new Set();
+  const runs = String(text ?? '').toLowerCase().match(CJK_RUN) ?? [];
+  for (const run of runs) {
+    if (run.length === 1) {
+      grams.add(run);
+      continue;
+    }
+    for (let i = 0; i < run.length - 1; i += 1) grams.add(run.slice(i, i + 2));
+  }
+  return grams;
+}
+
+/**
+ * v1.11.24 (P13.M1): lexical match score for the recall path.
+ *
+ * 1.0 for an exact substring (CJK included), otherwise a weighted mix of token overlap
+ * (latin/digits) and CJK bigram coverage. Deterministic, no index required.
+ */
+export function textMatchScore(query, content) {
+  const q = String(query ?? '').trim().toLowerCase();
+  const body = String(content ?? '').toLowerCase();
+  if (!q || !body) return 0;
+  if (body.includes(q)) return 1;
+  const qTokens = tokenize(q).filter((token) => !/^[\u4e00-\u9fff]+$/.test(token));
+  const bodyTokens = new Set(tokenize(body));
+  const tokenHits = qTokens.filter((token) => bodyTokens.has(token)).length;
+  const qGrams = cjkGrams(q);
+  const bodyGrams = cjkGrams(body);
+  let gramHits = 0;
+  for (const gram of qGrams) if (bodyGrams.has(gram)) gramHits += 1;
+  const parts = [];
+  if (qTokens.length > 0) parts.push({ weight: 1, score: tokenHits / qTokens.length });
+  if (qGrams.size > 0) parts.push({ weight: 1.5, score: gramHits / qGrams.size });
+  if (parts.length === 0) return 0;
+  const totalWeight = parts.reduce((sum, part) => sum + part.weight, 0);
+  return parts.reduce((sum, part) => sum + part.weight * part.score, 0) / totalWeight;
+}
+
 function uniqueSorted(values) {
   return [...new Set(values)].sort();
 }
@@ -622,6 +670,25 @@ export function recall({
     pruning.push({ eventId, salience: Number(event.salience) || 0 });
   }
   pruning.sort((left, right) => right.salience - left.salience || left.eventId.localeCompare(right.eventId));
+  // v1.11.24 (P13.M1): the salience-ordered loop below stops early (bound pruning) and
+  // could skip a text-matching event entirely. Score text matches FIRST so a match is
+  // never "not considered" just because it sits past the cap.
+  const lexicalFirst = [];
+  if (text && !degraded) {
+    const limit = Math.min(index.events.length, policy.retrieval.maxScannedEvents);
+    const requireTag = queryTags.length > 0;
+    for (let i = 0; i < limit; i += 1) {
+      const event = index.events[i];
+      if (!event || event.pinned === true) continue;
+      if (requireTag) {
+        const eventTags = Array.isArray(event.tags) ? event.tags.map((tag) => tag.tag ?? tag) : [];
+        if (!queryTags.some((tag) => eventTags.includes(tag))) continue;
+      }
+      const match = textMatchScore(text, event.content);
+      if (match > 0) lexicalFirst.push({ eventId: event.eventId, match });
+    }
+    lexicalFirst.sort((a, b) => b.match - a.match || a.eventId.localeCompare(b.eventId));
+  }
   const scoreOne = (event, affinityValue) => {
     const eventId = event.eventId;
     const tags = event.tags.map((t) => t.tag);
@@ -650,8 +717,10 @@ export function recall({
         });
     const tagScore = affinityValue;
     const tagAffinity = 1 + Math.min(2, tagScore);
-    const lexical = text ? similarity(text, event.content) : 0;
-    const lexicalBoost = text ? 0.6 + 0.4 * lexical : 1;
+    const lexical = text ? textMatchScore(text, event.content) : 0;
+    // v1.11.24 (P13.M1): a full lexical match must clearly outrank "no match at equal
+    // salience" — the old 0.6..1.0 range let eventId tie-breaking decide.
+    const lexicalBoost = text ? 0.3 + 0.7 * lexical : 1;
     const association = associationOf.get(eventId) ?? null;
     const associationFactor = association ? association.penalty : 1;
     // v1.6.9 (module 2.2): a recent-window boost. Under fixed salience/decay a
@@ -691,8 +760,19 @@ export function recall({
   };
   // Keep the best k (k = topK) so the pruning bound is exact, not approximate.
   let best = [];
+  // v1.11.24: lexical matches are scored before the salience-ordered sweep.
+  const lexicalSeen = new Set();
+  for (const entry of lexicalFirst.slice(0, Math.max(topK * 4, 1))) {
+    const event = eventById.get(entry.eventId);
+    if (!event) continue;
+    lexicalSeen.add(entry.eventId);
+    best.push(scoreOne(event, affinity.get(entry.eventId) ?? 0));
+    best.sort(topKSort);
+    if (best.length > topK) best = best.slice(0, topK);
+  }
   for (let index = 0; index < pruning.length; index += 1) {
     const { eventId, salience } = pruning[index];
+    if (lexicalSeen.has(eventId)) continue;
     // `bound <` (strict): a tie must still be visited so eventId tie-breaking is exact.
     if (best.length >= topK && salience * PRUNE_BOUND_FACTOR < best[best.length - 1].score) {
       pruned = pruning.length - index;

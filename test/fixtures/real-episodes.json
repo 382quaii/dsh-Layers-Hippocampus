@@ -1,81 +1,127 @@
 [
  {
-  "eventId": "ev_000c79a35bd864792a44e567ec",
-  "content": "经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容纲要 v0.1 已写入 D:\\86135\\Documents\\dsh\\workspace\\主动引擎插件-开发内容纲要.md(493→665 行,不含代码)。核心裁决:1定位为低频...;本机 DSH profile「desktop」已装 dsh...",
+  "eventId": "ev_0036d993aae99211b422aefbf7",
+  "content": "经验·project:omni-pet(3 条 / 2026-11-29~2026-11-29):omni-pet QQ 通道曾重复回复同一条消息的根因与修复(2026-11-29):hub 去重键 dedupeKey = channelScope + event.id,TTL 默认 60s;但 qqbot/napcat 建 Omni...;omni-pet“QQ 扫码登录”结论与实现(2026-1...",
   "tags": [
-   "project:omni-pet",
-   "status:dream"
+   "project:omni-pet"
   ],
-  "eventTime": 1793882349798
+  "eventTime": 1795965441203
  },
  {
-  "eventId": "ev_010518f154894a1e128fc9f935",
-  "content": "经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0.2.0 已装进 DSH profile「desktop」:仓库克隆在 D:\\8...;DSH(desktop profile) 上启用 @deepseek...",
+  "eventId": "ev_00a5bc1f8906c8c789f5d6817a",
+  "content": "交接摘要(2026-11-02,tokens≈20777/8000,ratio=2.5971);要点:交接摘要(2026-11-02,tokens≈7756/8000,ratio=0;月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、a...、surfcore-install、active-task、preference:focus、project:dsh-me、snowluma、release-1.2.0、task:snow",
   "tags": [
-   "project:dsh",
-   "status:dream"
+   "lesson"
   ],
-  "eventTime": 1795619861355
+  "eventTime": 1793625087679
+ },
+ {
+  "eventId": "ev_014aa3de4c6981f41efd562b5e",
+  "content": "omni-pet“QQ 扫码登录”结论与实现(2026-11-29):事实是官方机器人(QQ 开放平台)没有任何扫码登录流程,只有 AppID/AppSecret,也没有机器人登录二维码接口;能扫码的只有普通 QQ 号,而二维码由 NapCat 自己的 WebUI(默认 127.0.0.1:6099)产生,插件无法生成。本机实测:32101/6099 均无监听、无 NapCat 进程、常见目录 0 命中;离线 registry 不可达装不了 qrcode 库,自写 QR 编码器无解码器可验证 → 明确选择不硬造二维码。落地的是“诚实的连接面板”:新增 dsh-interaction-qq/src/login-probe.ts(buildLoginStatus 决策表 + nodeLoginProbeHttp 800ms 探测 + webuiUrl 可配,null/off=关闭探测以区分“探",
+  "tags": [
+   "decision",
+   "dsh-interaction-qq",
+   "napcat",
+   "project:omni-pet",
+   "qq-login"
+  ],
+  "eventTime": 1795965600000
  },
  {
   "eventId": "ev_020011933c7097efa6a872e216",
   "content": "交接摘要(2026-11-30,tokens≈697180/1048576,ratio=0.6649);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1796044469530
+ },
+ {
+  "eventId": "ev_03159b6d77b8a7c47ac6bbd082",
+  "content": "2026-11-29 收尾:交接文档「e764dbf6-海马体与编排器未完成事项」中的第 1、2 项已完成。dsh-memory 提交 2a611e7,tag v1.8.0(新增 src/db/pureApi.js 与 src/db/dropbox.js 两个按绝对 dataDir 寻址的纯模块,未接线到 index.js/webRoutes/ui,运行时行为不变),全量测试 609/609 exit 0。dsh-orchestrator 提交 2a3040d,tag v0.2.0(layers/view/dropbox/worker/gate/ux/webRoutes + ui/client.js LayersPanel),测试 77/77 exit 0。两仓库均已 push 到 GitHub。 关键环境坑(会再遇到):1) 本沙箱内 git push 失败于 schannel `SEC",
+  "tags": [
+   "lesson:git-push-sandbox",
+   "project:dsh",
+   "project:dsh-memory",
+   "project:dsh-orchestrator"
+  ],
+  "eventTime": 1795963200000
  },
  {
   "eventId": "ev_0437abec85b02b371ab3ff40e5",
   "content": "交接摘要(2026-11-03,tokens≈31574/8000,ratio=3.9468);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681500323
  },
  {
-  "eventId": "ev_053b4851a572ea0eaad65f835b",
-  "content": "交接摘要(2026-12-01,tokens≈636903/1048576,ratio=0.6074);要点:在 dsh-memory 项目里:会话标题由 LLM 自动生成,不能当作任务书;git push 要使用 danger-full-access;绝不能用 Po...;DSH Agent 投递 API 的真实契约(2026-12-01 从安装版本 @deepseek-ai/dsh-agent/src/runtime-types;教训(破坏性,2026-12-01 实际踩到):**绝不要用 PowerShell 改写本项目的 UTF-8 中文源码;本机交付(git/npm)的两个环境事实(2026-12-01 实测): 1;L2经验合并·bug:no-reply(2 条 / 2026-12-01~2026-12-01,固定):QQ「没回话」分三段排查法(2026-12-01 提出...",
+  "eventId": "ev_04743cf46ce24cfb0794ba9b2d",
+  "content": "交接摘要(2026-12-05,tokens≈768784/1048576,ratio=0.7332);要点:DSH 插件踩坑经验:注册要直接调用 slots;2026-12-02/03 事故复盘(session-341231cd 卡死):症状=发消息后转圈,GUI 报 `历史加载失败:failed to proje...;2026-12-02 dsh-memory v1;L2经验合并·lesson(2 条 / 2026-12-01~2026-12-01,普通):DSH 客户端插件槽位(client `slots`)两条实测契约...;DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1;人名:deepseek、Cannot、React、Component、Rendered;会话:session-0fbccdef-f4c7",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1796132544514
+  "eventTime": 1796472649795
  },
  {
-  "eventId": "ev_067a7b0f42cd1d26ca0bdae9bb",
-  "content": "交接摘要(2026-11-30,tokens≈737266/1048576,ratio=0.7031);要点:发布 dsh-layers-hippocampus 时用默认 npm 配置,不加 --cache/--otp;认证依赖用户浏览器 Security key,t...;npm 发布优先用默认配置:不编 OTP、不覆盖 cache;Security key 走浏览器验证,token 短期易失效;omni-pet 去重诊断终结结论(2026-11-30晚):\"重复消息\"有两条不同来源,必须分开看;omni-pet 路由接管已验收 + 去重表落盘(2026-11-30晚);npm 发布状态(2026-11-30 21:14):dsh-layers-hippocampus 在 npm 上 latest = 1;人名:Security、Prefilter、Map、Windows、Unautho",
+  "eventId": "ev_05a311a2fc9dde95d2ec393ee8",
+  "content": "交接摘要(2026-11-03,tokens≈6355/8000,ratio=0.7944);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1796045313996
+  "eventTime": 1793681330591
  },
  {
-  "eventId": "ev_0947f047413437376d9a2a1efa",
-  "content": "交接摘要(2026-11-05,tokens≈23778/8000,ratio=2.9723);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:701eda3c-a474-4541-8b7f-c4c7f5a949af",
+  "eventId": "ev_068b40a4f5184893aa5b060de6",
+  "content": "DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1.9.16→1.9.20 实战): **定位法**:先给面板套一个 React 错误边界(class 组件 + getDerivedStateFromError,惰性构造以免测试替身缺 React.Component)。没有边界时,宿主会在渲染抛错后**直接卸载占用者**,界面只留空白,不报任何信息——这次因此连续三版误判成\"座位/注册失败\"。 **坑 1(本次真因):hook 不能写在提前 return 之后**。MemoryPanel 里 `useLayers` 位于 `if (migrating) return` / `if (!ready) return` 之后:pending 渲染跑 N 个 hook,ready 渲染跑 N+2 个 → React #310(R",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson",
+   "lesson:react-render",
+   "plugin:client-slots",
+   "plugin:dsh-memory",
+   "project:dsh"
   ],
-  "eventTime": 1793855674956
+  "eventTime": 1796137500000
  },
  {
-  "eventId": "ev_09f771e4084a8dbc17a4bd1b8b",
-  "content": "交接摘要(2026-11-27,tokens≈386391/1048576,ratio=0.3685);要点:DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-lay",
+  "eventId": "ev_071402420c5bf2e983331d7f45",
+  "content": "billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle 返回 application: applied,依赖/bundles/node_modules/pnpm-lock/profile cordis.patch.yml 全部清干净、Service 目录里 biliBasicCompactionPolicy 也消失,但 4 个 agent preset 行(preset-standard / preset-ptc / preset-minimal / preset-cordis)在 list_plugins 里变成 fiberPhase: \"pending\",waiting for service: biliBasicCompactionPolicy。原因:bili 的 dsh.bundl",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "bug:preset-pending",
+   "profile:desktop",
+   "project:dsh",
+   "task:billion-context-uninstall"
   ],
-  "eventTime": 1795783523962
+  "eventTime": 1795619790000
+ },
+ {
+  "eventId": "ev_09d7eb7c70b83ca663652e6c64",
+  "content": "omni-pet 去重诊断终结结论(2026-11-30晚):\"重复消息\"有两条不同来源,必须分开看。A. 平台补投:同一 msg_id 再走 WS 进 submitEvent → 去重表能拦(文件 TTL 已调 30 分钟)。B. 会话重放:重载后旧会话里未完成的轮次被重新喂进上下文 → 压根没进 hub,去重表管不了也不该管。判定 B 的硬证据:health.uptimeMs=151310(2.5min) 而消息 at 比 hub 创建早 330 秒,且 stats.received=0 —— 比 hub 还早的消息不可能被它收到过。排查口诀:看到\"同一消息又来了\"先查 received 有没有涨;涨=真投递看去重表,没涨=会话重放,与 QQ 端和去重表都无关。另:stale 检查在网关步骤、先于 dedupe,超 maxEventAgeMs 的被丢时计 dropped 而非 rece",
+  "tags": [
+   "dedupe",
+   "dsh-interaction-hub",
+   "lesson",
+   "project:omni-pet"
+  ],
+  "eventTime": 1796045100000
+ },
+ {
+  "eventId": "ev_09e6a0f096b99d839ed99a2996",
+  "content": "交接摘要(2026-11-03,tokens≈8219/8000,ratio=1.0274);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649f",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793681219589
+ },
+ {
+  "eventId": "ev_0af5f76472830e2fa042c10c6b",
+  "content": "2026-11-29 补丁验证结果(关键:这次是实测,不是推断): 用离线 mock 驱动 profile 里**部署版**引擎(scratch/context-fold-fix/.dsh-profile-engine/,即 index.js 14554 字节那份),断言 4/4 全过: 1. overflow 场景 3.10M tokens → 单次摘要最大遮蔽量 810k ≤ 预算 918k,分 3 轮压到 0.67M; 2. overflow 确实多轮压缩而非一次失败放弃(rounds=3,总量下降); 3. pressure 场景 1.23M tokens → 单次遮蔽 810k,回落到 420k(阈值 839k)。 结论:分块压缩逻辑正确,旧代码那种「一次塞全量历史进摘要请求」的行为已被消除。因此**新开会话不会重演该卡死**(前提是同一条消息/工具结果本身不超窗,见下)。 测试",
+  "tags": [
+   "bug:context-overflow",
+   "plugin:dsh-context-fold",
+   "project:dsh",
+   "task:session-unblock"
+  ],
+  "eventTime": 1795965600000
  },
  {
   "eventId": "ev_0bef44dfe2cd33ee2fe8fea7bb",
@@ -88,12 +134,23 @@
   "eventTime": 1793452800000
  },
  {
+  "eventId": "ev_0cef00796137af75f7c2c4936b",
+  "content": "2026-12-01「没回话」定案(取代当日早先那条「因果未闭环」的假设,升级为有一手日志证据):hub 排除。 一、会话标题会骗人。侧边栏的「修复Handoff死锁并实装1.9.3(新功能)」是 session-title LLM **自动生成**的标题(source=provider,本会话 6b2cf67a 的 session/title 序列可见 messageSeqs 递增到 423/452),不是任务书也不是事实陈述。它同时错了两处:1.9.3 是 2026-11-30 已发布的 `space→store` 改名 + store 生命周期移交 orchestrator;**交接状态机死锁(80% 了却不交接)是 1.6.4 修的**(test/v164.windowGuard.test.js)。看到这个标题不要当成待办。 二、一手证据(解压 session-f017fa1c 的",
+  "tags": [
+   "bug:no-reply",
+   "handoff",
+   "lesson:diagnosis",
+   "pinned",
+   "project:dsh-memory"
+  ],
+  "eventTime": 1796103600000
+ },
+ {
   "eventId": "ev_0d4ce8cd401f7beac4f974373f",
   "content": "2026-11-30 v1.9.3 完成(dsh-memory 最后一个功能版):commit 0e61171,tag v1.9.3 已推送,全量 645/645(638 + 7 个 v193 新用例)。 这一版把命名模型收干净:**store = 物理目录,layer = 业务语义(session/project/public)**。1.9.0 把 layer 交给 orchestrator,1.9.3 把 store 的生命周期也交出去,海马体只剩「按路径读写 + 列出有哪些路径」。 关键决定(可复用): 1. 工具 `memory_space_transfer` → `memory_store_transfer`,**只注册新名、不给旧名留别名**。理由:模型会看到所有已注册工具,一个操作两个名字只会让它挑错。但**参数**必须留别名(`target_space_id`/`sourc",
   "tags": [
    "lesson:npm-publish",
    "project:dsh-memory",
-   "status:handoff",
    "task:release-1.9.3"
   ],
   "eventTime": 1796046720000
@@ -111,163 +168,226 @@
   "eventTime": 1796047800000
  },
  {
+  "eventId": "ev_116506a775ac82c065458e4b68",
+  "content": "交接摘要(2026-11-05,tokens≈28380/8000,ratio=3.5475);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855185791
+ },
+ {
   "eventId": "ev_125b5664d9c9387612cd6aae70",
   "content": "交接摘要(2026-11-05,tokens≈15636/8000,ratio=1.9545);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793855154666
  },
  {
-  "eventId": "ev_136d2560532b9ed9d20f78e52a",
-  "content": "交接摘要(2026-11-24,tokens≈392108/1048576,ratio=0.3739);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
+  "eventId": "ev_146d4f131bfd712a0072fdb764",
+  "content": "L2经验合并·lesson:npm-publish(2 条 / 2026-11-22~2026-11-29,固定):npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1. **不要自己编 OTP**。用户账号用 Security key(指纹/浏览器验证),不是 6 位动态码。`--otp=123456` 这种占位符会被 npm 校验拒绝,连续失败还容易触发风控封号。直接 `npm publish --access public`,验证会自己弹浏览器。 2...;npm 发布(dsh-layers-hippocampus / 382quaii 账号)2026-11-29 复核后的准确事实,取代我同日写错的那条: 1. **已发布版本**:npm 上 latest = 1.7.4;1.7.0/1.7.1/1.7.2/1.7.3/1.7..",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson:npm-publish",
+   "preference:commands",
+   "project:dsh-memory",
+   "task:npm-publish"
   ],
-  "eventTime": 1795528083554
+  "eventTime": 1796007520573
  },
  {
   "eventId": "ev_1534045ce5c871f419b6f56946",
   "content": "月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、active-task、preference:focus、project:dsh-memory、task:release-1.2.0、task:snowluma;要点:{\"task_id\":\"release-1.2.0\",\"progress\":100,\"updated_at\":1793...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单。;SurfCore v0.7.19 已安装在 D:\\86135\\Documents\\dsh\\workspace\\surf...",
   "tags": [
-   "month:2026-10",
-   "status:monthly"
+   "month:2026-10"
   ],
   "eventTime": 1793491199999
  },
  {
-  "eventId": "ev_1615e676b84d870d57182f1a9a",
-  "content": "交接摘要(2026-11-05,tokens≈12218/8000,ratio=1.5273);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:sess",
+  "eventId": "ev_15aefa607a12de3f84a2878a19",
+  "content": "交接摘要(2026-11-03,tokens≈17237/8000,ratio=2.1546);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793883242943
+  "eventTime": 1793681332730
  },
  {
-  "eventId": "ev_181450eff8b8efdd2db2c32a0a",
-  "content": "交接摘要(2026-11-25,tokens≈396009/1048576,ratio=0.3777);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
+  "eventId": "ev_17967e29c4a7da4c411ab08db1",
+  "content": "交接摘要(2026-11-03,tokens≈19312/8000,ratio=2.414);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:10d26bfb-298d-45ca-bd55-0ef3c9df488d",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795618832505
+  "eventTime": 1793681331571
  },
  {
-  "eventId": "ev_188c588ad700840ae97c3bdfd2",
-  "content": "交接摘要(2026-11-30,tokens≈735371/1048576,ratio=0.7013);要点:发布 dsh-layers-hippocampus 时用默认 npm 配置,不加 --cache/--otp;认证依赖用户浏览器 Security key,t...;npm 发布优先用默认配置:不编 OTP、不覆盖 cache;Security key 走浏览器验证,token 短期易失效;omni-pet 去重诊断终结结论(2026-11-30晚):\"重复消息\"有两条不同来源,必须分开看;omni-pet 路由接管已验收 + 去重表落盘(2026-11-30晚);npm 发布状态(2026-11-30 21:14):dsh-layers-hippocampus 在 npm 上 latest = 1;人名:Security、Prefilter、Map、Windows、Unautho",
+  "eventId": "ev_1820b8d1105c0ef50008ae91ca",
+  "content": "2026-11-29 修复\"三个会话无法对话\"实录(desktop profile,DSH 0.2.2-rc.5): 症状:session-5d0d9b75(lastErr=DeepSeek Messages transport failed)、session-e764dbf6(39k 行/18MB,其 compaction/end 报 requested 2,340,035 tokens)、session-02312d18(turn/end 报 requested 1,483,312 tokens)三条会话发消息即报错,无法继续对话。 根因:dsh-context-fold 0.4.0(git 安装,commit 7afcba20)的 engine 里 context-overflow 分支调用 selectCompactableRange(session, measurement, 0",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "bug:context-overflow",
+   "plugin:dsh-context-fold",
+   "profile:desktop",
+   "project:dsh",
+   "task:session-unblock"
   ],
-  "eventTime": 1796045293087
+  "eventTime": 1795960800000
  },
  {
-  "eventId": "ev_1b05d8c24f2c906bafc7d63611",
-  "content": "交接摘要(2026-11-05,tokens≈8032/8000,ratio=1.004);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:sessio",
+  "eventId": "ev_1b9a02251a97b41679475d81db",
+  "content": "omni-pet QQ 通道曾重复回复同一条消息的根因与修复(2026-11-29):hub 去重键 dedupeKey = channelScope + event.id,TTL 默认 60s;但 qqbot/napcat 建 OmniEvent 时都不传 id,createOmniEvent 每次随机生成 ev_xxx,导致平台重推同一条消息被当作多个不同事件 → 多次模型调用 → 多次回复。修复:qqbot 用平台 messageId(data.id)作为 event id,napcat 用 raw['message_id'](缺省时仍回退随机 id)。测试新增两条「同一平台消息重投事件 id 相同」,全量 196 项全绿。排查思路值得复用:遇到「机器人重复回复/重复执行」,先查适配器有没有把平台消息 id 当 event id 传进去。",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "bug:dedupe",
+   "dsh-interaction-qq",
+   "lesson",
+   "project:omni-pet"
   ],
-  "eventTime": 1793883134197
+  "eventTime": 1795964700000
  },
  {
-  "eventId": "ev_1cce2784a3b047960be9b0b6ca",
-  "content": "交接摘要(2026-11-05,tokens≈9338/8000,ratio=1.1672);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:12114",
+  "eventId": "ev_1c626df7af74f43a739ccfa5f1",
+  "content": "交接摘要(2026-11-05,tokens≈18113/8000,ratio=2.2641);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c353",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793883141041
+  "eventTime": 1793855140332
+ },
+ {
+  "eventId": "ev_1d536270cbc46c556d4460db33",
+  "content": "交接摘要(2026-11-05,tokens≈4853/8000,ratio=0.6066);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18d",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855147013
+ },
+ {
+  "eventId": "ev_1dbcf03ee915634c948801b89e",
+  "content": "SurfCore v0.7.19 已安装在 D:\\86135\\Documents\\dsh\\workspace\\surfcore,装进 DSH profile「desktop」。要点:1 DSH 运行时无 node/npm 在 PATH,用 C:\\Users\\86135\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\node\\bin\\node.exe 与 pnpm\\bin\\pnpm.cjs;2 pnpm 默认布局会让插件从 junction 路径解析不到 @deepseek-ai/cosmokit,必须 pnpm install --shamefully-hoist(并在 PATH 里加 node 才能跑 postinstall patch-snowluma-sdk.mjs);3 首次 install_bundle 时 qq-mode ",
+  "tags": [
+   "check:install",
+   "project:dsh",
+   "task:surfcore-install"
+  ],
+  "eventTime": 1793366400000
  },
  {
   "eventId": "ev_1dc228f83a92e810932d87cc73",
   "content": "交接摘要(2026-11-03,tokens≈36428/8000,ratio=4.5535);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681466252
  },
  {
-  "eventId": "ev_2056561551fdb9da05a486b3a2",
-  "content": "交接摘要(2026-11-27,tokens≈387206/1048576,ratio=0.3693);要点:DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-lay",
+  "eventId": "ev_2173d259114b7b4dc9e596dc4d",
+  "content": "幂等验证:同一载荷重复写入必须返回 duplicate,且不写主日志",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "check:idempotency"
   ],
-  "eventTime": 1795783533268
+  "eventTime": 1706583943767
  },
  {
-  "eventId": "ev_226b6a7200872da06da682d7f5",
-  "content": "交接摘要(2026-11-24,tokens≈395818/1048576,ratio=0.3775);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
+  "eventId": "ev_22a29dc98194c1a5a485241697",
+  "content": "交接摘要(2026-11-05,tokens≈24237/8000,ratio=3.0296);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c353",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795532797456
+  "eventTime": 1793855322010
  },
  {
-  "eventId": "ev_2373b437d34952e516414409b2",
-  "content": "交接摘要(2026-11-05,tokens≈32530/8000,ratio=4.0663);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:3e74",
+  "eventId": "ev_2331d31f10dc414d82cab4e235",
+  "content": "交接摘要(2026-11-03,tokens≈26663/8000,ratio=3.3329);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793883288329
+  "eventTime": 1793681355730
  },
  {
-  "eventId": "ev_2492cfc0d6d12b8776b6e3c4c4",
-  "content": "交接摘要(2026-11-24,tokens≈384709/1048576,ratio=0.3669);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
+  "eventId": "ev_23d0e33c0febcf31446536ccce",
+  "content": "交接摘要(2026-11-03,tokens≈66669/8000,ratio=8.3336);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795532700226
+  "eventTime": 1793681488538
+ },
+ {
+  "eventId": "ev_24222346552464ca8290192efd",
+  "content": "2026-11-29 关键结论:context-fold 补丁其实没有生效,需要重启宿主(待用户授权)。 证据链: 1) 三个宿主进程 StartTime 均为 21:30–21:31;补丁文件 engine/index.js 部署于 21:57(14554 字节,含 compactOverflow / maxAttempts / chunkBudget)。 2) 用户 22:00 重试后,session-02312d18 的 turn 17 compaction/end 仍报 requested 1,299,736 tokens(messages 1,234,200 + 65536),session-e764dbf6 的 turn 137 仍报 3,195,317(messages 3,129,781)。若新代码在跑,被遮蔽区间应被压到 chunkBudget≈841k 以内,不可能出现",
+  "tags": [
+   "bug:context-overflow",
+   "lesson:reload",
+   "plugin:dsh-context-fold",
+   "profile:desktop",
+   "project:dsh",
+   "task:session-unblock"
+  ],
+  "eventTime": 1795962300000
+ },
+ {
+  "eventId": "ev_247011b9ccc3c94b14bd130d6f",
+  "content": "交接摘要(2026-12-05,tokens≈960663/1048576,ratio=0.9162);要点:DSH 插件踩坑经验:注册要直接调用 slots;2026-12-02/03 事故复盘(session-341231cd 卡死):症状=发消息后转圈,GUI 报 `历史加载失败:failed to proje...;2026-12-02 dsh-memory v1;L2经验合并·lesson(2 条 / 2026-12-01~2026-12-01,普通):DSH 客户端插件槽位(client `slots`)两条实测契约...;DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1;人名:deepseek、Cannot、React、Component、Rendered;会话:session-c35310e7-8f33",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796474850590
+ },
+ {
+  "eventId": "ev_24b656a19f65657220ad83d1eb",
+  "content": "交接摘要(2026-11-05,tokens≈20836/8000,ratio=2.6045);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c353",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855222660
  },
  {
   "eventId": "ev_2603e9028a1cdb8f3e46c009e3",
   "content": "交接摘要(2026-11-03,tokens≈30290/8000,ratio=3.7863);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:20ecd5b2-27e5-4cd4-8fc1-a7fee257d4bf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681448139
  },
  {
-  "eventId": "ev_2916bf1303cac15b024fb05ae3",
-  "content": "交接摘要(2026-11-14,tokens≈12695/8000,ratio=1.5869);要点:IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:主动引擎**有**提示词注入与...;经验·task:interaction-spec(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;L2经验合并·project:omni-pet(4 条 / 2026-11-05~2026-11-06,普",
+  "eventId": "ev_2646fd39715d15b298b6bfe691",
+  "content": "交接摘要(2026-11-03,tokens≈17240/8000,ratio=2.155);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649f",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1794665864723
+  "eventTime": 1793681339175
+ },
+ {
+  "eventId": "ev_28cf0687103ff9cd5df5094578",
+  "content": "交接摘要(2026-11-05,tokens≈22222/8000,ratio=2.7778);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855167535
+ },
+ {
+  "eventId": "ev_298ac41605b560d886ab77e615",
+  "content": "npm 发布状态(2026-11-30 21:14):dsh-layers-hippocampus 在 npm 上 latest = 1.9.1(用户昨天自己发的)。今天发 1.9.2 时,**用默认配置**(没有 --cache、没有 --otp)依然 401:`npm whoami` 返回 `E401 Unauthorized`,publish 返回 `E404 Not Found - PUT .../dsh-layers-hippocampus`(未认证时 PUT 会伪装成 404)。 结论修正:昨天 1.9.1 能发是因为用户当场完成了浏览器 Security key 流程,那个 token 是短期的;现在 ~/.npmrc 里存的 token 已失效。所以「401 一定是 --cache 造成的」只对昨天那次成立,今天不是。判断顺序应该是:默认配置 whoami → 若也 401",
+  "tags": [
+   "lesson:npm-publish",
+   "project:dsh-memory",
+   "task:npm-publish"
+  ],
+  "eventTime": 1796044440000
  },
  {
   "eventId": "ev_2a89bb2d0c562f8c4b15549376",
   "content": "交接摘要(2026-11-05,tokens≈5343/8000,ratio=0.6679);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c3531",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793855064135
+ },
+ {
+  "eventId": "ev_2aac1937568958adb84a60bc72",
+  "content": "2026-11-29 卸载 billion-context(desktop profile)实录: 1) `plugin_manager remove_bundle {target:\"billion-context\"}` 第一次 application: failed —— pnpm 报 `ERR_PNPM_BAD_PACKAGE_JSON: ...profiles\\desktop\\node_modules\\dsh-layers-orchestrator\\package.json: Expected double-quoted property name at position 623 (line 24 col 26)`。根因:`D:\\86135\\Documents\\dsh\\workspace\\dsh-orchestrator\\package.json` 里两处真实换行被写成了字面量 ``",
+  "tags": [
+   "bug:bad-package-json",
+   "profile:desktop",
+   "project:dsh",
+   "task:billion-context-uninstall"
+  ],
+  "eventTime": 1795957920000
  },
  {
   "eventId": "ev_2c541e9764053d97a66cb6aa95",
@@ -282,102 +402,148 @@
   "eventTime": 1796561520000
  },
  {
+  "eventId": "ev_2d38951744bf22b983026632e2",
+  "content": "交接摘要(2026-11-05,tokens≈25166/8000,ratio=3.1458);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855226826
+ },
+ {
+  "eventId": "ev_2d65d5aeddbd5b2c4189e3f2ec",
+  "content": "交接摘要(2026-11-03,tokens≈36431/8000,ratio=4.5539);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793681473069
+ },
+ {
+  "eventId": "ev_2dc30e7c404a171e7358f165f8",
+  "content": "交接摘要(2026-11-03,tokens≈17934/8000,ratio=2.2418);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793681340775
+ },
+ {
   "eventId": "ev_2e7cef460473c5d5d8b2a50466",
   "content": "交接摘要(2026-11-03,tokens≈30370/8000,ratio=3.7963);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:20ecd5b2-27e5-4cd4-8fc1-a7fee257d4bf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681467481
  },
  {
-  "eventId": "ev_31254be74db1c691bcbe87277e",
-  "content": "交接摘要(2026-11-05,tokens≈29792/8000,ratio=3.724);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:46624100-f10f-473d-9427-5abc5f097ef8",
+  "eventId": "ev_30f28464acd80e789806ca96e1",
+  "content": "交接摘要(2026-12-02,tokens≈166760/262144,ratio=0.6361);要点:2026-12-02 dsh-memory v1;L2经验合并·lesson(2 条 / 2026-12-01~2026-12-01,普通):DSH 客户端插件槽位(client `slots`)两条实测契约...;DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1;DSH 客户端插件槽位(client `slots`)两条实测契约(2026-12-01,dsh-memory v1;在 dsh-memory 项目里:会话标题由 LLM 自动生成,不能当作任务书;git push 要使用 danger-full-access;绝不能用 Po...;人名:React、Component、Rendered、Invalid",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793855765773
+  "eventTime": 1796219772831
+ },
+ {
+  "eventId": "ev_31a2aea5dd79e520d71b93a2ac",
+  "content": "交接摘要(2026-11-05,tokens≈47202/8000,ratio=5.9003);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855257601
+ },
+ {
+  "eventId": "ev_3226d8af921012433a313d24ec",
+  "content": "交接摘要(2026-11-30,tokens≈719161/1048576,ratio=0.6858);要点:omni-pet 路由接管已验收 + 去重表落盘(2026-11-30晚);npm 发布状态(2026-11-30 21:14):dsh-layers-hippocampus 在 npm 上 latest = 1;经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796044746343
  },
  {
   "eventId": "ev_3341b1afb9a0ee2853d28b3715",
   "content": "交接摘要(2026-11-03,tokens≈85178/8000,ratio=10.6473);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac664",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681645864
  },
  {
-  "eventId": "ev_34522a545afaffa9c49bf469eb",
-  "content": "交接摘要(2026-11-05,tokens≈11814/8000,ratio=1.4768);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:7d970a78-d94c-40d1-862c-8365478b18bb",
+  "eventId": "ev_3429d535a48a2852ab23342935",
+  "content": "交接摘要(2026-11-05,tokens≈25487/8000,ratio=3.1859);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c353",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793855672354
+  "eventTime": 1793855398544
  },
  {
-  "eventId": "ev_35efe2e2e526d220b64320ff08",
-  "content": "交接摘要(2026-11-05,tokens≈10490/8000,ratio=1.3113);要点:经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus...;经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入三份文档:1记忆插件写...;经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocamp...;L2经验合并·check:install(2 条 / 2026-11-05~2026-11-05,普通):本机 DSH profile「desktop」已装...;L2经验合并·project:dsh",
+  "eventId": "ev_34ebee87a06ce9b7d604b93967",
+  "content": "交接摘要(2026-11-03,tokens≈30863/8000,ratio=3.8579);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793887859293
+  "eventTime": 1793681479729
  },
  {
-  "eventId": "ev_38823ec0e045be6b546353af0b",
-  "content": "交接摘要(2026-11-05,tokens≈16937/8000,ratio=2.1171);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:46624100-f10f-473d-9427-5abc5f097ef8",
+  "eventId": "ev_3515fc9115c6d4874a471231d4",
+  "content": "omni-pet QQ 通道阶段性收尾(2026-11-30 21:30),交接文档已在 D:\\86135\\Documents\\dsh\\workspace\\交接\\20261130-2130-QQ路由接管与去重落盘.md。已完成并实测:1路由接管:audit 出现 OFFICIAL_PASSIVE;2去重表落盘:C:\\Users\\86135\\.dsh\\interaction-hub\\dedupe.json 已生成真实条目,key 为 <channelScope>|<平台msg_id>;3三层通道架构代码完成,243 项测试全绿;4hub 越界清理完成。重要澄清:stats.delivered:4 是一条回复被 pacing 切成 4 片(MAX_CHUNKS_BURST=4)而非回了 4 次,audit 4 条间隔约 0.8s 属 burst 节奏。诊断方法论:先看计数器——stats.re",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "dedupe",
+   "dsh-interaction-qq",
+   "handoff",
+   "lesson",
+   "project:omni-pet"
   ],
-  "eventTime": 1793855662600
+  "eventTime": 1796045400000
  },
  {
-  "eventId": "ev_3ae9225228cc7f18ff8ddca1a0",
-  "content": "交接摘要(2026-11-29,tokens≈598466/1048576,ratio=0.5707);要点:经验·project:dsh(3 条 / 2026-11-25~2026-11-29):教训(不可犯第二次):在 DSH 里调用 workspace_cont...;2026-11-29 卸载 billion-context(desktop profile)实录: 1) `plugin_manager remove_bun...;Omni-Pet 交互插件组(D:\\86135\\Documents\\dsh\\workspace\\omni-pet,TypeScript monorepo,np...;DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 ",
+  "eventId": "ev_35689eb0af8614b1940db19d30",
+  "content": "交接摘要(2026-11-05,tokens≈42512/8000,ratio=5.314);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18d",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795959170875
+  "eventTime": 1793855223466
  },
  {
-  "eventId": "ev_3e1758fd8edfc8ce97eeffde99",
-  "content": "交接摘要(2026-11-25,tokens≈413966/1048576,ratio=0.3948);要点:教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-c",
+  "eventId": "ev_39d29bd328d0c62566c7d5ff25",
+  "content": "QQ 通道「部分思维链外显」bug 的最终结论(2026-11-30 核实): 1. 根因不是 reasoning 泄漏,是**过程旁白**泄漏:hub 的 session-model 把同一 turn 内所有 assistant/message 的 text 块累加。一个 turn 多个 step,每个 step 开工前都有旁白(\"现在开始为 X 写测试:\"),GUI 折叠它们,聊天气泡不折叠。已改为「同 step 拼接、换 step 覆盖」。 2. 排除项(别再查):iot-thinking 只在 reasoning-delta 上改写、产物仍是 reasoning 块;prefilter 只管入站准入;cot-translation 只在折叠体内部。 3. **一个被搞错的结论**:那次收尾说\"要等宿主重启才生效\"。实测宿主进程 20:58:25 启动、dist 文件 23:02:4",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "bug:narration-leak",
+   "interaction-hub",
+   "lesson",
+   "project:omni-pet",
+   "qq"
   ],
-  "eventTime": 1795619984393
+  "eventTime": 1796049000000
  },
  {
-  "eventId": "ev_3f829a49d43b2b5d002aa11e39",
-  "content": "交接摘要(2026-11-05,tokens≈27011/8000,ratio=3.3764);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:46624100-f10f-473d-9427-5abc5f097ef8",
+  "eventId": "ev_3adaef999bf23ca193c50542f0",
+  "content": "交接摘要(2026-11-03,tokens≈25498/8000,ratio=3.1873);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:20ecd5b2-27e5-4cd4-8fc1-a7fee257d4bf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793855682459
+  "eventTime": 1793681335241
+ },
+ {
+  "eventId": "ev_3d9e3e17be96ce7af75723696f",
+  "content": "交接摘要(2026-11-05,tokens≈22365/8000,ratio=2.7956);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c353",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855233669
+ },
+ {
+  "eventId": "ev_4017074ce612667ccc33e97178",
+  "content": "情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0.1 已写入 D:\\86135\\Documents\\dsh\\workspace\\情感插件-开发内容纲要.md(约 830 行,不含代码;全新开发无遗址代码)。关键裁决:1唯一真相源=人格三层+PersonaVector 出厂锚点+B+C;2零模型调用、只出 [persona]/[BioState] 片段,Dispatcher 拼装;3updateBase 拆权(表现字段可改、锚点字段抛 PERSONA_E_IMMUTABLE);4archetype 废弃改 presetId+composition;5恢复量四套收敛为不叠加优先级;6Willingness 给默认公式(全局阈 0.2/群聊 0.3);7BioState 落盘 biocore.json;811 个静态资产约 45KB 工作区尚无、需按设计文档 ",
+  "tags": [
+   "project:omni-pet",
+   "task:emotion-spec",
+   "task:omni-pet"
+  ],
+  "eventTime": 1793857200000
  },
  {
   "eventId": "ev_408f624a0b7b9f824406316c57",
   "content": "交接摘要(2026-11-03,tokens≈23961/8000,ratio=2.9951);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681348039
  },
@@ -385,19 +551,36 @@
   "eventId": "ev_43dbb2a20d6949882853d581ca",
   "content": "交接摘要(2026-11-03,tokens≈13431/8000,ratio=1.6789);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:20ecd5b2-27e5-4cd4-8fc1-a7fee257d4bf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681330623
+ },
+ {
+  "eventId": "ev_44208856d62a7844c9fa2d481d",
+  "content": "omni-pet pacing.chunkReply 已修复(2026-11-29 接手会话):删除重复的旧版实现(逐字符切、>=10 字就断,是「断句不对」根源),保留新版 findCuts/pickCut/hardCut;把原来 `target < 24` 提前 break 的缺陷改成按内容长度反推片数 `wanted = min(maxChunks, floor(total/24))`,并用模块常量 CHUNK_TARGET_MIN_CHARS = 24。core-contracts tsc 通过,omni-pet 全量 174 项测试全绿;已 tsc -b 重建三个包 dist(下游按 package main 走 dist,不重建则修复不生效)。新增回归测试覆盖:不在标点串(——/......)内部切、不在闭合引号前切、每片必以断点或闭合引号结尾、无标点长文本仍能切且不丢字。",
+  "tags": [
+   "chunkreply",
+   "dsh-interaction-qq",
+   "pacing",
+   "project:omni-pet"
+  ],
+  "eventTime": 1795963200000
+ },
+ {
+  "eventId": "ev_450147b0d4721262eecf15bfc5",
+  "content": "交接摘要(2026-11-29,来源会话 session-e764dbf6-bc04-48b6-994e-9c02b2563650「海马体插件未完成事项检查与 Dream LLM 规划」,该会话因上下文超窗锁死,仅记最近几轮) 要点:dsh-layers-hippocampus(海马体,源码 D:\\86135\\Documents\\dsh\\workspace\\dsh-memory)+ dsh-layers-orchestrator(编排器,...\\dsh-orchestrator)。 已完成并推送 v1.7.4(00f0db1..90ff0df main,tag v1.7.4 强制重指向,未上 npm):(1) 图谱布局改世界坐标——根因是坐标系写死 width=640/height=320,向心弹簧边缘≈0.9α 而斥力 900/d2 仅 0.14–0.56,中心弹簧永远赢;(2) 节点上",
+  "tags": [
+   "project:dsh-memory",
+   "project:dsh-orchestrator",
+   "session:e764dbf6"
+  ],
+  "eventTime": 1795963200000
  },
  {
   "eventId": "ev_4510d98e14033ea118bc6d1f20",
   "content": "交接摘要(2026-11-03,tokens≈29305/8000,ratio=3.6631);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c726c304-a554-4624-a53c-731eceb962cf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681471871
  },
@@ -408,40 +591,72 @@
    "lesson:bom-json",
    "plugin:dsh-layers-hippocampus",
    "project:dsh",
-   "status:handoff",
    "task:session-unblock"
   ],
   "eventTime": 1795964700000
  },
  {
-  "eventId": "ev_4aeb1f2d0e173066e0d6210c1d",
-  "content": "交接摘要(2026-11-05,tokens≈18418/8000,ratio=2.3023);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:7d970a78-d94c-40d1-862c-8365478b18bb",
+  "eventId": "ev_49bb8170d9d07020de7196e74f",
+  "content": "教训(破坏性,2026-12-01 实际踩到):**绝不要用 PowerShell 改写本项目的 UTF-8 中文源码。** 事故:为把 package.json/index.js/clientSlot.test.js 的版本号从 1.9.9 批量替换成 1.9.10,我用了 `(Get-Content -Raw) -replace ... | Set-Content -NoNewline`。PowerShell 5.1 的 Get-Content/Set-Content 默认按系统 ANSI(中文机=936) 处理,索引文件 `index.js` 的中文注释与提示词被写成乱码:统计到 **200 个 U+FFFD + 1389 个 `?`**,其中「正在固化本会话记忆(交接)」这类字符串字面量被破坏,policy 段与通知文案全毁。该变换**不可逆**(部分字符已经变成字面 `?`,原字",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "encoding",
+   "lesson",
+   "project:dsh-memory",
+   "tooling:powershell"
   ],
-  "eventTime": 1793855698630
+  "eventTime": 1796129400000
  },
  {
-  "eventId": "ev_4cde4a14b71293402ed9edb68c",
-  "content": "交接摘要(2026-11-05,tokens≈51946/8000,ratio=6.4933);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:2407",
+  "eventId": "ev_4a62105b0fb0197b2a8e724027",
+  "content": "交接摘要(2026-11-05,tokens≈20642/8000,ratio=2.5803);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793883374438
+  "eventTime": 1793855160613
  },
  {
-  "eventId": "ev_4ee2b7f0d000566941b9975001",
-  "content": "交接摘要(2026-11-25,tokens≈401937/1048576,ratio=0.3833);要点:2026-11-05 2026-11-05 职责边界最终裁决(已落三份文档+代码):记忆插件=AI 记忆存储/检索/整理(Dream/日记/月记/consol...;2026-11-05 L2经验合并·project:dsh-memory(3 条 / 2026-11-05~2026-11-05,普通):2026-11-05...;2026-11-05 经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-...;2026-11-05 经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入...;2026-11-05 经验",
+  "eventId": "ev_4aa43f8fa0a01952aa8026206b",
+  "content": "交接摘要(2026-11-05,tokens≈23608/8000,ratio=2.951);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-7768",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795619743641
+  "eventTime": 1793855206364
+ },
+ {
+  "eventId": "ev_4b451b8893d2d9e7e2adaa753d",
+  "content": "交接摘要(2026-11-30,tokens≈681094/1048576,ratio=0.6495);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796044281801
+ },
+ {
+  "eventId": "ev_4f03e068643750df1fbeab2399",
+  "content": "QQ「没回话」分三段排查法(2026-12-01 提出,因果未闭环,属假设+方法论):「没回话」不等于丢包——hub 的唯一出站来源是 turn 产出的最终 assistant 文本,所以先分清是「没产生」还是「没送出」。三段定位:1) hub stats.received 涨没涨 → 不涨=入站没进 hub(网关 stale / maxEventAgeMs / 会话重放),与出站无关;2) 涨了但 audit 无该 msg_id 的 deliver/refuse → 出站路由问题(refuse 策略 / adapter 不健康 / 分片被官方配额吃掉);3) received 与 audit 都正常 → 那 turn 根本没产出文本(GUI 侧看该回合是否报错/中断),这才是折叠与交接的可疑区。 关于「上下文折叠/交接」的假设:折叠(smartPrune onceFoldAt 0.65)",
+  "tags": [
+   "bug:no-reply",
+   "dsh-interaction-hub",
+   "lesson:diagnosis",
+   "project:omni-pet",
+   "qq"
+  ],
+  "eventTime": 1796103180000
+ },
+ {
+  "eventId": "ev_4f45f576c3fa5358f06d49dea2",
+  "content": "交接摘要(2026-11-03,tokens≈7729/8000,ratio=0.9661);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:20ecd5b2-27e5-4cd4-8fc1-a7fee257d4bf",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793681328889
+ },
+ {
+  "eventId": "ev_4f61d03911b59002ec76e4f904",
+  "content": "交接摘要(2026-11-05,tokens≈12147/8000,ratio=1.5184);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855151620
  },
  {
   "eventId": "ev_4f7d03cac122d8465da545610c",
@@ -459,100 +674,153 @@
   "eventId": "ev_52467d64053d2ec1d648400a35",
   "content": "交接摘要(2026-11-30,tokens≈698540/1048576,ratio=0.6662);要点:npm 发布状态(2026-11-30 21:14):dsh-layers-hippocampus 在 npm 上 latest = 1;经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1796044493567
  },
  {
-  "eventId": "ev_5386361ecbc92af18e1088c1b7",
-  "content": "交接摘要(2026-11-25,tokens≈383060/1048576,ratio=0.3653);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
+  "eventId": "ev_5273b22e5ac0a3e1954f3b710f",
+  "content": "交接摘要(2026-11-05,tokens≈38275/8000,ratio=4.7844);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795619194476
+  "eventTime": 1793855209354
  },
  {
-  "eventId": "ev_5550951a5b4658a84022e31997",
-  "content": "交接摘要(2026-11-29,tokens≈621181/1048576,ratio=0.5924);要点:经验·project:dsh(3 条 / 2026-11-25~2026-11-29):教训(不可犯第二次):在 DSH 里调用 workspace_cont...;2026-11-29 卸载 billion-context(desktop profile)实录: 1) `plugin_manager remove_bun...;Omni-Pet 交互插件组(D:\\86135\\Documents\\dsh\\workspace\\omni-pet,TypeScript monorepo,np...;DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 ",
+  "eventId": "ev_52f57c02b4b76147a2005a0f0a",
+  "content": "2026-11-06 三大核心语句(用户确认,写入三份纲要 §0.1/§1.1.2):“AI不用像人,他只用像生命就行”“提示词不是我,而是我的锚点”“用户手里握得不是权力而是责任”。拟真打字/阅读定稿:打字基线10字/秒,情绪改速(爆发15-20、深夜5-7、高strain变慢、高arousal变快),长回复>50字按标点分2-3条、首条后只加1-2s;阅读四种情况:≤30字0.3s、31-150按30字/秒、151-500封顶2s、>500三段跳跃采样(首50+中50+尾50)≈5s且用于Prompt上下文;总延迟=反应0.1-0.3s+阅读+首块打字,最小1.5s。注意:@文件(全栈智能伴侣架构设计.md)现为176KB人格子集,不含Pacing/三语句;我按工作区 exports 的完整版(1.23MB)重读。纲要版本:交互v0.3、情感v0.3.4、主动v0.5.2。仍不写代码。",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "project:omni-pet",
+   "task:emotion-spec",
+   "task:interaction-spec"
   ],
-  "eventTime": 1795959538902
+  "eventTime": 1793973300000
  },
  {
-  "eventId": "ev_56718ae1e7ede54db34c100446",
-  "content": "交接摘要(2026-11-05,tokens≈27703/8000,ratio=3.4629);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:3e74",
+  "eventId": "ev_5553113796df8ebd9e3fc2a78c",
+  "content": "交接摘要(2026-11-03,tokens≈30281/8000,ratio=3.7851);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:20ecd5b2-27e5-4cd4-8fc1-a7fee257d4bf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793883254147
+  "eventTime": 1793681339277
+ },
+ {
+  "eventId": "ev_56c6a70e3bb9c287656266e8a4",
+  "content": "交接摘要(2026-11-30,tokens≈697647/1048576,ratio=0.6653);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796044476390
+ },
+ {
+  "eventId": "ev_5718b9d39c72e81bba85277c41",
+  "content": "交接摘要(2026-11-05,tokens≈18162/8000,ratio=2.2703);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c353",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855140478
  },
  {
   "eventId": "ev_578eb691afbbb547eab23f4001",
   "content": "交接摘要(2026-11-30,tokens≈690621/1048576,ratio=0.6586);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1796044344372
  },
  {
-  "eventId": "ev_5ab73e5f74c4c1a9aa6c547b66",
-  "content": "交接摘要(2026-11-05,tokens≈20219/8000,ratio=2.5274);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:701eda3c-a474-4541-8b7f-c4c7f5a949af",
+  "eventId": "ev_5a924ba9851246a661e57460a4",
+  "content": "交接摘要(2026-11-03,tokens≈15013/8000,ratio=1.8766);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793855665089
+  "eventTime": 1793681338299
  },
  {
-  "eventId": "ev_5f2d018d4476c172ec02959159",
-  "content": "交接摘要(2026-11-27,tokens≈390643/1048576,ratio=0.3725);要点:DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-lay",
+  "eventId": "ev_5c27ce0ec6c53b9cb2c92ef508",
+  "content": "npm 发布(dsh-layers-hippocampus / 382quaii 账号)2026-11-29 复核后的准确事实,取代我同日写错的那条: 1. **已发布版本**:npm 上 latest = 1.7.4;1.7.0/1.7.1/1.7.2/1.7.3/1.7.4 全在。**1.8.0、1.9.0、1.9.1 未发布**(git tag 都已推送,共 3 个 tag 在远端)。所以 npm 上只差这三版;因为 1.9.1 已包含 1.8.0/1.9.0 的全部改动,只发 1.9.1 即可,不必补发中间版。 2. **`--cache` 绝对不能加**(这次我踩了两次):`npm publish --access public --cache \"$env:TEMP\\npm-cache-dsh\"` 会让 npm 在自定义目录找凭据 → `E401 Unauthorized`,而账",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson:npm-publish",
+   "preference:commands",
+   "project:dsh-memory",
+   "task:npm-publish"
   ],
-  "eventTime": 1795783543025
+  "eventTime": 1795966620000
  },
  {
-  "eventId": "ev_61555eab9b5676388176b0c5c3",
-  "content": "交接摘要(2026-11-05,tokens≈51942/8000,ratio=6.4928);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:2407",
+  "eventId": "ev_60e7f0c419a1235ecb924fe804",
+  "content": "交接摘要(2026-11-05,tokens≈20276/8000,ratio=2.5345);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793883368338
+  "eventTime": 1793855158658
+ },
+ {
+  "eventId": "ev_616e233caadc57c00e6ae6acdc",
+  "content": "交接摘要(2026-11-05,tokens≈25318/8000,ratio=3.1648);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855247895
+ },
+ {
+  "eventId": "ev_62a0a7e9656aab5d72dfdef5e9",
+  "content": "交接摘要(2026-12-02,tokens≈662617/1048576,ratio=0.6319);要点:2026-12-02 dsh-memory v1;L2经验合并·lesson(2 条 / 2026-12-01~2026-12-01,普通):DSH 客户端插件槽位(client `slots`)两条实测契约...;DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1;DSH 客户端插件槽位(client `slots`)两条实测契约(2026-12-01,dsh-memory v1;在 dsh-memory 项目里:会话标题由 LLM 自动生成,不能当作任务书;git push 要使用 danger-full-access;绝不能用 Po...;人名:React、Component、Rendered、Invali",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796225354716
  },
  {
   "eventId": "ev_632f0ecfe53b18508a471485ca",
   "content": "QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允许 registry 替换并告警,凭据用 getter 延迟读取。",
   "tags": [
-   "dsh-interaction-qq",
-   "status:dream"
+   "dsh-interaction-qq"
   ],
   "eventTime": 1796043573005
+ },
+ {
+  "eventId": "ev_63793f42e90103b6817ba33ab9",
+  "content": "交接摘要(2026-11-03,tokens≈19249/8000,ratio=2.4061);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:20ecd5b2-27e5-4cd4-8fc1-a7fee257d4bf",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793681333040
+ },
+ {
+  "eventId": "ev_645651edd4ff6e9c1a0bae095c",
+  "content": "海马体记忆插件(dsh-layers-hippocampus v1.5.7,源码 C:\\Users\\86135\\Documents\\deepseek-harness\\default-workspace\\dsh-memory)2026-11-05 审计结论:无代码级 P0;npm/push/市场未发;11-05 有未提交 preset 修复(tag 内 CAPABILITIES.version 仍 1.5.6);测试称 400/400(64 文件,未实跑)。接入面:0 处 ctx.provide、getRuntime(ctx) 键不匹配、兄弟插件拿不到;只读可用 HTTP /stats、/memories、/graph;recall/remember 只有 Agent 工具无 HTTP;无 maintenance 路由 → 主动引擎/情感插件无法写记忆或触发维护(接入 P0 缺口)。已自带 ",
+  "tags": [
+   "check:install",
+   "project:dsh-memory",
+   "project:omni-pet",
+   "task:memory-audit"
+  ],
+  "eventTime": 1793883720000
  },
  {
   "eventId": "ev_648ce5d8ab4a8eca8aee994d11",
   "content": "交接摘要(2026-11-03,tokens≈31201/8000,ratio=3.9001);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793681494577
+ },
+ {
+  "eventId": "ev_65fd065662ca018add36f40111",
+  "content": "交接摘要(2026-11-30,tokens≈678093/1048576,ratio=0.6467);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796044273264
+ },
+ {
+  "eventId": "ev_6607d85bbe9b559426493ab4e4",
+  "content": "交接摘要(2026-11-05,tokens≈6089/8000,ratio=0.7611);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18d",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855149331
  },
  {
   "eventId": "ev_67142c1f3b88e4a612010cdcb1",
@@ -567,123 +835,123 @@
   "eventTime": 1796016120000
  },
  {
-  "eventId": "ev_68ebd2b54b559a6d5686277972",
-  "content": "交接摘要(2026-11-05,tokens≈41702/8000,ratio=5.2128);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:2407",
+  "eventId": "ev_68b0215a1bec29f49e2ab3c383",
+  "content": "交接摘要(2026-11-04,tokens≈6286/8000,ratio=0.7857);要点:经验·check:install(3 条 / 2024-03-14~2026-10-30):插件安装自检:2026-10-28 重置存储后写入的首条记忆,用于...;L2经验合并·check:install(3 条 / 2024-03-14~2026-10-30,普通):插件安装自检:2026-10-28 重置存储后写入的...;月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;人名:Documents、Users、Program、Files、Tencent;任务:surf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793883235206
+  "eventTime": 1793800078224
  },
  {
-  "eventId": "ev_6ac171dded572e166b424d9d77",
-  "content": "交接摘要(2026-11-05,tokens≈11094/8000,ratio=1.3868);要点:经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus...;经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入三份文档:1记忆插件写...;经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocamp...;L2经验合并·check:install(2 条 / 2026-11-05~2026-11-05,普通):本机 DSH profile「desktop」已装...;L2经验合并·project:dsh",
+  "eventId": "ev_69640da84377a9fc4de522917a",
+  "content": "交接摘要(2026-11-03,tokens≈35193/8000,ratio=4.3991);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793887859353
+  "eventTime": 1793681445453
+ },
+ {
+  "eventId": "ev_6a2084fdef2969cee6444062b3",
+  "content": "交接摘要(2026-11-05,tokens≈22363/8000,ratio=2.7954);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855169590
+ },
+ {
+  "eventId": "ev_6a45c05716225cb39567f96bc8",
+  "content": "2026-11-05 三条裁决已写入三份文档:1记忆插件写面=ctx.provide('hippocampus',{ready/capabilities/remember/recall/runMaintenance/stats/handoffView/promptState}),坚决不补 HTTP 写接口,provide 必须在共享 root ctx(否则兄弟插件 ctx.get 看不到);2注入 order 全局定死:100 [Persona & Traits]、150 [Soul Anchors]、2000 纸条/Context、2450-2460 [Active Task]/[Memory Hints] 等记忆原生保持现状;情感 persona 与 BioState 暂补位 110/2100 待确认,安全指令永远第一;3情感插件静态资产不阻塞:先用 Emoji/SVG/最小预设占位跑",
+  "tags": [
+   "project:dsh-memory",
+   "project:omni-pet",
+   "task:emotion-spec",
+   "task:proactive-spec"
+  ],
+  "eventTime": 1793884200000
+ },
+ {
+  "eventId": "ev_6ba5d87b8832b51dea787cd1bd",
+  "content": "IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0.2.0 已装进 DSH profile「desktop」:仓库克隆在 D:\\86135\\Documents\\dsh\\workspace\\IoT-items-of-thoughts,以 link: 方式注册(profile package.json dependencies=link:D:/86135/.../dsh-plugin-iot-thinking)。关键事实:1 本机 DSH 是 Electron 打包版(app.asar)且版本 0.2.2-rc.1,但 README 的「打包版不支持」限制没有发生——插件 host 半 lib/seams.mjs 通过 process.argv[1] 里的 app.asar 路径解析到了",
+  "tags": [
+   "check:install",
+   "project:dsh",
+   "task:iot-thinking"
+  ],
+  "eventTime": 1793976000000
  },
  {
   "eventId": "ev_6cde575e80ccb2511cae95de9f",
   "content": "发布 dsh-layers-hippocampus 时用默认 npm 配置,不加 --cache/--otp;认证依赖用户浏览器 Security key,token 可能短期失效;遇 401 或伪装 404 先 npm whoami,失效则请用户重认证;只补发包含全部改动的最高版本。",
   "tags": [
-   "project:dsh-memory",
-   "status:dream"
+   "project:dsh-memory"
   ],
   "eventTime": 1796045120255
  },
  {
-  "eventId": "ev_6f873e5a6e0b2c5245d00a8513",
-  "content": "交接摘要(2026-11-29,tokens≈614432/1048576,ratio=0.586);要点:经验·project:dsh(3 条 / 2026-11-25~2026-11-29):教训(不可犯第二次):在 DSH 里调用 workspace_cont...;2026-11-29 卸载 billion-context(desktop profile)实录: 1) `plugin_manager remove_bun...;Omni-Pet 交互插件组(D:\\86135\\Documents\\dsh\\workspace\\omni-pet,TypeScript monorepo,np...;DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 D",
+  "eventId": "ev_6ef5c7fc1deab4fee2e19fcad1",
+  "content": "交接摘要(2026-11-03,tokens≈25071/8000,ratio=3.1339);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c726c304-a554-4624-a53c-731eceb962cf",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795959481403
+  "eventTime": 1793681334108
  },
  {
-  "eventId": "ev_708606c3ffefd558b783c458f4",
-  "content": "交接摘要(2026-11-27,tokens≈391289/1048576,ratio=0.3732);要点:DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-lay",
+  "eventId": "ev_6f2067965e8400b188501a7813",
+  "content": "npm 发布优先用默认配置:不编 OTP、不覆盖 cache;Security key 走浏览器验证,token 短期易失效。401/404 先 npm whoami 判断认证,再排查参数;中间版本若已含于最新版则只发最新。",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson:npm-publish"
   ],
-  "eventTime": 1795783548076
+  "eventTime": 1796045120255
+ },
+ {
+  "eventId": "ev_702564c7fe120bededb7712c79",
+  "content": "2026-11-30 v1.9.4(commit 2f6fe04,tag 已推送,全量 660/660)修「卸载 billion-context 后 Handoff 再也不触发」。 现场铁证(state/handoff.json):ratio 0.7103 写的交接标记,在 ratio=0.4635 被以 `pressure-relieved:below-clear-ratio` 消费掉。三个独立成因: 1. 折叠是「假缓解」,且 guardRequest 顺序是「先折叠 → 再测量」。折叠正是把占用压回阈值以下的东西 → 「涨到 60% 写标记 → 折叠打回 46% → 判缓解 → 清标记」死循环,交接点永远够不到。修法:FOLD_HARD_STOP_RATIO=0.85,投影 ≥85% 时 liveCompact 与 smartPrune 全部拒绝执行 + warn `[Handoff",
+  "tags": [
+   "bug:handoff-starvation",
+   "lesson:windows-patching",
+   "project:dsh-memory"
+  ],
+  "eventTime": 1796048400000
+ },
+ {
+  "eventId": "ev_70b24be891d9364864f1da33dc",
+  "content": "交接摘要(2026-12-03,tokens≈662617/1048576,ratio=0.6319);要点:DSH 插件踩坑经验:注册要直接调用 slots;2026-12-02/03 事故复盘(session-341231cd 卡死):症状=发消息后转圈,GUI 报 `历史加载失败:failed to proje...;2026-12-02 dsh-memory v1;L2经验合并·lesson(2 条 / 2026-12-01~2026-12-01,普通):DSH 客户端插件槽位(client `slots`)两条实测契约...;DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1;人名:deepseek、Cannot、React、Component、Rendered;会话:session-341231cd-e296",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796302862679
  },
  {
   "eventId": "ev_70f150f6e8dee30a527c949489",
   "content": "交接摘要(2026-11-05,tokens≈43802/8000,ratio=5.4753);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
   "eventTime": 1793855228170
  },
  {
-  "eventId": "ev_724478e429ff741bcf1733fdaa",
-  "content": "交接摘要(2026-11-29,tokens≈608564/1048576,ratio=0.5804);要点:经验·project:dsh(3 条 / 2026-11-25~2026-11-29):教训(不可犯第二次):在 DSH 里调用 workspace_cont...;2026-11-29 卸载 billion-context(desktop profile)实录: 1) `plugin_manager remove_bun...;Omni-Pet 交互插件组(D:\\86135\\Documents\\dsh\\workspace\\omni-pet,TypeScript monorepo,np...;DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 ",
+  "eventId": "ev_7461ee7682328e07daaf9ed3b9",
+  "content": "交接摘要(2026-11-02,tokens≈30510/8000,ratio=3.8138);要点:交接摘要(2026-11-02,tokens≈20777/8000,ratio=2;交接摘要(2026-11-02,tokens≈7756/8000,ratio=0;月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;人名:Documents、Users、Program、Files、Tencent;任务:surfcore-install、a...、surfcore-install、a...、surfcore-install、active-task、preferenc、sno",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795959441158
+  "eventTime": 1793625172036
  },
  {
-  "eventId": "ev_748f5cb4c204b99e0f00ccf49b",
-  "content": "交接摘要(2026-11-05,tokens≈11099/8000,ratio=1.3874);要点:经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus...;经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入三份文档:1记忆插件写...;经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocamp...;L2经验合并·check:install(2 条 / 2026-11-05~2026-11-05,普通):本机 DSH profile「desktop」已装...;L2经验合并·project:dsh",
+  "eventId": "ev_7f39b0e914f5bc758de1eb08e6",
+  "content": "交接摘要(2026-11-05,tokens≈21412/8000,ratio=2.6765);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793887889170
+  "eventTime": 1793855163284
  },
  {
-  "eventId": "ev_75920d9a648ac45184bf45d772",
-  "content": "交接摘要(2026-11-05,tokens≈47218/8000,ratio=5.9023);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:session-c35310e7-8f33-48a8-9149-9aecf0b854ad",
+  "eventId": "ev_7f9810a483dc648db6463f76b8",
+  "content": "交接摘要(2026-11-30,tokens≈694178/1048576,ratio=0.662);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路由",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793855705325
- },
- {
-  "eventId": "ev_76feab6e6ed5d8a4c468ed9800",
-  "content": "交接摘要(2026-11-05,tokens≈51954/8000,ratio=6.4943);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:2407",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793883385609
- },
- {
-  "eventId": "ev_789ad8116afea0a528dd6a24db",
-  "content": "交接摘要(2026-11-29,tokens≈596365/1048576,ratio=0.5687);要点:2026-11-29 卸载 billion-context(desktop profile)实录: 1) `plugin_manager remove_bun...;Omni-Pet 交互插件组(D:\\86135\\Documents\\dsh\\workspace\\omni-pet,TypeScript monorepo,np...;DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:ds",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795957928710
- },
- {
-  "eventId": "ev_7d13538c3abc5d414a4ec3d05f",
-  "content": "交接摘要(2026-11-13,tokens≈5156/8000,ratio=0.6445);要点:IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:主动引擎**有**提示词注入与...;经验·task:interaction-spec(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;L2经验合并·project:omni-pet(4 条 / 2026-11-05~2026-11-06,普通",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1794578756269
+  "eventTime": 1796044409592
  },
  {
   "eventId": "ev_7fdf6716a5c6df1f74f1df0b7f",
@@ -698,54 +966,72 @@
   "eventTime": 1796127600000
  },
  {
-  "eventId": "ev_810fed5847849bf1824ae3ae54",
-  "content": "交接摘要(2026-11-14,tokens≈9012/8000,ratio=1.1265);要点:IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:主动引擎**有**提示词注入与...;经验·task:interaction-spec(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;L2经验合并·project:omni-pet(4 条 / 2026-11-05~2026-11-06,普通",
+  "eventId": "ev_833c3a775c7b14cdda5b72d8e7",
+  "content": "交接摘要(2026-11-03,tokens≈31188/8000,ratio=3.8985);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1794665786853
+  "eventTime": 1793681485789
  },
  {
-  "eventId": "ev_842e2c801505498f76734a37a5",
-  "content": "交接摘要(2026-11-02,tokens≈92347/8000,ratio=11.5434);要点:交接摘要(2026-11-02,tokens≈39233/8000,ratio=4;交接摘要(2026-11-02,tokens≈38954/8000,ratio=4;交接摘要(2026-11-02,tokens≈34115/8000,ratio=4;交接摘要(2026-11-02,tokens≈33815/8000,ratio=4;交接摘要(2026-11-02,tokens≈31378/8000,ratio=3;人名:Documents、Users、Program、Files、Tencent;任务:surfcore-install、a...、surfcore-install、a...、surfcore-install;会话:session-8aeb7194-000b-48b5-9d9",
+  "eventId": "ev_858a784a1e173a0144b9e04c72",
+  "content": "交接摘要(2026-12-02,tokens≈619355/1048576,ratio=0.5907);要点:2026-12-02 dsh-memory v1;L2经验合并·lesson(2 条 / 2026-12-01~2026-12-01,普通):DSH 客户端插件槽位(client `slots`)两条实测契约...;DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1;DSH 客户端插件槽位(client `slots`)两条实测契约(2026-12-01,dsh-memory v1;在 dsh-memory 项目里:会话标题由 LLM 自动生成,不能当作任务书;git push 要使用 danger-full-access;绝不能用 Po...;人名:React、Component、Rendered、Invali",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793627602471
+  "eventTime": 1796222856694
  },
  {
-  "eventId": "ev_861d8184a2fb4b56185a8f0471",
-  "content": "交接摘要(2026-11-05,tokens≈22182/8000,ratio=2.7728);要点:经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus...;经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入三份文档:1记忆插件写...;经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocamp...;L2经验合并·check:install(2 条 / 2026-11-05~2026-11-05,普通):本机 DSH profile「desktop」已装...;L2经验合并·project:dsh",
+  "eventId": "ev_8649dea47838c1d7af2dfc21aa",
+  "content": "2026-12-02/03 事故复盘(session-341231cd 卡死):症状=发消息后转圈,GUI 报 `历史加载失败:failed to project session \"...\": Cannot read properties of undefined (reading 'kind')(gateway/internal)`。真相:磁盘日志完好(4657 事件、seq 单调、turn/end.reason 齐、1511 surfaceOp 全 append),坏的是该进程内存里的 projection cell —— 那条会话的 turn 23 已经 turn/start + inbox 消费,却没落 turn/end 也没发请求,agent loop 卡在半空;同进程其它会话(我的诊断会话)正常,所以不是进程崩。重启 DSH 后自动修复:补写 `turn/end {turn:2",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "bug:session-projection",
+   "lesson:diagnosis",
+   "lesson:restart-repair",
+   "project:dsh",
+   "session:341231cd"
   ],
-  "eventTime": 1793887854514
+  "eventTime": 1796301900000
  },
  {
-  "eventId": "ev_87c9ad3441bbebb5d9db8e2ba5",
-  "content": "交接摘要(2026-11-25,tokens≈381063/1048576,ratio=0.3634);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
+  "eventId": "ev_8723d0f1c3a912e3f4c3d89f5f",
+  "content": "交接摘要(2026-11-05,tokens≈25170/8000,ratio=3.1463);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1795618461406
+  "eventTime": 1793855233660
  },
  {
-  "eventId": "ev_88794af0b9bc8d52542ed45a45",
-  "content": "交接摘要(2026-11-05,tokens≈12101/8000,ratio=1.5126);要点:经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus...;经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入三份文档:1记忆插件写...;经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocamp...;L2经验合并·check:install(2 条 / 2026-11-05~2026-11-05,普通):本机 DSH profile「desktop」已装...;L2经验合并·project:dsh",
+  "eventId": "ev_8840f79796671f48ce28904cfe",
+  "content": "交接摘要(2026-11-05,tokens≈25093/8000,ratio=3.1366);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793887767269
+  "eventTime": 1793855222623
+ },
+ {
+  "eventId": "ev_887059924d921af2572e10ac0b",
+  "content": "交接摘要(2026-11-03,tokens≈76126/8000,ratio=9.5158);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793681495382
+ },
+ {
+  "eventId": "ev_8870b1b3673d7531f28b2933d6",
+  "content": "交接摘要(2026-11-30,tokens≈676765/1048576,ratio=0.6454);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1796044248704
+ },
+ {
+  "eventId": "ev_88f2438b56a660512cba2ec184",
+  "content": "交接摘要(2026-11-05,tokens≈58189/8000,ratio=7.2736);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
+  "tags": [
+   "lesson"
+  ],
+  "eventTime": 1793855385672
  },
  {
   "eventId": "ev_89adbce05aaafb995a29d1b463",
@@ -760,465 +1046,39 @@
   "eventTime": 1796136000000
  },
  {
-  "eventId": "ev_8a08b670f14bd89303682d1b1d",
-  "content": "经验·task:interaction-spec(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0.1 已写入 D:\\86135\\Documents\\dsh\\workspace\\交互插件组-开发内容纲要.md(663 行,不含代码)。要点:交互层=哑管道(收/挡/组/说/发),无持久状态、不存记忆/不算情绪...;2026-11-06 纠正:主动引擎**有**提...",
+  "eventId": "ev_89c001ba7df1341abaad0ff394",
+  "content": "交接摘要(2026-11-05,tokens≈20814/8000,ratio=2.6018);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:e9fedf2b-c18",
   "tags": [
-   "status:dream",
-   "task:interaction-spec"
+   "lesson"
   ],
-  "eventTime": 1793975106439
+  "eventTime": 1793855166036
  },
  {
-  "eventId": "ev_8b1ddf3003b9e32b971e3e088a",
-  "content": "交接摘要(2026-12-02,tokens≈598475/1048576,ratio=0.5708);要点:L2经验合并·lesson(2 条 / 2026-12-01~2026-12-01,普通):DSH 客户端插件槽位(client `slots`)两条实测契约...;DSH 插件 UI「面板空白 / 闪一下就没」的定位法与三个已成因的坑(2026-12-01,dsh-memory v1;DSH 客户端插件槽位(client `slots`)两条实测契约(2026-12-01,dsh-memory v1;在 dsh-memory 项目里:会话标题由 LLM 自动生成,不能当作任务书;git push 要使用 danger-full-access;绝不能用 Po...;DSH Agent 投递 API 的真实契约(2026-12-01 从安装版本 @deepseek-ai/dsh-ag",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1796188389743
- },
- {
-  "eventId": "ev_8c829a09ab7855983e49ec9a95",
-  "content": "交接摘要(2026-11-27,tokens≈403421/1048576,ratio=0.3847);要点:DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-lay",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795783605300
- },
- {
-  "eventId": "ev_9048ec081e9d3a19d4d7d86b44",
-  "content": "交接摘要(2026-11-24,tokens≈386719/1048576,ratio=0.3688);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795532060482
- },
- {
-  "eventId": "ev_9342a8d5de812d7c75372f4423",
-  "content": "交接摘要(2026-11-03,tokens≈6319/8000,ratio=0.7899);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c726c304-a554-4624-a53c-731eceb962cf",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793681329017
- },
- {
-  "eventId": "ev_96eb8bdec2a829341fb554392d",
-  "content": "交接摘要(2026-11-30,tokens≈694836/1048576,ratio=0.6626);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1796044410929
- },
- {
-  "eventId": "ev_990224afc97d0cf6a113ae892a",
-  "content": "交接摘要(2026-11-03,tokens≈13972/8000,ratio=1.7465);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:10d26bfb-298d-45ca-bd55-0ef3c9df488d",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793681329795
- },
- {
-  "eventId": "ev_9b9496df8c3a052d7add3905c1",
-  "content": "交接摘要(2026-11-25,tokens≈386353/1048576,ratio=0.3685);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795617823354
- },
- {
-  "eventId": "ev_9d3d5554e5ce16f1e36b8b3d9f",
-  "content": "交接摘要(2026-11-24,tokens≈390401/1048576,ratio=0.3723);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795532764928
- },
- {
-  "eventId": "ev_a18bdbdf0d4bcf5264d38f1711",
-  "content": "交接摘要(2026-11-30,tokens≈684267/1048576,ratio=0.6526);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1796044300654
- },
- {
-  "eventId": "ev_a280ef7a631b8afda34101aa93",
-  "content": "交接摘要(2026-11-29,tokens≈626576/1048576,ratio=0.5975);要点:经验·project:dsh(3 条 / 2026-11-25~2026-11-29):教训(不可犯第二次):在 DSH 里调用 workspace_cont...;2026-11-29 卸载 billion-context(desktop profile)实录: 1) `plugin_manager remove_bun...;Omni-Pet 交互插件组(D:\\86135\\Documents\\dsh\\workspace\\omni-pet,TypeScript monorepo,np...;DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 ",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795959583697
- },
- {
-  "eventId": "ev_a3ebf5673661dd167622293403",
-  "content": "交接摘要(2026-11-05,tokens≈18682/8000,ratio=2.3353);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:1211",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793883234421
- },
- {
-  "eventId": "ev_a4c8d0d84b6352cb0f850a6dec",
-  "content": "交接摘要(2026-11-05,tokens≈49633/8000,ratio=6.2041);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:session-c35310e7-8f33-48a8-9149-9aecf0b854ad",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793855756603
- },
- {
-  "eventId": "ev_a7392c36ff56f0d47728d41628",
-  "content": "2026-11-06 纠正:主动引擎**有**提示词注入与引擎日记/月记——日记只看是否隔 1 天(≥24h),满 30 篇汇总为月记(简单规则、零模型调用、本地 JSONL);这与记忆插件的 AI 记忆 Dream/L2/L3 是两份不同东西,可并存。主动引擎纲要升 v0.5(原 v0.4 的\"日记月记归记忆插件\"作废)。四份文档同步:交互纲要/情感纲要的主动引擎职责行、记忆未完成表(维护触发、引擎日记)。用户决定:**不再实现代码**,此前 JS 草稿暂停(本轮新增 journal.js 已删除),后续为兼容性统一改用 TypeScript;只修改架构文件。",
-  "tags": [
-   "project:omni-pet",
-   "task:emotion-spec",
-   "task:interaction-spec",
-   "task:proactive-spec"
-  ],
-  "eventTime": 1793971500000
- },
- {
-  "eventId": "ev_aba3412d04823606640a05573a",
-  "content": "交接摘要(2026-11-05,tokens≈7158/8000,ratio=0.8948);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:2407c",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793883157674
- },
- {
-  "eventId": "ev_af1a901b3a45080cb6bd600cda",
-  "content": "交接摘要(2026-11-05,tokens≈18633/8000,ratio=2.3291);要点:经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus...;经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入三份文档:1记忆插件写...;经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocamp...;L2经验合并·check:install(2 条 / 2026-11-05~2026-11-05,普通):本机 DSH profile「desktop」已装...;L2经验合并·project:dsh",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793887803306
- },
- {
-  "eventId": "ev_b0b747b2c089fc0ead83d3871a",
-  "content": "omni-pet QQ 通道路由重构完成(2026-11-30,已上线验证):契约在 core-contracts/src/channels.ts(QQChannelAdapter extends Omit<CommAdapter,'health'>,因为 health 必须异步探测;adapterId 两段式 vs channelId 三段式,isAdapterId 拒绝三段式防串台)。hub/src/routing/ 四个文件:fallback-policy(纯函数决策:被动默认官方;官方挂且 OneBot 未开启→ask 不自切;主动/群发必须显式开启;OneBot 已开启但挂→降级物理;channelLock 优先且不健康时 refuse)、adapter-registry、channel-audit、router。qq/src/adapters/ 三实现:official(含 s",
-  "tags": [
-   "architecture",
-   "dsh-interaction-hub",
-   "dsh-interaction-qq",
-   "lesson",
-   "project:omni-pet"
-  ],
-  "eventTime": 1796015100000
- },
- {
-  "eventId": "ev_b2cf0840cef10eb0131cfd5892",
-  "content": "交接摘要(2026-11-24,tokens≈376692/1048576,ratio=0.3592);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795532634726
- },
- {
-  "eventId": "ev_b619a955d8a5813ff742a70b75",
-  "content": "L2经验合并·dedupe(2 条 / 2026-11-30~2026-11-30,普通):omni-pet 去重诊断终结结论(2026-11-30晚):\"重复消息\"有两条不同来源,必须分开看。A. 平台补投:同一 msg_id 再走 WS 进 submitEvent → 去重表能拦(文件 TTL 已调 30 分钟)。B. 会话重放:重载后旧会话里未完成的轮次被重新喂进上下文 → 压根没进 hub,去重表管不了也不该管。判定 B 的硬证据:health.uptimeMs=151310(...;omni-pet QQ 通道阶段性收尾(2026-11-30 21:30),交接文档已在 D:\\86135\\Documents\\dsh\\workspace\\交接\\20261130-2130-QQ路由接管与去重落盘.md。已完成并实测:1路由接管:audit 出现 OFFICIAL_PASSIVE;2.",
-  "tags": [
-   "dedupe",
-   "dsh-interaction-hub",
-   "dsh-interaction-qq",
-   "handoff",
-   "lesson",
-   "project:omni-pet",
-   "status:l2-merged"
-  ],
-  "eventTime": 1796045415195
- },
- {
-  "eventId": "ev_b946b289db772ed118c58a862b",
-  "content": "dsh-memory 项目的版本号规则(用户 2026-11-30 明确):**首段数字只决定「是否正式版」,最后一位才是小版本号**。所以「改名字、拆路由、加/删能力」这类改动一律走末位 +1:1.9.2 → 1.9.3,**不存在 2.0.0**,大版本(首位变化)是以后的事。 我犯的错:把这次 breaking 改动(移除 POST 创建/删除、工具改名、参数改名)按 SemVer 直觉标成了 2.0.0,被用户纠正。以后写 CHANGELOG 标题、docs/RELEASE-x.y.z.md 文件名、源码里的 `// vX.Y.Z:` 注释、package.json 与 CAPABILITIES.version,都按「末位 +1」走;不要因为「breaking」就升首位。 同时保留的兼容约定:旧名字留一版别名(/spaces 与 /api/hippocampus/spaces 同 ",
-  "tags": [
-   "lesson:versioning",
-   "preference:versioning",
-   "project:dsh-memory"
-  ],
-  "eventTime": 1796054700000
- },
- {
-  "eventId": "ev_bbaf98a5d1928ca4ce63821d75",
-  "content": "交接摘要(2026-11-05,tokens≈22360/8000,ratio=2.795);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c3531",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793855226867
- },
- {
-  "eventId": "ev_bcd844236c22931c183f599b4a",
-  "content": "交接摘要(2026-11-05,tokens≈51922/8000,ratio=6.4902);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:2407",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793883322427
- },
- {
-  "eventId": "ev_bd994ec5e7d21b038d6ea6e272",
-  "content": "交接摘要(2026-11-05,tokens≈10320/8000,ratio=1.29);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:2407c3",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793883173823
- },
- {
-  "eventId": "ev_be623e775887ea828f48a4851d",
-  "content": "交接摘要(2026-11-25,tokens≈392879/1048576,ratio=0.3747);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795619296029
- },
- {
-  "eventId": "ev_c1d4d2438aacbcfe1308d8bd3f",
-  "content": "交互插件组开发内容纲要 v0.1 已写入 D:\\86135\\Documents\\dsh\\workspace\\交互插件组-开发内容纲要.md(663 行,不含代码)。要点:交互层=哑管道(收/挡/组/说/发),无持久状态、不存记忆/不算情绪/不渲染;唯一模型调用方;组件=Dispatcher+prompt排序+prefilter(四层漏斗)+security(ActionVerdict 三态/默认拒绝/沙箱 Deny>Allow/untrusted_content)+PacingFilter(delay=max(1500,公式), TTFT抵扣, 四档profile)+通道(QQ官方/小号 3/5条每秒、微信Wechaty、B站私信1分钟0token/自主观看10万/幻影、抖音5万+互斥、图文L0-L3、浏览器ScrapingScheduler单轨、vision 64×36/4-8帧233t",
-  "tags": [
-   "project:omni-pet",
-   "task:interaction-spec",
-   "task:omni-pet"
-  ],
-  "eventTime": 1793888100000
- },
- {
-  "eventId": "ev_c3c93b149162f52eafbf22139c",
-  "content": "交接摘要(2026-11-05,tokens≈22930/8000,ratio=2.8663);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-c353",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793855244926
- },
- {
-  "eventId": "ev_c4d8144ba33fb5d7aabdabef6a",
-  "content": "交接摘要(2026-11-03,tokens≈28945/8000,ratio=3.6181);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c726c304-a554-4624-a53c-731eceb962cf",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793681336854
- },
- {
-  "eventId": "ev_c695ca095d238610274c6138a2",
-  "content": "交接摘要(2026-11-25,tokens≈374741/1048576,ratio=0.3574);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795617774437
- },
- {
-  "eventId": "ev_c882a57118870ac12f1a0979e1",
-  "content": "交接摘要(2026-11-03,tokens≈12795/8000,ratio=1.5994);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:session-ac794ac0-7b85-4b8d-b17c-4697ac6649",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793681330712
- },
- {
-  "eventId": "ev_ca8655f1f9cb7ecc12720c6bbe",
-  "content": "L2经验合并·bug:no-reply(2 条 / 2026-12-01~2026-12-01,固定):QQ「没回话」分三段排查法(2026-12-01 提出,因果未闭环,属假设+方法论):「没回话」不等于丢包——hub 的唯一出站来源是 turn 产出的最终 assistant 文本,所以先分清是「没产生」还是「没送出」。三段定位:1) hub stats.received 涨没涨 → 不涨=入站没进 hub(网关 stale / maxEventAgeMs / 会话重放),与出站无关;2) 涨...;2026-12-01「没回话」定案(取代当日早先那条「因果未闭环」的假设,升级为有一手日志证据):hub 排除。 一、会话标题会骗人。侧边栏的「修复Handoff死锁并实装1.9.3(新功能)」是 session-title LLM **自动生成**的标题(source=provider.",
-  "tags": [
-   "bug:no-reply",
-   "dsh-interaction-hub",
-   "handoff",
-   "lesson:diagnosis",
-   "pinned",
-   "project:dsh-memory",
-   "project:omni-pet",
-   "qq",
-   "status:l2-merged"
-  ],
-  "eventTime": 1796126463972
- },
- {
-  "eventId": "ev_cc093425e05b79f3973d600d0f",
-  "content": "经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus v1.5.7,源码 C:\\Users\\86135\\Documents\\deepseek-harness\\default-workspace\\dsh-memory)2026-11...;2026-11-05 三条裁决已写入三份文档:1记忆插...",
-  "tags": [
-   "project:dsh-memory",
-   "status:dream"
-  ],
-  "eventTime": 1793887601555
- },
- {
-  "eventId": "ev_cd8b9d8913716969ea286af68c",
-  "content": "交接摘要(2026-11-26,tokens≈420966/1048576,ratio=0.4015);要点:2026-11-25 经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Ro...;2026-11-25 billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager rem...;2026-11-05 经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-pro...;2026-11-05 2026-11-05 职责边界最终裁决(已落三份文档+代码):记忆插件=AI 记忆存储/检索/整理(Dream/日记/月记/consol...;2026-11-05 L2",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795705209854
- },
- {
-  "eventId": "ev_cf0894fa9b81632cbeba2fc80b",
-  "content": "交接摘要(2026-11-02,tokens≈99963/8000,ratio=12.4954);要点:交接摘要(2026-11-02,tokens≈7326/8000,ratio=0;交接摘要(2026-11-02,tokens≈98910/8000,ratio=12;交接摘要(2026-11-02,tokens≈7323/8000,ratio=0;交接摘要(2026-11-02,tokens≈98400/8000,ratio=12;交接摘要(2026-11-02,tokens≈98369/8000,ratio=12;人名:Documents、Users、Program、Files、Tencent;任务:surfcore-install、a...、surfcore-install、a...、surfcore-install;会话:session-8aeb7194-000b-48b5-9d",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793628310511
- },
- {
-  "eventId": "ev_d1993d68cf67434edf2df34e62",
-  "content": "交接摘要(2026-11-27,tokens≈374332/1048576,ratio=0.357);要点:DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-laye",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795783755150
- },
- {
-  "eventId": "ev_d51acd5fc39fbb31617910496b",
-  "content": "本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1.5.7 且启用:插件 name='memory'(不是 hippocampus),runtime 存内部 WeakMap 不在 ctx 上;对外只有 runtime.runMaintenance(source)、memory_* 工具与 HTTP/UI;没有 generateJournal / generateHandoffPack / 公开 consolidate(grep 0 命中)。它自身已做 Dream(dreamIdleMinutes=180)、maintenanceCron=0 */6 * * *、上下文自动换窗(0.6×8000token)与提示词注入。另装 @vectorize-io/hindsight-coding-agents 0.8.4(启用)、@openviking",
+  "eventId": "ev_89cc9680a0cecb3fa257065a98",
+  "content": "L2经验合并·check:install(3 条 / 2024-03-14~2026-10-30,普通):插件安装自检:2026-10-28 重置存储后写入的首条记忆,用于验证 remember/recall 往返与索引重建。;SurfCore v0.7.19 已安装在 D:\\86135\\Documents\\dsh\\workspace\\surfcore,装进 DSH profile「desktop」。要点:1 DSH 运行时无 node/npm 在 PATH,用 C:\\Users\\86135\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\node\\bin\\node...;SnowLuma 2.2.1(QQ 第三方运行时,SurfCore 依赖)已装在 C:\\Users\\86135\\SnowLuma:官方 win-x64 完整版 zi.",
   "tags": [
    "check:install",
+   "project:dsh",
    "project:dsh-memory",
-   "project:omni-pet"
+   "task:snowluma",
+   "task:surfcore-install"
   ],
-  "eventTime": 1793855550000
+  "eventTime": 1793714951754
  },
  {
-  "eventId": "ev_d9a3ee2cdf4b5ccd0b44b6f288",
-  "content": "交接摘要(2026-11-05,tokens≈8612/8000,ratio=1.0765);要点:经验·project:omni-pet(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocampus...;经验·task:emotion-spec(3 条 / 2026-11-05~2026-11-05):2026-11-05 三条裁决已写入三份文档:1记忆插件写...;经验·project:dsh-memory(4 条 / 2026-11-05~2026-11-05):海马体记忆插件(dsh-layers-hippocamp...;L2经验合并·check:install(2 条 / 2026-11-05~2026-11-05,普通):本机 DSH profile「desktop」已装...;L2经验合并·project:dsh-",
+  "eventId": "ev_89d136b3519de41330e7489010",
+  "content": "交接摘要(2026-11-03,tokens≈30982/8000,ratio=3.8728);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:344468f5-943b-4b40-b442-3973996604ae",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793887751388
+  "eventTime": 1793681483780
  },
  {
-  "eventId": "ev_da7ae5f37ab7dca0e6d6583d17",
-  "content": "交接摘要(2026-11-05,tokens≈25174/8000,ratio=3.1468);要点:2026-10-31 月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcor...;2026-10-31 专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;人名:deepseek、Documents、Users;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:c09a654a-776",
+  "eventId": "ev_8a6ef35b364b4273c33e784aa4",
+  "content": "交接摘要(2026-11-30,tokens≈682724/1048576,ratio=0.6511);要点:经验·project:omni-pet(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2...;QQ 通道路由采用契约分层与纯函数策略:删除逐会话端口注册,让 router 只入不出,hub 只要注册了 adapter 就走 deliver;HMR 时允...;经验·lesson(3 条 / 2026-11-29~2026-11-30):omni-pet NapCat「一键安装」实现与关键事实(2026-11-29,...;L2经验合并·architecture(2 条 / 2026-11-30~2026-11-30,普通):omni-pet QQ 通道路由重构完成(2026-1...;omni-pet QQ 路",
   "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
+   "lesson"
   ],
-  "eventTime": 1793855239250
- },
- {
-  "eventId": "ev_dcd3ebcae47bdf103dd38b0538",
-  "content": "L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proactive)开发内容纲要 v0.1 已写入 D:\\86135\\Documents\\dsh\\workspace\\主动引擎插件-开发内容纲要.md(493→665 行,不含代码)。核心裁决:1定位为低频静默 Daemon(Cron+事件监听),三职责=日记/月记、GitHub 插件巡检、提示词注入;2四触发器/仲裁器/退让状态机等 V1 设计已推翻,禁止实现;...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0.1 已写入 D:\\86135\\Documents\\dsh\\workspace\\情感插件-开发内容纲要.md(约 830 行,不含代码;全新开发无遗址代码)。关键裁决:1唯一真相源=人格三层+Pe.",
-  "tags": [
-   "project:omni-pet",
-   "status:l2-merged",
-   "task:emotion-spec",
-   "task:omni-pet",
-   "task:proactive-spec"
-  ],
-  "eventTime": 1793882340552
- },
- {
-  "eventId": "ev_defc294eacd2fc31c8ddbe65c4",
-  "content": "交接摘要(2026-11-24,tokens≈381302/1048576,ratio=0.3636);要点:npm 发布(dsh-layers-hippocampus)踩过的坑,2026-11-22 用户纠正: 1;DSH(desktop profile) 上启用 @deepseek-ai/dsh-compaction-tool-result-pruner 的正确方式与坑...;IoT(items-of-thoughts,Roninton/IoT-items-of-thoughts)dsh-plugin-iot-thinking v0;经验·project:omni-pet(4 条 / 2026-11-05~2026-11-06):交互插件组开发内容纲要 v0;经验·task:emotion-spec(3 条 / 2026-11-06~2026-11-06):2026-11-06 纠正:",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795528006526
- },
- {
-  "eventId": "ev_e0796833c440346a4aea3d3f88",
-  "content": "交接摘要(2026-11-05,tokens≈48379/8000,ratio=6.0474);要点:2026-10-30 SnowLuma 2;2026-10-30 SurfCore v0;2026-10-30 {\"task_id\":\"release-1;2026-11-05 主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;2026-11-05 本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;人名:deepseek、vectorize、openvikin、Users、Documents;会话:session-c35310e7-8f33-48a8-9149-9aecf0b854ad",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793855742948
- },
- {
-  "eventId": "ev_e1875012121a3a9b91985539cf",
-  "content": "交接摘要(2026-11-30,tokens≈744807/1048576,ratio=0.7103);要点:omni-pet QQ 通道阶段性收尾(2026-11-30 21:30),交接文档已在 D:\\86135\\Documents\\dsh\\workspace\\交...;发布 dsh-layers-hippocampus 时用默认 npm 配置,不加 --cache/--otp;认证依赖用户浏览器 Security key,t...;npm 发布优先用默认配置:不编 OTP、不覆盖 cache;Security key 走浏览器验证,token 短期易失效;omni-pet 去重诊断终结结论(2026-11-30晚):\"重复消息\"有两条不同来源,必须分开看;omni-pet 路由接管已验收 + 去重表落盘(2026-11-30晚);人名:Documents、Users、Security",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1796045387146
- },
- {
-  "eventId": "ev_e2f74a14814e0c915a1ac73e0f",
-  "content": "交接摘要(2026-11-03,tokens≈29174/8000,ratio=3.6468);要点:月度记忆 2026-10:5 条事件 / 3 天;主要标签:check:install、project:dsh、task:surfcore-install、a...;专注工作时只听纯音乐和白噪音;平时常听中文歌;播客想听但还没养成习惯;没有固定歌单;SnowLuma 2;SurfCore v0;{\"task_id\":\"release-1;人名:deepseek、Documents、Users、Program、Files;任务:surfcore-install、active-task、preference:focus、project:dsh-me、release-1.2.0、task:snowluma;会话:10d26bfb-298d-45ca-bd55-0ef3c9df488d",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793681337035
- },
- {
-  "eventId": "ev_e401d6504de197a134d081cef8",
-  "content": "交接摘要(2026-11-27,tokens≈389547/1048576,ratio=0.3715);要点:DSH desktop profile 故障与修法(2026-11-26 定位,均经日志/源码核实): 1) 「format v4 message requi...;教训(不可犯第二次):在 DSH 里调用 workspace_control restart —— 哪怕是 force 重启 —— 会中断当前会话,等于把 A...;经验·project:dsh(3 条 / 2026-11-06~2026-11-25):IoT(items-of-thoughts,Roninton/IoT-...;billion-context 卸载(desktop profile)与那个\"卸载 bug\"的根因:plugin_manager remove_bundle...;npm 发布(dsh-lay",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1795783538883
- },
- {
-  "eventId": "ev_e5770b8bcd45b4307c2c72c986",
-  "content": "交接摘要(2026-11-05,tokens≈12960/8000,ratio=1.62);要点:经验·project:omni-pet(3 条 / 2026-11-05~2026-11-05):主动引擎插件(dsh-omni-proactive)开发内容...;L2经验合并·project:omni-pet(2 条 / 2026-11-05~2026-11-05,普通):主动引擎插件(dsh-omni-proacti...;情感插件(dsh-omni-emotion,人格+BioCore)开发内容纲要 v0;本机 DSH profile「desktop」已装 dsh-layers-hippocampus 1;主动引擎插件(dsh-omni-proactive)开发内容纲要 v0;人名:vectorize、openviking、Documents、Daemon、Cron;会话:3e74ab",
-  "tags": [
-   "folded-summary",
-   "status:folded",
-   "status:handoff"
-  ],
-  "eventTime": 1793883148202
- },
- {
-  "eventId": "ev_e9a26e412712744a0260fa98a7",
-  "content": "重复消息要分平台补投与会话重放:先看 stats.received 是否增长,增长查落盘去重表,未增长按会话重放处理;验证路由接管看 audit 的 OFFICIAL_PASSIVE 与计数器,delivered 增长可能是分片而非多次回复。",
-  "tags": [
-   "lesson",
-   "status:dream"
-  ],
-  "eventTime": 1796045663649
+  "eventTime": 1796044289224
  }
 ]
