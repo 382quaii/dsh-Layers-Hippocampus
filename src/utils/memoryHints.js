@@ -13,7 +13,7 @@
 import { tokenize } from '../retrieval.js';
 
 /** Never inject more than this many tags. */
-export const HINT_LIMIT = 5;
+export const HINT_LIMIT = 3;
 const INTERNAL_TAG = /^(?:status:|month:|context:)/;
 const INTERNAL_TAGS = new Set(['active_task']);
 const CJK = /[\u3400-\u9fff]/;
@@ -68,8 +68,7 @@ export function selectRelevantTags({ text = '', activeTags = [], limit = HINT_LI
  */
 export function renderMemoryHints(tags = [], { toolName = 'memory_recall' } = {}) {
   if (!Array.isArray(tags) || tags.length === 0) return '';
-  return [
-    '[Memory Hints]',
-    `系统检测到相关经验标签：${tags.join('、')}。若需借鉴请调用 ${toolName}。`,
-  ].join('\n');
+  // v1.11.23: one line, no boilerplate sentence — the section header already tells the
+  // model what this is; every extra word is paid on every turn.
+  return `[Memory Hints] 相关经验：${tags.join('、')}（${toolName} 查看）`;
 }

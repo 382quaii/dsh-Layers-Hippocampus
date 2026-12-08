@@ -4,6 +4,32 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.23] — 2026-12-08
+
+**P13.0 基线落地 + 注入内容精简。**
+
+### P13.0 基线（先量后改）
+
+- 新增 `test/v120.p13-baseline.test.js`：120 条真实 episode + 30 条构造查询
+  （typo 10 / reorder 8 / mixed 6 / omission 6），查询保证不是原文子串；
+- **基线：0 命中率 0%，recall@5 = 6.7%（2/30）**——见 `docs/PLAN-P13-baseline.md`；
+- 基线过程确认了四个根因：中文整句是一个 token；recall 永不返回空（minScore 过滤后回退到
+  salience 排序噪声）；按 salience 扫描 + topK 上限会让靠后的词面匹配**根本没被打分**；
+  词面信号太弱（单 token 命中只把 boost 从 0.6 抬到 0.61）。
+- 目标（M1/M2 验收）：recall@5 ≥ 50%，严格路径不回退，无匹配时明确“无匹配”。
+
+### 注入内容精简
+
+| 项 | 之前 | 现在 |
+|---|---|---|
+| `[Memory Hints]` | 两行 + “系统检测到相关经验标签…”整套说明 | 单行：`相关经验：a、b（memory_recall 查看）` |
+| 每次最多提示标签 | 5 | **3** |
+| 指针行标签数 | 3 | **2** |
+| index 模式标题保留字数 | 80 | **40** |
+| full 模式正文保留字数 | 200 | **120** |
+
+- 全套 **978/978**。
+
 ## [1.11.22] — 2026-12-07
 
 **P8.3 tab 化：面板拆成 总览 / 图谱 / 记忆 三个 tab。**

@@ -34,9 +34,9 @@ export const INDEX_MODE = 'index';
 export const FULL_MODE = 'full';
 export const INJECT_MODES = Object.freeze([INDEX_MODE, FULL_MODE]);
 /** Characters of the block body kept as its "title" in index mode. */
-export const INDEX_TITLE_CHARS = 80;
+export const INDEX_TITLE_CHARS = 40;
 /** Tags shown on one pointer line; the rest are implied by the recall result. */
-export const INDEX_TAG_LIMIT = 3;
+export const INDEX_TAG_LIMIT = 2;
 
 /**
  * The ONE place a block becomes prompt text. `render()` and the token accounting
@@ -48,7 +48,7 @@ export function renderBlockLine(block, { mode = INDEX_MODE } = {}) {
   // A briefing block IS its own body: it is the pinned operator policy that must be
   // read verbatim, so it never degrades to a pointer.
   if (block.kind === 'briefing') return String(block.text ?? '');
-  if (mode === FULL_MODE) return `- [memory ${block.id}] ${snippet(block.text, 200)}`;
+  if (mode === FULL_MODE) return `- [memory ${block.id}] ${snippet(block.text, 120)}`;
   const tags = Array.isArray(block.tags) ? block.tags.filter(Boolean).slice(0, INDEX_TAG_LIMIT) : [];
   const rawTitle = String(block.title ?? '').replace(/\s+/g, ' ').trim();
   // The cap applies HERE, not only in inject(): renderBlockLine is exported and any

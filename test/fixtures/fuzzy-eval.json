@@ -1,0 +1,242 @@
+[
+ {
+  "query": "projectdsh3杢",
+  "expectedEventIds": [
+   "ev_010518f154894a1e128fc9f935"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "摙要20261130to",
+  "expectedEventIds": [
+   "ev_020011933c7097efa6a872e216"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "摙要20261103to",
+  "expectedEventIds": [
+   "ev_0437abec85b02b371ab3ff40e5"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "摙要20261201to",
+  "expectedEventIds": [
+   "ev_053b4851a572ea0eaad65f835b"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "摙要20261130to",
+  "expectedEventIds": [
+   "ev_067a7b0f42cd1d26ca0bdae9bb"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "摙要20261105to",
+  "expectedEventIds": [
+   "ev_0947f047413437376d9a2a1efa"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "摙要20261127to",
+  "expectedEventIds": [
+   "ev_09f771e4084a8dbc17a4bd1b8b"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "左作时只听纯音乐和白噪音",
+  "expectedEventIds": [
+   "ev_0bef44dfe2cd33ee2fe8fea7bb"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "261130v193宍成",
+  "expectedEventIds": [
+   "ev_0d4ce8cd401f7beac4f974373f"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "宙方机器人先回话机制的两",
+  "expectedEventIds": [
+   "ev_0fe28b7efe0b04ede347ce134c"
+  ],
+  "category": "typo",
+  "source": "real"
+ },
+ {
+  "query": "tomnipe验projec",
+  "expectedEventIds": [
+   "ev_000c79a35bd864792a44e567ec"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "1105tok接摘要2026",
+  "expectedEventIds": [
+   "ev_125b5664d9c9387612cd6aae70"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "1124tok接摘要2026",
+  "expectedEventIds": [
+   "ev_136d2560532b9ed9d20f78e52a"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "105条事件3度记忆2026",
+  "expectedEventIds": [
+   "ev_1534045ce5c871f419b6f56946"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "1105tok接摘要2026",
+  "expectedEventIds": [
+   "ev_1615e676b84d870d57182f1a9a"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "1125tok接摘要2026",
+  "expectedEventIds": [
+   "ev_181450eff8b8efdd2db2c32a0a"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "1130tok接摘要2026",
+  "expectedEventIds": [
+   "ev_188c588ad700840ae97c3bdfd2"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "1105tok接摘要2026",
+  "expectedEventIds": [
+   "ev_1b05d8c24f2c906bafc7d63611"
+  ],
+  "category": "reorder",
+  "source": "real"
+ },
+ {
+  "query": "folded 交接摘要202611",
+  "expectedEventIds": [
+   "ev_1cce2784a3b047960be9b0b6ca"
+  ],
+  "category": "mixed",
+  "source": "real"
+ },
+ {
+  "query": "folded 交接摘要202611",
+  "expectedEventIds": [
+   "ev_1dc228f83a92e810932d87cc73"
+  ],
+  "category": "mixed",
+  "source": "real"
+ },
+ {
+  "query": "folded 交接摘要202611",
+  "expectedEventIds": [
+   "ev_2056561551fdb9da05a486b3a2"
+  ],
+  "category": "mixed",
+  "source": "real"
+ },
+ {
+  "query": "folded 交接摘要202611",
+  "expectedEventIds": [
+   "ev_226b6a7200872da06da682d7f5"
+  ],
+  "category": "mixed",
+  "source": "real"
+ },
+ {
+  "query": "folded 交接摘要202611",
+  "expectedEventIds": [
+   "ev_2373b437d34952e516414409b2"
+  ],
+  "category": "mixed",
+  "source": "real"
+ },
+ {
+  "query": "folded 交接摘要202611",
+  "expectedEventIds": [
+   "ev_2492cfc0d6d12b8776b6e3c4c4"
+  ],
+  "category": "mixed",
+  "source": "real"
+ },
+ {
+  "query": "交接摘要202okens30",
+  "expectedEventIds": [
+   "ev_2603e9028a1cdb8f3e46c009e3"
+  ],
+  "category": "omission",
+  "source": "real"
+ },
+ {
+  "query": "交接摘要202okens12",
+  "expectedEventIds": [
+   "ev_2916bf1303cac15b024fb05ae3"
+  ],
+  "category": "omission",
+  "source": "real"
+ },
+ {
+  "query": "交接摘要202okens53",
+  "expectedEventIds": [
+   "ev_2a89bb2d0c562f8c4b15549376"
+  ],
+  "category": "omission",
+  "source": "real"
+ },
+ {
+  "query": "DSHv4会话ionv4js",
+  "expectedEventIds": [
+   "ev_2c541e9764053d97a66cb6aa95"
+  ],
+  "category": "omission",
+  "source": "real"
+ },
+ {
+  "query": "交接摘要202okens30",
+  "expectedEventIds": [
+   "ev_2e7cef460473c5d5d8b2a50466"
+  ],
+  "category": "omission",
+  "source": "real"
+ },
+ {
+  "query": "交接摘要202okens29",
+  "expectedEventIds": [
+   "ev_31254be74db1c691bcbe87277e"
+  ],
+  "category": "omission",
+  "source": "real"
+ }
+]
