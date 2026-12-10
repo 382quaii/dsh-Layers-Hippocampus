@@ -95,7 +95,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.12.3',
+  version: '1.12.4',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1932,14 +1932,25 @@ const ANCHOR_TIMEOUT_MS = 120_000;
           runtime.lastSmartPrune.ratioAfter = state.projectedRatio;
           // Minimum release guard: tokens freed this pass, against the real window.
           const savedTokens = Math.round(Math.max(0, (runtime.lastSmartPrune.charsBefore ?? 0) - (runtime.lastSmartPrune.charsAfter ?? 0)) / 4);
-          const release = foldReleaseGuard({ savedTokens, window: state.nativeTokenLimit });
+          // v1.12.4: the request-side fold is bounded by `maxNodes`; judging it against
+          // 2% of a 1M window (≈21k tokens) rejected every realistic pass and parked the
+          // folder for 15 minutes each time. Cap the expectation by one pass's capacity.
+          const perPassCap = Math.min(
+            8_000,
+            Math.max(1_000, (pruneConfig.maxNodes ?? FOLD_MAX_NODES) * 1_000),
+          );
+          const release = foldReleaseGuard({ savedTokens, window: state.nativeTokenLimit, capTokens: perPassCap });
           runtime.lastSmartPrune.savedTokens = savedTokens;
           runtime.lastSmartPrune.minReleaseTokens = release.minTokens;
           if (!release.allowed) {
-            // Park the folder for 15 minutes instead of rewriting the surface again on
-            // the very next request.
-            runtime.foldBackoff = { until: memory.clock.now() + 15 * 60_000, reason: release.reason, savedTokens };
+            // Park the folder instead of rewriting the surface again on the very next
+            // request. v1.12.4: proportional — a pass that freed at least half the
+            // (capped) minimum earns a 2-minute retry, not a 15-minute lockout.
+            const nearMiss = savedTokens * 2 >= release.minTokens;
+            const backoffMs = nearMiss ? 2 * 60_000 : 15 * 60_000;
+            runtime.foldBackoff = { until: memory.clock.now() + backoffMs, reason: release.reason, savedTokens };
             runtime.lastSmartPrune.skippedNext = release.reason;
+            runtime.lastSmartPrune.backoffMs = backoffMs;
           } else if (runtime.foldBackoff) {
             runtime.foldBackoff = null;
           }
@@ -3820,9 +3831,12 @@ export async function apply(ctx, rawConfig = {}) {
           logger: runtime.logger,
         });
         const savedTokens = Math.round(Math.max(0, (report.charsBefore ?? 0) - (report.charsAfter ?? 0)) / 4);
-        const release = foldReleaseGuard({ savedTokens, window: runtime.lastPressure?.window ?? null });
+        // v1.12.4: idle folding replaces exactly ONE node, so the request-side 2% test
+        // would reject every pass; cap the expectation at one node's realistic release.
+        const release = foldReleaseGuard({ savedTokens, window: runtime.lastPressure?.window ?? null, capTokens: 1_000 });
         if (!release.allowed) {
-          runtime.foldBackoff = { until: memory.clock.now() + 15 * 60_000, reason: release.reason, savedTokens };
+          const backoffMs = savedTokens * 2 >= release.minTokens ? 2 * 60_000 : 15 * 60_000;
+          runtime.foldBackoff = { until: memory.clock.now() + backoffMs, reason: release.reason, savedTokens };
         }
         runtime.lastIdleFold = {
           at: memory.clock.now(),
@@ -4646,6 +4660,12 @@ export async function apply(ctx, rawConfig = {}) {
               ok: true,
               panel: status.panel,
               boot: status.boot,
+              fold: {
+                gate: runtime.lastFoldGate ?? null,
+                last: runtime.lastSmartPrune ?? null,
+                backoff: runtime.foldBackoff ?? null,
+                channel: runtime.lastCompactionChannel ?? null,
+              },
               briefing: runtime.memory.briefing(),
               policyHash: status.policyHash,
               phase: runtime.phaseView(),

@@ -4,6 +4,22 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.4] — 2026-12-10
+
+**修复：大窗口下折叠被“最小释放闸门”软锁（现场：上下文 69%、折叠像没生效）。**
+
+- 现场证据（会话 68652b67 日志）：91 次 `hippocampus:smart-context-prune` 分批出现，
+  每批 7 个节点、合计 2.7k–8k tokens，批间约 15 分钟；**一次都没有超过 2% × 1M = 20,972
+  tokens 的门槛**——每批都被判“释放太少”，于是 park 15 分钟，循环到会话结束；
+- 根因：闸门用“真实窗口的 2%”做下限，但单次请求最多折 `maxNodes`（默认 8）个节点，
+  **物理上达不到这个下限**；请求侧与 idle 侧都受影响；
+- 修法：
+  1. `foldReleaseGuard` 增加 `capTokens`：下限取 `min(窗口 2%, 单次容量)`，容量按
+     `maxNodes × 1k tokens` 估算（请求侧，上限 8k）；idle 侧按单节点 1k tokens；
+  2. 软退避：一次释放 ≥ 下限的一半 → 只 park **2 分钟**（而不是 15 分钟）；
+  3. `memory_admin status` 增加 `fold` 诊断（gate / lastSmartPrune / backoff / channel）；
+- 测试：`v11072` 三条（不传容量时保持 2% 契约 / 容量下限 / 接线与退避）；全套 **1010/1010**。
+
 ## [1.12.3] — 2026-12-08
 
 **P8.4 文件拆分：入口 facade + 独立模块，无构建步骤。**

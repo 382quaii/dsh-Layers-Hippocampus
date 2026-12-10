@@ -198,14 +198,22 @@ export const FOLD_MIN_RELEASE_RATIO = 0.02;
  * Is this fold pass worth keeping? No window means no veto (a test double or an old
  * host must not be blocked by a number we do not have).
  *
- * @param {{ savedTokens?: number, window?: number|null }} input
+ * v1.12.4 (field: 69% and folding "not working"): `2% of the real window` is
+ * unachievable on a 1M window when one pass is bounded by `maxNodes` (8) small nodes.
+ * The guard then parked the folder for 15 minutes after EVERY pass — a soft lock, not
+ * storm protection. `capTokens` lets the caller say "this is the most one pass can
+ * reasonably free"; the minimum becomes the smaller of the ratio and that capacity.
+ *
+ * @param {{ savedTokens?: number, window?: number|null, capTokens?: number|null }} input
  * @returns {{ allowed: boolean, reason: string, minTokens: number }}
  */
-export function foldReleaseGuard({ savedTokens = 0, window = null } = {}) {
+export function foldReleaseGuard({ savedTokens = 0, window = null, capTokens = null } = {}) {
   const saved = Number.isFinite(savedTokens) && savedTokens > 0 ? savedTokens : 0;
   const limit = Number.isFinite(window) && window > 0 ? window : null;
   if (limit === null) return { allowed: true, reason: 'no-window', minTokens: 0 };
-  const minTokens = Math.max(1, Math.round(limit * FOLD_MIN_RELEASE_RATIO));
+  const ratioMin = Math.max(1, Math.round(limit * FOLD_MIN_RELEASE_RATIO));
+  const capacity = Number.isFinite(capTokens) && capTokens > 0 ? Math.round(capTokens) : null;
+  const minTokens = capacity === null ? ratioMin : Math.min(ratioMin, Math.max(256, capacity));
   if (saved < minTokens) return { allowed: false, reason: 'below-min-release', minTokens };
   return { allowed: true, reason: 'above-min-release', minTokens };
 }
