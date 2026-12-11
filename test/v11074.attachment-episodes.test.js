@@ -57,6 +57,32 @@ test('v11074 recalling by filename finds the attachment episode', async () => {
   }
 });
 
+test('v11074 kind inference covers audio, archives and mime-only files', async () => {
+  const { inferAttachmentKind } = await import('../src/attachments.js');
+  assert.equal(inferAttachmentKind('file', 'audio/mpeg', '录音.mp3'), 'audio');
+  assert.equal(inferAttachmentKind('file', 'application/zip', '素材.zip'), 'archive');
+  assert.equal(inferAttachmentKind('pdf', null, '合同.pdf'), 'document');
+  assert.equal(inferAttachmentKind('file', 'application/pdf', '合同.pdf'), 'document');
+  assert.equal(inferAttachmentKind('file', 'image/png', null), 'image');
+  assert.equal(inferAttachmentKind('mystery', null, null), null);
+
+  const episodes = attachmentEpisodesFrom({
+    text: [
+      '[附件:file, application/zip, name=素材.zip, src=D:/x/素材.zip]',
+      '[附件:audio, audio/mpeg, name=录音.mp3, src=D:/x/录音.mp3]',
+      '[附件:file, application/pdf, name=合同.pdf]',
+    ].join('\n'),
+  });
+  const zip = episodes.find((episode) => episode.content.includes('素材.zip'));
+  assert.ok(zip.tags.includes('file:zip'));
+  assert.equal(zip.mediaUrl, undefined, 'archives are not media, only files');
+  const audio = episodes.find((episode) => episode.content.includes('录音.mp3'));
+  assert.equal(audio.mediaType, 'audio');
+  assert.equal(audio.mediaUrl, 'D:/x/录音.mp3');
+  const pdf = episodes.find((episode) => episode.content.includes('合同.pdf'));
+  assert.ok(pdf.content.includes('[类别:document]'), 'mime-only document still marked');
+});
+
 test('v11074 the capture path projects attachment episodes', () => {
   const source = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
   assert.match(source, /import \{ attachmentEpisodesFrom \} from '\.\/src\/attachments\.js';/);

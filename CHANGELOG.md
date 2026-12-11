@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.7] — 2026-12-11
+
+**附件类型推断补齐：音频、压缩包、mime-only 文件也要能按名/类召回。**
+
+- `inferAttachmentKind(type, mime, name)`：显式类型 → mime 前缀/后缀 → 扩展名三级推断；
+  - 图片（png/jpg/jpeg/gif/webp/bmp/svg/heic…）、视频（mp4/mov/webm/mkv/avi）、
+    音频（mp3/wav/m4a/ogg/flac/aac/opus）、文档（pdf/doc/docx/xls/xlsx/ppt/pptx/odt/ods/odp/csv/txt/md/rtf/epub）、
+    **压缩包（zip/7z/rar/gz/tgz/tar → archive）**；
+  - mime 含 `word|excel|powerpoint|officedocument|opendocument` 一律归 document；
+- episode 内容追加 `[类别:audio|archive|document|…]`，文件名没有扩展名也能被类型搜到；
+- 压缩包只记文件标签（不是媒体，不带 `media_url`）；音视频/文档仍是媒体指针；
+- 测试：`v11074` 增至四条；全套 **1019/1019**。
+
 ## [1.12.6] — 2026-12-11
 
 **附件描述符进入 L1：按文件名/类型直接 `memory_recall`。**
