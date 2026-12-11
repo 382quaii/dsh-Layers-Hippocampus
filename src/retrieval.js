@@ -856,6 +856,7 @@ export function recall({
       // tag, so the model knows this is a bounded preview, not the answer set.
       ...(oversizedRecentIds.has(eventId) ? { oversizedRecent: true } : {}),
       reinforcementCount: event.reinforcementCount ?? 0,
+      ...(event.media ? { media: event.media } : {}),
       snippet: snippet(event.content, 400),
       ...(matchWindow ? { charStart: matchWindow.charStart, charEnd: matchWindow.charEnd, windowText: matchWindow.text } : {}),
     };

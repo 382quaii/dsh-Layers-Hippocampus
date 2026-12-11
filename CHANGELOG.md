@@ -4,6 +4,22 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.5] — 2026-12-11
+
+**附件适配（不止图片）：图片 / 文件 / Office / 音频 / 视频 / Agent 产出的交付物。**
+
+- **捕获描述符，不存字节**：用户消息里的非文本块转成一行
+  `[附件:image, image/png, name=架构图.png]`，随 turn 写入 raw；`data:` URL 与 base64 一律丢弃；
+  纯附件消息（只有图/文件）也会产生可检索的一行；
+- **Agent 产出的文件也算附件**：`deliverables/presented` 里的路径变成 `[附件:file, name=…, src=…]`，
+  “我写的那份文档”能被 raw 检索到；
+- **索引与召回**：`memory_remember(media_url, media_type)` 的指针进入索引事件，recall 命中的
+  hit 新增 `media: { url, type }`（此前只写不读）；
+- **折叠保护**：带附件的消息**永不折叠**——整条替换会丢掉媒体，改为跳过；
+- 覆盖类型：image / file / video / audio / document / attachment / input_* / pdf；
+  DSH 原生不渲染视频也没关系，描述符照样记录与检索；
+- 测试：`v11073` 五条；全套 **1015/1015**。
+
 ## [1.12.4] — 2026-12-10
 
 **修复：大窗口下折叠被“最小释放闸门”软锁（现场：上下文 69%、折叠像没生效）。**

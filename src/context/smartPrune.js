@@ -237,6 +237,22 @@ export function planSmartPrune(session, options = {}) {
       closeRun();
       continue;
     }
+    // v1.12.5: a message carrying an attachment (image/file/office/audio/video) is
+    // never folded — replacing its content with a pointer would drop the media from the
+    // surface. Attachments are recorded in raw by descriptor, not by folding.
+    const carriesAttachment =
+      Array.isArray(message.content) &&
+      message.content.some(
+        (block) =>
+          block &&
+          typeof block === 'object' &&
+          block.type &&
+          !['text', 'tool_use', 'tool_result'].includes(block.type),
+      );
+    if (carriesAttachment) {
+      closeRun();
+      continue;
+    }
     const chars = textOfBlocks(message.content);
     // A batch: CONSTRAINT PINNING — a message carrying the policy marker is never
     // folded, and it also BREAKS the aggregate run so it cannot be swallowed by a

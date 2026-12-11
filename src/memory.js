@@ -297,6 +297,21 @@ export function validateMedia(mediaUrl, mediaType) {
  */
 export function turnFromSessionEvent(event) {
   const type = event?.type;
+  // v1.12.5: files the agent produced are attachments too. They arrive as a separate
+  // `deliverables/presented` event, not inside a message; keep a searchable descriptor.
+  if (type === 'deliverables/presented') {
+    const files = Array.isArray(event?.data?.files) ? event.data.files : [];
+    const lines = files
+      .map((file) => {
+        const path = typeof file?.path === 'string' ? file.path : '';
+        const name = path.split(/[\\/]/).pop() || file?.description || 'file';
+        const description = typeof file?.description === 'string' ? file.description.slice(0, 80) : '';
+        return `[附件:file, name=${name}${path ? `, src=${path.slice(0, 160)}` : ''}${description ? `, desc=${description}` : ''}]`;
+      })
+      .filter(Boolean);
+    if (lines.length === 0) return null;
+    return { role: 'assistant', kind: 'tool_output', text: lines.join('\n') };
+  }
   if (type !== 'user/message' && type !== 'assistant/message' && type !== 'tool/result') return null;
   const extracted = extractEventText(event?.data ?? {});
   if (!extracted) return null;
@@ -309,33 +324,79 @@ export function turnFromSessionEvent(event) {
 
 const RUNTIME_CONTEXT_MARKER = /^Current runtime context\./i;
 
+/**
+ * v1.12.5: attachments are not only images — files the agent wrote, Office documents,
+ * audio/video (even when the host cannot render them) still describe what a turn was
+ * about. We persist a short DESCRIPTOR line instead of bytes, so a later search for
+ * "那张架构图 / 报告.docx / demo.mp4" can find the turn.
+ */
+const NON_ATTACHMENT_BLOCKS = new Set([
+  'text',
+  'tool_use',
+  'tool_result',
+  'thinking',
+  'reasoning',
+  'redacted_thinking',
+]);
+
+function describeAttachment(part) {
+  const type = String(part?.type ?? 'attachment');
+  if (NON_ATTACHMENT_BLOCKS.has(type)) return null;
+  const name =
+    part?.filename ?? part?.name ?? part?.fileName ?? part?.file_name ?? part?.title ?? null;
+  const mime =
+    part?.mimeType ?? part?.mime_type ?? part?.mime ?? part?.contentType ?? part?.media_type ?? null;
+  const source = part?.url ?? part?.path ?? part?.fileId ?? part?.file_id ?? part?.id ?? null;
+  // Never persist inline payloads: data: URLs and base64 blobs are deliberately dropped.
+  const url = typeof source === 'string' && !source.startsWith('data:') ? source.slice(0, 160) : null;
+  const known = ['image', 'file', 'video', 'audio', 'document', 'attachment', 'input_file', 'input_image', 'input_video', 'input_audio', 'pdf'];
+  if (!name && !mime && !url && !known.includes(type)) return null;
+  const bits = [type];
+  if (mime) bits.push(String(mime).slice(0, 80));
+  if (name) bits.push(`name=${String(name).slice(0, 120)}`);
+  if (url) bits.push(`src=${url}`);
+  return `[附件:${bits.join(', ')}]`;
+}
+
 /** Text of a message event: provider parts, plain text, or a nested result. */
 function extractEventText(data) {
-  const partsOf = (parts) => {
-    if (typeof parts === 'string') return [parts];
-    if (!Array.isArray(parts)) return [];
-    return parts
-      .map((part) => (typeof part === 'string' ? part : part?.type === 'text' ? part.text : null))
-      .filter((part) => typeof part === 'string' && part.length > 0);
-  };
   const candidates = [data.content, data.message?.content, data.result?.content];
-  let parts = [];
+  let blocks = null;
   for (const candidate of candidates) {
-    parts = partsOf(candidate);
-    if (parts.length > 0) break;
+    if (Array.isArray(candidate)) {
+      blocks = candidate;
+      break;
+    }
+    if (typeof candidate === 'string' && candidate.trim()) {
+      blocks = [candidate];
+      break;
+    }
   }
-  if (parts.length === 0) {
-    if (typeof data.text === 'string' && data.text.trim()) parts = [data.text];
-    else return null;
-  }
+  if (!blocks && typeof data.text === 'string' && data.text.trim()) blocks = [data.text];
+  if (!Array.isArray(blocks) || blocks.length === 0) return null;
+
   const bodyParts = [];
   const contextParts = [];
-  for (const part of parts) {
-    if (RUNTIME_CONTEXT_MARKER.test(part.trimStart())) contextParts.push(part.trim());
-    else bodyParts.push(part);
+  const attachments = [];
+  for (const part of blocks) {
+    if (typeof part === 'string') {
+      bodyParts.push(part);
+      continue;
+    }
+    if (!part || typeof part !== 'object') continue;
+    if (part.type === 'text') {
+      const text = String(part.text ?? '');
+      if (text.length === 0) continue;
+      if (RUNTIME_CONTEXT_MARKER.test(text.trimStart())) contextParts.push(text.trim());
+      else bodyParts.push(text);
+      continue;
+    }
+    const descriptor = describeAttachment(part);
+    if (descriptor) attachments.push(descriptor);
   }
-  const text = bodyParts.join('\n').trim();
-  return { text, context: contextParts.length > 0 };
+  const body = bodyParts.join('\n').trim();
+  const text = [body, ...attachments].filter((line) => line.length > 0).join('\n').trim();
+  return { text, context: contextParts.length > 0, attachments: attachments.length };
 }
 
 function extractNames(text) {

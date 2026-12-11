@@ -46,8 +46,9 @@
   不再凑 5 条“看起来很像”的噪声；无文本的浏览式查询仍保留最近记录兜底。
 - **可选字典分词**：只提供接口，词表由用户自备（`retrieval.segmenter: dictionary` +
   `retrieval.segmenterPath`），最长匹配；文件缺失自动 fail-open 回 bigram。
-- **可选多路融合（RRF）**：`retrieval.fusion: rrf` 让文本/标签/新近/显著度四条路由按排名融合，
-  默认仍是加权分；两种模式都可直接上线对比，不改索引。
+- **附件描述符（v1.12.5）**：图片、文件、Office、音频、视频、Agent 产出的交付物都会写成一行
+  `[附件:…]` 记入 raw（不存字节，base64 丢弃）；`media_url` 指针进入索引，recall 命中返回 `media`；
+  带附件的消息不会被折叠。
 - **索引健康**：`memory_admin action=health` 报告 `INDEX_STALE` / `INDEX_SPEC_MISMATCH` /
   `POSTINGS_TRUNCATED` / `INDEX_EMPTY`，只读、不触发重建。
 - **图边模型**：边带 `kind` —— 同事件共现（`cooccur`）与相邻两天（`temporal`）；

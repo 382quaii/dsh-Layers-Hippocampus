@@ -149,6 +149,8 @@ export function projectEpisode({ episode, aliases, reinforcement = null, entityA
       .sort((a, b) => a.tag.localeCompare(b.tag)),
     lastReinforcedAt: reinforcement ? reinforcement.lastLogTime : null,
     reinforcementCount: reinforcement ? reinforcement.count : 0,
+    // v1.12.5: the attachment pointer travels with the event so recall can return it.
+    ...(episode.meta?.media ? { media: episode.meta.media } : {}),
   };
 }
 
