@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.6] — 2026-12-11
+
+**附件描述符进入 L1：按文件名/类型直接 `memory_recall`。**
+
+- 捕获路径识别带 `[附件:…]` 的回合，为其生成小型 L1 episode（`src/attachments.js`）：
+  - 标签：`attachment` + `file:<扩展名>`（无扩展名则 `attachment:<type>`）；
+  - 有绝对路径/URL 的图片/视频/音频/文档同时带 `media{url,type}` 指针；
+  - 内容只保留描述行 + `session/seq` 来源，不复制原回合正文；
+- 效果：`memory_recall text="架构图.png"` / `"报告.docx"` / `"demo.mp4"` 可直接命中，不必 `deep_raw`；
+- 纯函数、失败不影响捕获；raw 仍是唯一真相源；
+- 测试：`v11074` 三条（描述符→episode、按文件名召回、接线）；全套 **1018/1018**。
+
 ## [1.12.5] — 2026-12-11
 
 **附件适配（不止图片）：图片 / 文件 / Office / 音频 / 视频 / Agent 产出的交付物。**

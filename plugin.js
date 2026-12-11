@@ -54,6 +54,7 @@ import { createHandoffCoordinator, FORCE, HANDOFF_STATUS } from './src/handoff/c
 import { deliverNotice } from './src/handoff/notice.js';
 import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
 import { probeContextPeers } from './src/context/peerProbe.js';
+import { attachmentEpisodesFrom } from './src/attachments.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -95,7 +96,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.12.5',
+  version: '1.12.6',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3870,6 +3871,7 @@ export async function apply(ctx, rawConfig = {}) {
     // v1.10.14: the unsafe body is what runs on EVERY session event. It is registered
     // through `captureListener` below, which keeps a synchronous throw from reaching the
     // host's append (that is precisely how a whole turn disappeared on 2026-12-04).
+
     const captureListenerUnsafe = (session, event) => {
       if (!runtime.memory || runtime.phase !== 'ready') return;
       // v1.10.12 (R0): the one window in which a handoff must NOT write is the open
@@ -3931,6 +3933,22 @@ export async function apply(ctx, rawConfig = {}) {
         scheduleIdleFold(session);
       } catch (error) {
         /* folding must never break capture */
+      }
+      // v1.12.6: attachment descriptors also become L1 episodes (searchable by filename).
+      try {
+        const capturedTurn = turnFromSessionEvent(event);
+        const episodes = attachmentEpisodesFrom(capturedTurn, {
+          sessionId: session?.id ?? null,
+          seq: event?.seq ?? null,
+          now: memory.clock.now(),
+        });
+        for (const episode of episodes) {
+          runtime.memory.remember(episode).catch((error) => {
+            runtime.logger?.warn?.(`hippocampus: attachment episode failed: ${asMemoryError(error).code}`);
+          });
+        }
+      } catch {
+        /* attachment projection must never break capture */
       }
       runtime.memory
         .captureSessionEvent(session, event)
