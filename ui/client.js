@@ -166,6 +166,8 @@
         handoff: '/api/hippocampus/handoff',
         // Settings page: install the GitHub Orchestrator through the Host manager.
         orchestratorInstall: '/api/hippocampus/orchestrator/install',
+        // v1.13.0: first-run "收录本会话".
+        ingestSession: '/api/hippocampus/ingest-session',
         // v1.7.4: recent recall/capture events, used only to light up the graph.
         activity: '/api/hippocampus/activity',
       };
@@ -2773,7 +2775,7 @@
               background: 'rgba(127,127,127,0.04)',
             },
           },
-          h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 6 } }, step === 1 ? '移动到其他空间' : '二次确认 · 安全红线'),
+          h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 'var(--mem-3)' } }, step === 1 ? '移动到其他空间' : '二次确认 · 安全红线'),
           h(
             'div',
             { style: { ...labelStyle, marginBottom: 8 } },
@@ -2858,6 +2860,7 @@
         );
       }
 
+      
       function MemoryPanel() {
         // GLOBAL selection: one active space drives every read on this surface.
         const activeSpace = useActiveSpace();
@@ -3078,6 +3081,7 @@
             ),
           ),
           h('div', { 'data-panel-tab': 'overview', style: { display: panelTab === 'overview' ? 'block' : 'none' } },
+          h(SessionIngestCard, { sessionId: payload?.panel?.session?.sessionId ?? null }),
           h(
             'div',
             { style: { display: 'flex', gap: 'var(--mem-5)', flexWrap: 'wrap', alignItems: 'flex-start' } },
@@ -6122,3 +6126,66 @@ h(
     }
   }
 })();
+
+      /** v1.13.0: first-run "收录本会话" — choose layers, then import once. */
+      function SessionIngestCard({ sessionId }) {
+        const TARGETS = [
+          { id: 'raw', label: 'raw 原文' },
+          { id: 'tags', label: '标签（L1）' },
+          { id: 'diary', label: '日记（L1.5）' },
+          { id: 'monthly', label: '月记' },
+          { id: 'dream', label: 'Dream 蒸馏' },
+        ];
+        const [selected, setSelected] = React.useState({ tags: true });
+        const [busy, setBusy] = React.useState(false);
+        const [message, setMessage] = React.useState('');
+        const toggle = (id) => setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
+        const run = async () => {
+          const chosen = TARGETS.filter((target) => selected[target.id]).map((target) => target.id);
+          if (!sessionId) { setMessage('没有会话 id，无法收录'); return; }
+          if (chosen.length === 0) { setMessage('至少选择一层'); return; }
+          setBusy(true);
+          setMessage('');
+          try {
+            const response = await fetch(API.ingestSession, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId, targets: chosen }),
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || body.ok === false) {
+              setMessage('失败：' + (body.reason || body.error?.message || ('HTTP ' + response.status)));
+            } else {
+              setMessage('已收录 ' + body.turns + ' 回合：标签 ' + body.remembered + ' 条、raw ' + body.rawWritten + ' 条');
+            }
+          } catch (error) {
+            setMessage('失败：' + String(error?.message ?? error));
+          } finally {
+            setBusy(false);
+          }
+        };
+        return h(
+          'div',
+          { style: { ...cardStyle, marginTop: 'var(--mem-4)' } },
+          h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 6 } }, '收录本会话（首次使用）'),
+          h('div', { style: { ...labelStyle, marginBottom: 'var(--mem-2)' } }, '选择要把这次对话写进哪些层；raw 平时已自动记录，这里可以补录。'),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 'var(--mem-4)', flexWrap: 'wrap', marginBottom: 'var(--mem-3)' } },
+            ...TARGETS.map((target) =>
+              h(
+                'label',
+                { key: target.id, style: { display: 'inline-flex', gap: 'var(--mem-2)', alignItems: 'center', fontSize: 'var(--mem-fs-small)' } },
+                h('input', { type: 'checkbox', checked: selected[target.id] === true, onChange: () => toggle(target.id) }),
+                target.label,
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 'var(--mem-3)', alignItems: 'center', flexWrap: 'wrap' } },
+            h('button', { type: 'button', disabled: busy, onClick: run, style: smallButtonStyle }, busy ? '收录中…' : '开始收录'),
+            message ? h('span', { style: hintStyle }, message) : null,
+          ),
+        );
+      }

@@ -55,6 +55,8 @@ export const MEMORY_API = Object.freeze({
   handoff: '/api/hippocampus/handoff',
   // Settings-page button: install the GitHub Orchestrator through the Host manager.
   orchestratorInstall: '/api/hippocampus/orchestrator/install',
+  // v1.13.0: first-run "收录本会话" — choose layers and import an existing session.
+  ingestSession: '/api/hippocampus/ingest-session',
 });
 
 /** Only these keys may change over HTTP; anything else is rejected, not dropped. */
@@ -799,6 +801,31 @@ const configHandler = async (req, res) => {
     }
   };
 
+  // v1.13.0: first-run manual ingestion. POST { sessionId, targets: ['raw','tags','diary','monthly','dream'] }.
+  const ingestSessionHandler = async (req, res) => {
+    if (req.method !== 'POST') {
+      sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'use POST' } });
+      return;
+    }
+    try {
+      if (stateOf(runtime) !== 'ready') {
+        sendState(res, 503, runtime, { ok: false, error: asMemoryError(runtime.notReady('ingest')).toJSON() });
+        return;
+      }
+      const body = (await readJsonBody(req)) ?? {};
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+      if (!sessionId) {
+        sendState(res, 400, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'sessionId is required' } });
+        return;
+      }
+      const result = await runtime.memory.ingestSession({ sessionId, targets: body.targets });
+      sendState(res, result.ok ? 200 : 422, runtime, result);
+    } catch (error) {
+      log(`ingest-session failed: ${error?.message ?? error}`);
+      fail(res, 400, error, runtime);
+    }
+  };
+
   const configSchemaHandler = async (req, res) => {
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -826,6 +853,7 @@ const configHandler = async (req, res) => {
     { kind: 'exact', path: MEMORY_API.sessionReset, handler: sessionResetHandler },
     { kind: 'exact', path: MEMORY_API.handoff, handler: handoffHandler },
     { kind: 'exact', path: MEMORY_API.orchestratorInstall, handler: orchestratorInstallHandler },
+    { kind: 'exact', path: MEMORY_API.ingestSession, handler: ingestSessionHandler },
   ];
 }
 

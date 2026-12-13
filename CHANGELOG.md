@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.13.0] — 2026-12-13
+
+**首次使用「收录本会话」：勾选层位，一键把已有会话写进记忆。**
+
+- 面板总览新增卡片：raw 原文 / 标签（L1）/ 日记（L1.5）/ 月记 / Dream 蒸馏，多选后点「开始收录」；
+- 新接口 `POST /api/hippocampus/ingest-session`，新模块 `src/sessionIngest.js`：
+  - 读取该会话的 `session.v4.jsonl.zstd`，只收真实用户与助手正文（注入目录、system-reminder、工具噪声剔除）；
+  - `raw` → 逐回合补录到 raw 分片；`tags` → 逐条 remember 成 L1 episode；
+  - `diary` / `monthly` / `dream` → 触发一次维护（标签树 / 月记 / Dream）；
+- 结果回显：收录回合数、标签条数、raw 条数；单条失败不中断整次收录；
+- 解决“第一次用的人没有历史画像、又不知道调哪些工具”的冷启动问题；
+- 测试：`v11075` 四条（正文过滤 / zstd 会话读取 / 写入三层 / UI+路由接线）；全套 **1023/1023**。
+
 ## [1.12.8] — 2026-12-13
 
 **适配 DSH 0.3.0-rc.1：不再直接访问 `ctx.root`。**

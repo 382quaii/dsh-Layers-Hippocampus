@@ -44,7 +44,8 @@ import { foldRecords } from './index/buildIndex.js';
 import { Maintenance } from './maintenance.js';
 import { TagTreeCache, eventsFromIndex } from './tagTreeCache.js';
 import { inspectIndexHealth } from './health.js';
-import { exportTo7z, find7z } from './export7z.js';import {
+import { exportTo7z, find7z } from './export7z.js';
+import { INGEST_TARGETS, loadSessionTurns } from './sessionIngest.js';import {
   SUPER_TAG_THRESHOLD,
   degradeGhostHits,
   recall as runRecall,
@@ -3573,6 +3574,70 @@ export class Memory {
       indexDir: this.paths.index,
       now: this.clock.now(),
     });
+  }
+
+  /**
+   * v1.13.0: manual ingestion of an existing DSH session into chosen layers.
+   * First-run helper: the user clicks layer buttons instead of calling tools.
+   */
+  async ingestSession({ sessionId, targets = ['tags'], sessionsRoot = null } = {}) {
+    this.assertOpen();
+    const wanted = Array.isArray(targets) ? targets.filter((target) => INGEST_TARGETS.includes(target)) : [];
+    if (wanted.length === 0) {
+      throw invalidInput('ingest targets must include at least one of raw|tags|diary|monthly|dream', { targets });
+    }
+    const loaded = loadSessionTurns(sessionId, { sessionsRoot });
+    if (!loaded.turns || loaded.turns.length === 0) {
+      return { ok: false, reason: loaded.reason ?? 'no-turns', file: loaded.file, turns: 0 };
+    }
+    const sid = String(sessionId).slice(0, 8);
+    let rawWritten = 0;
+    let remembered = 0;
+    if (wanted.includes('raw')) {
+      for (const turn of loaded.turns.slice(0, 200)) {
+        try {
+          await this.raw.capture({
+            content: turn.text,
+            role: turn.role,
+            kind: 'ingest',
+            sessionId,
+            turnId: 'ingest_' + turn.seq + '_' + turn.role,
+            at: turn.at ?? undefined,
+            salience: 1,
+            force: true,
+          });
+          rawWritten += 1;
+        } catch {
+          /* one unreadable turn must not abort the import */
+        }
+      }
+    }
+    if (wanted.includes('tags')) {
+      for (const turn of loaded.turns.slice(0, 120)) {
+        try {
+          await this.remember({
+            content: String(turn.text).slice(0, 4000),
+            tags: ['ingest:session', 'session:' + sid],
+            salience: 0.55,
+            eventTime: turn.at ?? this.clock.now(),
+          });
+          remembered += 1;
+        } catch {
+          /* skip a single bad turn */
+        }
+      }
+    }
+    let maintenance = null;
+    if (wanted.some((target) => target === 'diary' || target === 'monthly' || target === 'dream')) {
+      const report = await this.maintain({ reason: 'manual-ingest' });
+      maintenance = {
+        tagTree: Boolean(report?.tagTree),
+        months: report?.months ?? null,
+        dream: report?.dream ?? null,
+        l2Merge: report?.l2Merge ?? null,
+      };
+    }
+    return { ok: true, file: loaded.file, targets: wanted, turns: loaded.turns.length, rawWritten, remembered, maintenance };
   }
 
   /**
