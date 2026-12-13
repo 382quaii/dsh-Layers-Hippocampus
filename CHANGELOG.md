@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.8] — 2026-12-13
+
+**适配 DSH 0.3.0-rc.1：不再直接访问 `ctx.root`。**
+
+- DSH 0.3 的 Cordis 收紧了 inject 契约：`include:hippocampus` 加载时报
+  `cannot get property "root" without inject`，插件整行 failed，`memory_admin` 等工具随之消失；
+- 修改：HostBridge 的事件总线与 capture 订阅都改用插件自身的 `ctx`（`session/event` 会正常冒泡），
+  与 0.3 下 whale-widget、batch-tool-calls 等插件的写法一致；
+- 验证：宿主 reload 后 `include:hippocampus` 回到 **active**，`memory_admin action=health`
+  返回 `ok:true`（events 898、activeTags 123、spec 2）；
+- 测试：全套 **1019/1019**。
+
 ## [1.12.7] — 2026-12-11
 
 **附件类型推断补齐：音频、压缩包、mime-only 文件也要能按名/类召回。**

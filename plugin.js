@@ -96,7 +96,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.12.7',
+  version: '1.12.8',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3412,7 +3412,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
    * only needs a plain `{on, off}` seam, so tests inject a MockHostEnvironment.
    */
   runtime.hostBridge = new HostBridge({
-    bus: ctx?.root ?? ctx ?? null,
+    bus: ctx ?? null,
     clock: () => memory.clock.now(),
     logger: ctx?.logger ?? null,
     getConfig: () => runtime.config,
@@ -3974,7 +3974,7 @@ export async function apply(ctx, rawConfig = {}) {
         runtime.noteCrash?.('session/event', error);
       }
     };
-    const bus = ctx.root ?? ctx;
+    const bus = ctx;
     // v1.10.15 —— 持久化自愈（2026-12-04 现场）。
     //
     // 宿主 `dsh-session-persistence-jsonl` 的 live 写入是“缓冲 + 200ms 批量排空”：
