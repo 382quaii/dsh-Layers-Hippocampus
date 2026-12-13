@@ -4,6 +4,15 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.13.2] — 2026-12-13
+
+**修复「收录本会话」返回 `session-not-found`。**
+
+- 面板传的会话 id 可能带 `session-` 前缀，而存储目录也以 `session-` 开头；
+  旧逻辑再拼一次，变成 `session-session-…`，永远找不到；
+- `findSessionDir` 现在同时接受裸 uuid 与存储名；标签里的 session 前缀也会剥掉；
+- 已用真实会话目录验证：带前缀/不带前缀都返回 2 条正文，单测覆盖两种形式；全套 **1023/1023**。
+
 ## [1.13.1] — 2026-12-13
 
 **修复面板 `React is not defined`（SessionIngestCard 作用域）。**

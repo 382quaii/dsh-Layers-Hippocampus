@@ -96,7 +96,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.13.1',
+  version: '1.13.2',
   spaces: true,
   memories: true,
   transferConsent: true,

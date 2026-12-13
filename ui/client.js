@@ -18,6 +18,7 @@
  * most `config.graphMaxEdges` edges and never sorts client-side.
  */
 
+/* v1.13.1 scope fix */
 (function bootstrapHippocampusClient() {
   'use strict';
 

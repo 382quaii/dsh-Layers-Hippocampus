@@ -3590,7 +3590,7 @@ export class Memory {
     if (!loaded.turns || loaded.turns.length === 0) {
       return { ok: false, reason: loaded.reason ?? 'no-turns', file: loaded.file, turns: 0 };
     }
-    const sid = String(sessionId).slice(0, 8);
+    const sid = String(sessionId).replace(/^session-/, '').slice(0, 8);
     let rawWritten = 0;
     let remembered = 0;
     if (wanted.includes('raw')) {

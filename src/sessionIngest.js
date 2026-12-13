@@ -54,7 +54,9 @@ export function collectSessionTurns(events = []) {
 }
 
 function findSessionDir(root, sessionId) {
-  const target = `session-${sessionId}`;
+  // Accept both the bare uuid and the storage form (session-<uuid>).
+  const raw = String(sessionId ?? '').trim();
+  const names = new Set([raw, raw.startsWith('session-') ? raw : `session-${raw}`]);
   const queue = [{ dir: root, depth: 0 }];
   while (queue.length > 0) {
     const { dir, depth } = queue.shift();
@@ -68,7 +70,7 @@ function findSessionDir(root, sessionId) {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       const full = path.join(dir, entry.name);
-      if (entry.name === target) return full;
+      if (names.has(entry.name)) return full;
       queue.push({ dir: full, depth: depth + 1 });
     }
   }

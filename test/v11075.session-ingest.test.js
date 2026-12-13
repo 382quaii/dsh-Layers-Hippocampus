@@ -51,6 +51,8 @@ test('v11075 loadSessionTurns reads a zstd session log', () => {
     assert.equal(loaded.reason, null);
     assert.equal(loaded.turns.length, 2);
     assert.equal(loadSessionTurns('missing', { sessionsRoot: root }).reason, 'session-not-found');
+    // The storage dir is `session-<uuid>`; both forms must resolve.
+    assert.equal(loadSessionTurns('session-abc123', { sessionsRoot: root }).turns.length, 2);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
