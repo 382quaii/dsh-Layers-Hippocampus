@@ -4,6 +4,15 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.13.1] — 2026-12-13
+
+**修复面板 `React is not defined`（SessionIngestCard 作用域）。**
+
+- v1.13.0 把「收录本会话」组件追加到了 client 模块末尾（工厂函数外），它引用的 `React`
+  不在作用域里，导致整个海马体面板渲染失败；
+- 组件移回工厂作用域内（与 MemoryPanel 同级），功能不变；
+- 测试：hook-order 两条 + 全套 **1023/1023**。
+
 ## [1.13.0] — 2026-12-13
 
 **首次使用「收录本会话」：勾选层位，一键把已有会话写进记忆。**
