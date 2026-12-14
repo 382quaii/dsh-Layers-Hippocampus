@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.3] — 2026-12-14
+
+**红盾落地：register `ctx.tools.guard()` monotonic guard for hard lessons.**
+
+- 新模块 `src/lessonGate.js`：hard 标签 `lesson:npm-publish` 触发确定性检查——
+  shell 类工具（pwsh/bash/run_code…）的调用文本里若出现 `npm|pnpm|yarn … publish` 并带
+  `--otp` 或 `--cache` / `NPM_CONFIG_CACHE=` → 返回拒绝理由（同步、不可被后续 listener 推翻）；
+  正常 `npm publish --access public` 放行；非 shell 工具、非 publish 命令不动；
+- `plugin.js` apply 末尾：`if (typeof ctx.tools?.guard === 'function') disposers.push(ctx.tools.guard(...))`，
+  守卫读取 `memory.hardLessonTags()`（5 分钟缓存 ledger，仅 hard 标签生效）；
+- 这是单调 guard（在 `tools/pre-execute` 之后），不是可被覆盖的 ask；
+- 测试：`v11078` 三条；全套待跑。
+- 来源：上游 `dsh-tools` README（`ctx.tools.guard`）、extension-cookbook「permission-gate」示例、
+  `auto-review` 的 prepended pre-execute listener 先例。
+
 ## [1.14.2] — 2026-12-14
 
 **证据带上来源会话（sessionId provenance）。**

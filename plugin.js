@@ -55,6 +55,7 @@ import { deliverNotice } from './src/handoff/notice.js';
 import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
 import { probeContextPeers } from './src/context/peerProbe.js';
 import { attachmentEpisodesFrom } from './src/attachments.js';
+import { evaluateHardLessonGate } from './src/lessonGate.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -96,7 +97,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.14.2',
+  version: '1.14.3',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5309,6 +5310,13 @@ export async function apply(ctx, rawConfig = {}) {
     timer.unref?.();
 
     runtime.start();
+    // v1.14.3: hard-lesson red shield. A monotonic tools.guard runs after
+    // tools/pre-execute/approval; a returned reason cannot be overridden later.
+    if (typeof ctx.tools?.guard === 'function') {
+      disposers.push(
+        ctx.tools.guard((execution) => evaluateHardLessonGate(execution, memory.hardLessonTags())),
+      );
+    }
     if (config.autoMaintainOnBoot) {
       // Not awaited: boot maintenance must not delay READY, and runMaintenance
       // refuses until the phase is ready anyway.

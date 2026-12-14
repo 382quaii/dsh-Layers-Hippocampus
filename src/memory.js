@@ -3582,6 +3582,19 @@ export class Memory {
     return ledger;
   }
 
+  /** v1.14.3: hard lesson tags for tool gates (same 5-minute cache as the prompt block). */
+  hardLessonTags() {
+    const now = this.clock.now();
+    if (!this._lessonsCache || now - this._lessonsCache.at > 5 * 60_000) {
+      try {
+        this._lessonsCache = { at: now, ledger: this.lessonLedger() };
+      } catch {
+        return new Set();
+      }
+    }
+    return new Set((this._lessonsCache.ledger.rules || []).filter((rule) => rule.hard).map((rule) => rule.tag));
+  }
+
   /** Compact hard-rule block injected every prompt (cached 5 minutes). */
   hardLessonsText() {
     const now = this.clock.now();
