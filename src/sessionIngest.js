@@ -106,6 +106,17 @@ export function listSessions({ sessionsRoot = null, limit = 100 } = {}) {
       const file = path.join(wp, entry.name, 'session.v4.jsonl.zstd');
       try {
         const stat = fs.statSync(file);
+        // v1.13.5: skip empty "shell" sessions (e.g. _no-cwd probes: ~278-321 B, no turns).
+        // Only tiny files are decompressed for the check; big logs are never loaded here.
+        if (stat.size < 4096) {
+          try {
+            const probe = zlib.zstdDecompressSync(fs.readFileSync(file)).toString('utf8');
+            const events = probe.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+            if (collectSessionTurns(events).length === 0) continue;
+          } catch {
+            continue;
+          }
+        }
         found.push({
           id: bare,
           dirName: entry.name,

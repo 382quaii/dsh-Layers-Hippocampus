@@ -2919,7 +2919,7 @@
             h(
               'select',
               { value: picked, onChange: (event) => setPicked(event.target.value), style: { ...smallButtonStyle, maxWidth: '100%' } },
-              (picked === sessionId && sessionId ? [h('option', { key: 'current', value: sessionId }, '当前会话（' + String(sessionId).slice(0, 8) + '）')] : []),
+              (picked === sessionId && sessionId ? [h('option', { key: 'current', value: sessionId }, '当前会话（' + String(sessionId).replace(/^session-/, '').slice(0, 8) + '）')] : []),
               ...sessions.filter((item) => item.id !== sessionId).map((item) =>
                 h('option', { key: item.id, value: item.id }, (item.workspace ? item.workspace + ' · ' : '') + new Date(item.updatedAt).toLocaleString() + ' · ' + item.id.slice(0, 8)),
               ),

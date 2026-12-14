@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.13.5] — 2026-12-14
+
+**会话选择器清理：过滤空壳会话 + 当前会话显示去前缀。**
+
+- `_no-cwd` 下 9 个会话都是 278–321 B 的空壳（无 title、无 user/assistant 回合），
+  是早期测试/探针（无 cwd 启动）留下的残渣；`listSessions` 对 <4KB 的文件解压检查，
+  0 回合直接不列出（实测 `_no-cwd` 全部消失，列表 47 个有效会话）；
+- 当前会话标签从 `当前会话（session-）` 改为 `当前会话（<uuid 前 8 位>）`；
+- 全套 **1023/1023**。
+
 ## [1.13.4] — 2026-12-14
 
 **「收录本会话」加会话选择（像 dsh-context 一样选会话）。**
