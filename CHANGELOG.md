@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.1] — 2026-12-14
+
+**教训注入修正：只有显式 hard 才常驻；条款摘要取“规则句”而不是最新状态笔记。**
+
+- 自动 hard 规则（≥3 条/跨≥2 天）把 `lesson:diagnosis`（方法论）也升成了 hard → 撤销，
+  **只有 `HARD_LESSON_TAGS` 里显式加冕的才 hard**（目前仅 `lesson:npm-publish`）；
+- 常驻块里的文字改为从根记录里提取“含 不要/禁止/必须/绝不/绝对不能/只能”的规则句
+  （最多两句）——npm 现在显示的是「不要自己编 OTP。不要覆盖 NPM_CONFIG_CACHE / --cache」，
+  而不是 11-30 的版本状态笔记；
+- `lesson:diagnosis` 回到 confirmed（走 recall），不占常驻块；
+- 测试：`v11076` 四条，全套 **1027/1027**。
+
 ## [1.14.0] — 2026-12-14
 
 **教训层（procedural lessons）：独立账本 + 证据计数 + L3 隔离 + hard 教训常驻注入。**

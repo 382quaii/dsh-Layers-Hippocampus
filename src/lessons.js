@@ -66,9 +66,25 @@ export function buildLessonLedger(events = [], { now = Date.now() } = {}) {
     const evidenceIds = [...group.evidence.keys()];
     const count = evidenceIds.length;
     const dayCount = days.filter((day) => day !== 'unknown').length;
-    const hard = HARD_LESSON_TAGS.has(group.tag) || (count >= 3 && dayCount >= 2);
+    // v1.14.0: auto-hardening by count proved unsafe (diagnosis hit 3 roots/2 days but is
+    // a methodology, not a hard rule). Only explicitly crowned tags are hard for now.
+    const hard = HARD_LESSON_TAGS.has(group.tag);
     const status = hard ? 'hard' : count >= 2 ? 'confirmed' : 'candidate';
-    group.texts.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    // Oldest-first: the original correction usually states the rule most sharply.
+    group.texts.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const directives = [];
+    for (const entry of group.texts) {
+      for (const piece of entry.content.split(/(?<=[。；;！!])|\n/)) {
+        const snippet = piece.trim();
+        if (!snippet || snippet.length < 8 || snippet.length > 220) continue;
+        if (!/(不要|禁止|必须|绝不|不得|切记|绝对不能|只能)/.test(snippet)) continue;
+        if (directives.some((known) => known.includes(snippet) || snippet.includes(known))) continue;
+        directives.push(snippet);
+        if (directives.length >= 2) break;
+      }
+      if (directives.length >= 2) break;
+    }
+    const fallback = [...group.texts].sort((a, b) => b.content.length - a.content.length)[0]?.content ?? '';
     return {
       tag: group.tag,
       status,
@@ -79,7 +95,7 @@ export function buildLessonLedger(events = [], { now = Date.now() } = {}) {
       derivedRecords: group.derived,
       pinned: group.pinned,
       lastDay: days.length > 0 ? days[days.length - 1] : null,
-      title: (group.texts[0]?.content ?? '').slice(0, 140),
+      title: (directives.length > 0 ? directives.join(' ') : fallback).slice(0, 320),
     };
   });
   rules.sort((a, b) => Number(b.hard) - Number(a.hard) || b.evidenceCount - a.evidenceCount || a.tag.localeCompare(b.tag));
