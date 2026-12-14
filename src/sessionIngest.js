@@ -54,9 +54,10 @@ export function collectSessionTurns(events = []) {
 }
 
 function findSessionDir(root, sessionId) {
-  // Accept both the bare uuid and the storage form (session-<uuid>).
+  // Accept every spelling seen in the wild: bare uuid, session-<uuid>, or the reverse.
   const raw = String(sessionId ?? '').trim();
-  const names = new Set([raw, raw.startsWith('session-') ? raw : `session-${raw}`]);
+  const bare = raw.replace(/^session-/, '');
+  const names = new Set([raw, bare, `session-${bare}`]);
   const queue = [{ dir: root, depth: 0 }];
   while (queue.length > 0) {
     const { dir, depth } = queue.shift();
@@ -75,6 +76,50 @@ function findSessionDir(root, sessionId) {
     }
   }
   return null;
+}
+
+/**
+ * v1.13.4: list sessions that can be ingested (like dsh-context's session picker).
+ * Reads the DSH session store; returns newest first: { id, dirName, workspace, updatedAt, sizeBytes }.
+ */
+export function listSessions({ sessionsRoot = null, limit = 100 } = {}) {
+  const root = sessionsRoot ?? path.join(os.homedir(), '.dsh', 'sessions');
+  const found = [];
+  let workspaces = [];
+  try {
+    workspaces = fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  } catch {
+    return [];
+  }
+  for (const workspace of workspaces) {
+    const wp = path.join(root, workspace.name);
+    let entries = [];
+    try {
+      entries = fs.readdirSync(wp, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const bare = entry.name.replace(/^session-/, '');
+      if (!/^[A-Za-z0-9._-]{4,}$/.test(bare)) continue;
+      const file = path.join(wp, entry.name, 'session.v4.jsonl.zstd');
+      try {
+        const stat = fs.statSync(file);
+        found.push({
+          id: bare,
+          dirName: entry.name,
+          workspace: workspace.name.replace(/^--|--$/g, ''),
+          updatedAt: stat.mtimeMs,
+          sizeBytes: stat.size,
+        });
+      } catch {
+        /* an empty/incomplete session dir is not listed */
+      }
+    }
+  }
+  found.sort((a, b) => b.updatedAt - a.updatedAt);
+  return found.slice(0, Math.max(1, Math.min(500, Number(limit) || 100)));
 }
 
 /** Read a session's turns from the DSH session store. Returns `{turns, file, reason}`. */

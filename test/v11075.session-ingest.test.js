@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import zlib from 'node:zlib';
 
-import { collectSessionTurns, loadSessionTurns } from '../src/sessionIngest.js';
+import { collectSessionTurns, listSessions, loadSessionTurns } from '../src/sessionIngest.js';
 import { makeMemory, T0 } from './helpers.js';
 
 const EVENTS = [
@@ -53,6 +53,9 @@ test('v11075 loadSessionTurns reads a zstd session log', () => {
     assert.equal(loadSessionTurns('missing', { sessionsRoot: root }).reason, 'session-not-found');
     // The storage dir is `session-<uuid>`; both forms must resolve.
     assert.equal(loadSessionTurns('session-abc123', { sessionsRoot: root }).turns.length, 2);
+    const listed = listSessions({ sessionsRoot: root });
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].id, 'abc123');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -89,6 +92,8 @@ test('v11075 the panel exposes the ingest card and route', () => {
   const client = fs.readFileSync(new URL('../ui/client.js', import.meta.url), 'utf8');
   assert.match(client, /function SessionIngestCard\(/);
   assert.match(client, /API\.ingestSession/);
+  assert.match(client, /API\.ingestSessions/);
+  assert.match(client, /选择会话/);
   const route = fs.readFileSync(new URL('../src/webRoutes.js', import.meta.url), 'utf8');
   assert.match(route, /ingestSession: '\/api\/hippocampus\/ingest-session'/);
   assert.match(route, /runtime\.memory\.ingestSession\(/);

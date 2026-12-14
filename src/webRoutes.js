@@ -25,6 +25,7 @@
  */
 
 import { ErrorCodes, MemoryError, asMemoryError, invalidInput } from './errors.js';
+import { listSessions } from './sessionIngest.js';
 
 export const MEMORY_API = Object.freeze({
   stats: '/api/hippocampus/stats',
@@ -57,6 +58,7 @@ export const MEMORY_API = Object.freeze({
   orchestratorInstall: '/api/hippocampus/orchestrator/install',
   // v1.13.0: first-run "收录本会话" — choose layers and import an existing session.
   ingestSession: '/api/hippocampus/ingest-session',
+  ingestSessions: '/api/hippocampus/ingest-sessions',
 });
 
 /** Only these keys may change over HTTP; anything else is rejected, not dropped. */
@@ -801,6 +803,21 @@ const configHandler = async (req, res) => {
     }
   };
 
+  // v1.13.4: list candidate sessions for the picker.
+  const ingestSessionsHandler = async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'use GET' } });
+      return;
+    }
+    const sessions = listSessions({ limit: 100 }).map((session) => ({
+      id: session.id,
+      workspace: session.workspace,
+      updatedAt: session.updatedAt,
+      sizeBytes: session.sizeBytes,
+    }));
+    sendState(res, 200, runtime, { ok: true, sessions });
+  };
+
   // v1.13.0: first-run manual ingestion. POST { sessionId, targets: ['raw','tags','diary','monthly','dream'] }.
   const ingestSessionHandler = async (req, res) => {
     if (req.method !== 'POST') {
@@ -854,6 +871,7 @@ const configHandler = async (req, res) => {
     { kind: 'exact', path: MEMORY_API.handoff, handler: handoffHandler },
     { kind: 'exact', path: MEMORY_API.orchestratorInstall, handler: orchestratorInstallHandler },
     { kind: 'exact', path: MEMORY_API.ingestSession, handler: ingestSessionHandler },
+    { kind: 'exact', path: MEMORY_API.ingestSessions, handler: ingestSessionsHandler },
   ];
 }
 

@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.13.4] — 2026-12-14
+
+**「收录本会话」加会话选择（像 dsh-context 一样选会话）。**
+
+- 卡片新增「选择会话」下拉：列出 DSH 存储里的会话（工作区 · 更新时间 · id 前 8 位），默认当前会话，可选其它会话收录；
+- 新接口 GET /api/hippocampus/ingest-sessions → listSessions() 扫描 sessions 目录（裸 uuid 或 session-<uuid> 目录都识别）；
+- 修复 session-not-found：DSH 0.3 的会话目录名有的不带 session- 前缀，旧匹配只认 session-<uuid>，现在三种写法都接受；
+- 面板仍只保留 Dream 一个勾选：raw / 标签 / 日记 / 月记自动一起上；
+- 测试：全套 **1023/1023**。
+
 ## [1.13.3] — 2026-12-14
 
 **「收录本会话」去掉多余勾选 + 全量精准收录。**

@@ -169,6 +169,7 @@
         orchestratorInstall: '/api/hippocampus/orchestrator/install',
         // v1.13.0: first-run "收录本会话".
         ingestSession: '/api/hippocampus/ingest-session',
+        ingestSessions: '/api/hippocampus/ingest-sessions',
         // v1.7.4: recent recall/capture events, used only to light up the graph.
         activity: '/api/hippocampus/activity',
       };
@@ -2869,17 +2870,30 @@
         const [selected, setSelected] = React.useState({ dream: false });
         const [busy, setBusy] = React.useState(false);
         const [message, setMessage] = React.useState('');
+        const [sessions, setSessions] = React.useState([]);
+        const [picked, setPicked] = React.useState(sessionId || '');
+        React.useEffect(() => {
+          let alive = true;
+          fetch(API.ingestSessions).then((r) => r.json()).then((body) => {
+            if (!alive || !body || body.ok === false) return;
+            const list = Array.isArray(body.sessions) ? body.sessions : [];
+            setSessions(list);
+            setPicked((current) => current || (list[0] ? list[0].id : ''));
+          }).catch(() => {});
+          return () => { alive = false; };
+        }, []);
         const toggle = (id) => setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
         const run = async () => {
           const chosen = ['raw', 'tags', 'diary', 'monthly', ...TARGETS.filter((target) => selected[target.id]).map((target) => target.id)];
-          if (!sessionId) { setMessage('没有会话 id，无法收录'); return; }
+          const targetSession = picked || sessionId;
+          if (!targetSession) { setMessage('没有选择会话，无法收录'); return; }
           setBusy(true);
           setMessage('');
           try {
             const response = await fetch(API.ingestSession, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ sessionId, targets: chosen }),
+              body: JSON.stringify({ sessionId: targetSession, targets: chosen }),
             });
             const body = await response.json().catch(() => ({}));
             if (!response.ok || body.ok === false) {
@@ -2898,6 +2912,19 @@
           { style: { ...cardStyle, marginTop: 'var(--mem-4)' } },
           h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 6 } }, '收录本会话（首次使用）'),
           h('div', { style: { ...labelStyle, marginBottom: 'var(--mem-2)' } }, 'raw、标签、日记、月记默认一起收录（不花 token）；只有 Dream 蒸馏需要单独勾选。'),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 'var(--mem-2)', alignItems: 'center', flexWrap: 'wrap', marginBottom: 'var(--mem-3)' } },
+            h('span', { style: labelStyle }, '选择会话：'),
+            h(
+              'select',
+              { value: picked, onChange: (event) => setPicked(event.target.value), style: { ...smallButtonStyle, maxWidth: '100%' } },
+              (picked === sessionId && sessionId ? [h('option', { key: 'current', value: sessionId }, '当前会话（' + String(sessionId).slice(0, 8) + '）')] : []),
+              ...sessions.filter((item) => item.id !== sessionId).map((item) =>
+                h('option', { key: item.id, value: item.id }, (item.workspace ? item.workspace + ' · ' : '') + new Date(item.updatedAt).toLocaleString() + ' · ' + item.id.slice(0, 8)),
+              ),
+            ),
+          ),
           h(
             'div',
             { style: { display: 'flex', gap: 'var(--mem-4)', flexWrap: 'wrap', marginBottom: 'var(--mem-3)' } },

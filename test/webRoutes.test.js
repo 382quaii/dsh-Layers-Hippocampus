@@ -318,6 +318,7 @@ test('registerMemoryRoutes registers the full route table and disposes it, or re
     MEMORY_API.handoff,
     MEMORY_API.orchestratorInstall,
     MEMORY_API.ingestSession,
+    MEMORY_API.ingestSessions,
   ]);
   assert.ok(registered.every((route) => route.kind === 'exact'));
   result.dispose();
@@ -330,6 +331,7 @@ test('registerMemoryRoutes registers the full route table and disposes it, or re
       MEMORY_API.activity,
       MEMORY_API.handoff,
       MEMORY_API.ingestSession,
+      MEMORY_API.ingestSessions,
       MEMORY_API.layers,
       MEMORY_API.stores,
       MEMORY_API.memories,
