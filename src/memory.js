@@ -44,6 +44,7 @@ import { foldRecords } from './index/buildIndex.js';
 import { Maintenance } from './maintenance.js';
 import { TagTreeCache, eventsFromIndex } from './tagTreeCache.js';
 import { inspectIndexHealth } from './health.js';
+import { buildLessonLedgerFromDir, renderHardLessons } from './lessons.js';
 import { exportTo7z, find7z } from './export7z.js';
 import { INGEST_TARGETS, loadSessionTurns } from './sessionIngest.js';import {
   SUPER_TAG_THRESHOLD,
@@ -3567,6 +3568,33 @@ export class Memory {
    * v1.11.27 (P13.4): index health — stale / spec-mismatch / truncation / empty.
    * Read-only; never triggers a rebuild.
    */
+  /**
+   * v1.14.0: procedural-lesson ledger (separate from L3). Independent evidence only;
+   * derived L2/Dream records never count again. Written to state/lessons.json.
+   */
+  lessonLedger() {
+    const ledger = buildLessonLedgerFromDir(this.paths.log, { now: this.clock.now() });
+    try {
+      fs.writeFileSync(path.join(this.paths.state, 'lessons.json'), `${JSON.stringify(ledger, null, 2)}\n`, 'utf8');
+    } catch {
+      /* the ledger is advisory; never block a prompt on a write failure */
+    }
+    return ledger;
+  }
+
+  /** Compact hard-rule block injected every prompt (cached 5 minutes). */
+  hardLessonsText() {
+    const now = this.clock.now();
+    if (!this._lessonsCache || now - this._lessonsCache.at > 5 * 60_000) {
+      try {
+        this._lessonsCache = { at: now, ledger: this.lessonLedger() };
+      } catch {
+        return '';
+      }
+    }
+    return renderHardLessons(this._lessonsCache.ledger);
+  }
+
   checkIndexHealth() {
     return inspectIndexHealth({
       view: this.indexManager.snapshot(),

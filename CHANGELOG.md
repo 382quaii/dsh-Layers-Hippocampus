@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.0] — 2026-12-14
+
+**教训层（procedural lessons）：独立账本 + 证据计数 + L3 隔离 + hard 教训常驻注入。**
+
+- 新模块 `src/lessons.js`：扫日志里 `lesson:*` / `rule:*` 生成独立账本 `state/lessons.json`；
+  - 只把**独立根记录**计入证据；`l2_merged` / `dream` 派生记录只计数不算证据；
+  - 证据跨 ≥2 天且 ≥3 条 → hard；≥2 条 → confirmed；否则 candidate；`lesson:npm-publish` 显式定 hard；
+- **L3 隔离**：`tempSemantic.adjudicate` 对 lesson/rule 标签直接 purge、永不晋升 L3，
+  不再占语义层 100 个位置（当前审计：L3 为空，L2.5 有 2 条 npm 候选已被拦）；
+- **常驻注入**：prompt 每次附带 `[Hard Lessons · 必须遵守，不依赖 recall]` 短块（≤900 字，5 分钟缓存），
+  只放 hard 教训（现为 npm-publish）；soft/confirmed 仍走 recall；
+- 测试：`v11076` 四条（证据计数 / hard 判定 / ledger+注入 / L2.5 拦截）；全套 **1027/1027**；
+- 未完：sessionId 证据字段与工具调用前硬拦截（下一步）。
+
 ## [1.13.5] — 2026-12-14
 
 **会话选择器清理：过滤空壳会话 + 当前会话显示去前缀。**

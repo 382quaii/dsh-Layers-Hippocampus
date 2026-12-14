@@ -96,7 +96,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.13.5',
+  version: '1.14.0',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1622,8 +1622,16 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       // v1.7.1: task mode adds ONE current-state line, last in the prompt. It answers
       // "where am I now" (repo HEAD, window pressure), which memory cannot answer.
       const stateLine = taskMode ? runtime.statePointerText() : '';
+      // v1.14.0: hard lessons are always present (not subject to recall).
+      let hardLessons = '';
+      try {
+        hardLessons = runtime.memory.hardLessonsText?.() ?? '';
+      } catch {
+        hardLessons = '';
+      }
       return (
         composePrompt({ rules, activeTask: activeTaskBlock, blocks, hints, pointers, stateLine }) +
+        (hardLessons ? `\n${hardLessons}` : '') +
         marker +
         (coldStart ? `\n${coldStart}` : '')
       );

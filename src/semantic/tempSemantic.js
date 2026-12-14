@@ -284,6 +284,13 @@ export class TempSemanticStore {
       const windowStart = expiresAt - windowMs;
       const reinforcedInWindow = entry.lastHitAt >= windowStart;
       const aggregationConfirmed = entry.hitCount >= 2;
+      // v1.14.0: lessons have their own procedural layer (state/lessons.json). They
+      // never promote into L3's 100-entry semantic LRU, even when reinforced.
+      const lessonTags = Array.isArray(entry.tags) ? entry.tags.filter((tag) => /^(lesson|rule):/.test(String(tag))) : [];
+      if (lessonTags.length > 0) {
+        purged.push(entry.tempId);
+        continue;
+      }
 
       if (reinforcedInWindow && aggregationConfirmed) {
         // v1.5.6: promotion must never write untagged L3 (dead knowledge). Entry tags
