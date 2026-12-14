@@ -96,7 +96,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.14.1',
+  version: '1.14.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -3750,7 +3750,10 @@ export async function apply(ctx, rawConfig = {}) {
         execute: (args, context) => {
           const name = String(definition.name ?? '').replace(`${config.toolPrefix}_`, '');
           if (name) runtime.toolUsage.counts.set(name, (runtime.toolUsage.counts.get(name) ?? 0) + 1);
-          return definition.execute(args, context);
+          // v1.14.2: remember which session produced a memory (evidence provenance).
+          const sourceSession =
+            context?.sessionId ?? context?.session?.id ?? context?.session?.sessionId ?? context?.agent?.sessionId ?? null;
+          return definition.execute(sourceSession ? { ...args, __sourceSession: sourceSession } : args, context);
         },
       };
       disposers.push(ctx.tools.register(counted));
@@ -5406,13 +5409,17 @@ function injectRecall(runtime, result) {
 }
 
 async function memory_remember(runtime, args, media = {}) {
+  // v1.14.2: attach the calling session as evidence provenance (never overwrite caller meta).
+  const sourceSession = typeof args.__sourceSession === 'string' && args.__sourceSession ? args.__sourceSession : null;
+  const baseMeta = args.meta && typeof args.meta === 'object' && !Array.isArray(args.meta) ? args.meta : null;
+  const meta = sourceSession ? { ...(baseMeta ?? {}), sourceSession } : args.meta;
   return runtime.memory.remember({
     content: args.content,
     happenedAt: args.happened_at,
     tags: args.tags,
     salience: args.salience,
     entity: args.entity,
-    meta: args.meta,
+    meta,
     idempotencyKey: args.idempotency_key,
     dedupe: args.dedupe,
     isTransientTrend: args.is_transient_trend,

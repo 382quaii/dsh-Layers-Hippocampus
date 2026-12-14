@@ -48,7 +48,7 @@ export function buildLessonLedger(events = [], { now = Date.now() } = {}) {
     const id = event?.event_id ?? event?.eventId ?? null;
     const date = dayOf(event);
     for (const tag of tags) {
-      if (!groups.has(tag)) groups.set(tag, { tag, derived: 0, pinned: false, evidence: new Map(), texts: [] });
+      if (!groups.has(tag)) groups.set(tag, { tag, derived: 0, pinned: false, evidence: new Map(), sessions: new Set(), texts: [] });
       const group = groups.get(tag);
       if (meta.pinned || meta.merged_pinned) group.pinned = true;
       if (derived) {
@@ -56,6 +56,9 @@ export function buildLessonLedger(events = [], { now = Date.now() } = {}) {
         continue;
       }
       if (id) group.evidence.set(id, date);
+      // v1.14.2: session provenance (when present) — distinct sessions are stronger
+      // evidence than distinct calendar days; older records fall back to days only.
+      if (meta.sourceSession) group.sessions.add(String(meta.sourceSession));
       const content = String(event?.content ?? '').replace(/\s+/g, ' ').trim();
       if (content) group.texts.push({ date, content });
     }
@@ -91,6 +94,7 @@ export function buildLessonLedger(events = [], { now = Date.now() } = {}) {
       hard,
       evidenceCount: count,
       evidenceDays: dayCount,
+      evidenceSessions: group.sessions.size,
       evidenceIds,
       derivedRecords: group.derived,
       pinned: group.pinned,
@@ -143,7 +147,9 @@ export function renderHardLessons(ledger, { maxChars = 900 } = {}) {
   if (hard.length === 0) return '';
   const lines = ['[Hard Lessons · 必须遵守，不依赖 recall]'];
   for (const rule of hard) {
-    lines.push(`- ${rule.tag}（证据 ${rule.evidenceCount} 条/跨 ${rule.evidenceDays} 天）: ${rule.title}`);
+    lines.push(
+      `- ${rule.tag}（证据 ${rule.evidenceCount} 条/跨 ${rule.evidenceDays} 天${rule.evidenceSessions > 0 ? `/会话 ${rule.evidenceSessions}` : ''}）: ${rule.title}`,
+    );
   }
   return lines.join('\n').slice(0, maxChars);
 }

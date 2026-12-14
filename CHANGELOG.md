@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.2] — 2026-12-14
+
+**证据带上来源会话（sessionId provenance）。**
+
+- `ctx.tools.register` 的 execute wrapper 从调用上下文取 `sessionId`（`context.sessionId / context.session.id / context.agent.sessionId`），以 `__sourceSession` 传入 `memory_remember`；
+- `memory_remember` 把它合并进 `meta.sourceSession`（不覆盖调用方已有 meta）；
+- 教训账本新增 `evidenceSessions`：独立根记录里不同 sourceSession 的个数（旧记录无该字段 → 0，退回按天数）；
+- 常驻块显示 `证据 N 条/跨 D 天/会话 S`（有会话数据时）；
+- 测试：`v11077` 两条；全套 **1029/1029**。
+- 未完：工具调用前 hard 拦截（需 DSH 的 pre-tool hook，下一步）。
+
 ## [1.14.1] — 2026-12-14
 
 **教训注入修正：只有显式 hard 才常驻；条款摘要取“规则句”而不是最新状态笔记。**
