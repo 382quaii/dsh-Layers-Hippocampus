@@ -36,6 +36,7 @@ test('v11078 memory exposes hardLessonTags and plugin registers the monotonic gu
     cleanup();
   }
   const plugin = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
-  assert.match(plugin, /ctx\.tools\.guard\(\(execution\) => evaluateHardLessonGate\(execution, memory\.hardLessonTags\(\)\)\)/);
+  assert.match(plugin, /ctx\.tools\.guard\(\(execution\) => \{/);
+  assert.match(plugin, /evaluateHardLessonGate\(execution, runtime\.memory\.hardLessonTags\(\)\)/);
   assert.match(plugin, /if \(typeof ctx\.tools\?\.guard === 'function'\)/);
 });

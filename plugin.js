@@ -97,7 +97,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.14.3',
+  version: '1.14.4',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5314,7 +5314,14 @@ export async function apply(ctx, rawConfig = {}) {
     // tools/pre-execute/approval; a returned reason cannot be overridden later.
     if (typeof ctx.tools?.guard === 'function') {
       disposers.push(
-        ctx.tools.guard((execution) => evaluateHardLessonGate(execution, memory.hardLessonTags())),
+        ctx.tools.guard((execution) => {
+          try {
+            // `memory` is not in this closure — runtime.memory is.
+            return evaluateHardLessonGate(execution, runtime.memory.hardLessonTags());
+          } catch {
+            return undefined; // a broken guard must never block unrelated tools
+          }
+        }),
       );
     }
     if (config.autoMaintainOnBoot) {

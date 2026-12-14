@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.4] — 2026-12-14
+
+**紧急修复 v1.14.3 红盾闭包（所有工具调用报 `memory is not defined`）。**
+
+- guard 回调在 apply 作用域里引用了不存在的 `memory`（只有 `runtime.memory`），
+  每次工具调用抛 `memory is not defined`，把包括修复工具在内的所有调用拦死；
+- 修：改用 `runtime.memory.hardLessonTags()`，并包 `try { … } catch { return undefined }`——
+  guard 自身任何异常都必须放行，绝不能连带拦掉无关工具；
+- 测试 `v11078` 断言同步更新；全套 **1032/1032**。
+
 ## [1.14.3] — 2026-12-14
 
 **红盾落地：register `ctx.tools.guard()` monotonic guard for hard lessons.**
