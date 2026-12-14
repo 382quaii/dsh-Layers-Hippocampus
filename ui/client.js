@@ -2864,21 +2864,15 @@
       
 /** v1.13.0: first-run "收录本会话" — choose layers, then import once. */
       function SessionIngestCard({ sessionId }) {
-        const TARGETS = [
-          { id: 'raw', label: 'raw 原文' },
-          { id: 'tags', label: '标签（L1）' },
-          { id: 'diary', label: '日记（L1.5）' },
-          { id: 'monthly', label: '月记' },
-          { id: 'dream', label: 'Dream 蒸馏' },
-        ];
-        const [selected, setSelected] = React.useState({ tags: true });
+        // 不花 token 的层一起上；只有 Dream（LLM 蒸馏）需要单独勾选。
+        const TARGETS = [{ id: 'dream', label: 'Dream 蒸馏（消耗 token）' }];
+        const [selected, setSelected] = React.useState({ dream: false });
         const [busy, setBusy] = React.useState(false);
         const [message, setMessage] = React.useState('');
         const toggle = (id) => setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
         const run = async () => {
-          const chosen = TARGETS.filter((target) => selected[target.id]).map((target) => target.id);
+          const chosen = ['raw', 'tags', 'diary', 'monthly', ...TARGETS.filter((target) => selected[target.id]).map((target) => target.id)];
           if (!sessionId) { setMessage('没有会话 id，无法收录'); return; }
-          if (chosen.length === 0) { setMessage('至少选择一层'); return; }
           setBusy(true);
           setMessage('');
           try {
@@ -2903,7 +2897,7 @@
           'div',
           { style: { ...cardStyle, marginTop: 'var(--mem-4)' } },
           h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600, marginBottom: 6 } }, '收录本会话（首次使用）'),
-          h('div', { style: { ...labelStyle, marginBottom: 'var(--mem-2)' } }, '选择要把这次对话写进哪些层；raw 平时已自动记录，这里可以补录。'),
+          h('div', { style: { ...labelStyle, marginBottom: 'var(--mem-2)' } }, 'raw、标签、日记、月记默认一起收录（不花 token）；只有 Dream 蒸馏需要单独勾选。'),
           h(
             'div',
             { style: { display: 'flex', gap: 'var(--mem-4)', flexWrap: 'wrap', marginBottom: 'var(--mem-3)' } },

@@ -3594,7 +3594,7 @@ export class Memory {
     let rawWritten = 0;
     let remembered = 0;
     if (wanted.includes('raw')) {
-      for (const turn of loaded.turns.slice(0, 200)) {
+      for (const turn of loaded.turns.slice(0, 3000)) {
         try {
           await this.raw.capture({
             content: turn.text,
@@ -3613,10 +3613,10 @@ export class Memory {
       }
     }
     if (wanted.includes('tags')) {
-      for (const turn of loaded.turns.slice(0, 120)) {
+      for (const turn of loaded.turns.slice(0, 3000)) {
         try {
           await this.remember({
-            content: String(turn.text).slice(0, 4000),
+            content: String(turn.text).slice(0, 24000),
             tags: ['ingest:session', 'session:' + sid],
             salience: 0.55,
             eventTime: turn.at ?? this.clock.now(),

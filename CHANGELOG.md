@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.13.3] — 2026-12-14
+
+**「收录本会话」去掉多余勾选 + 全量精准收录。**
+
+- 面板只保留一个勾选：**Dream 蒸馏（消耗 token）**；raw / 标签 / 日记 / 月记 这些不花 token 的层默认一起收录；
+- 收录上限从 120 回合提到 **3000 回合**，单条正文截断从 4000 字提到 **24000 字**——
+  之前只收进了 0fbccdef 会话 308 回合里的前 120 回合，现在会全量收录；
+- 审计确认：记忆日志里只有 `session:0fbccdef` 一个会话的收录内容（120 条 episode）
+  外加 2 条由它 Dream 蒸馏出的 status:dream 摘要，没有混入其它会话；
+- 测试：全套 **1023/1023**。
+
 ## [1.13.2] — 2026-12-13
 
 **修复「收录本会话」返回 `session-not-found`。**
