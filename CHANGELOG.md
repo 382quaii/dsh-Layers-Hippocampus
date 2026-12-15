@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.5] — 2026-12-15
+
+**设置页 UI：保存块与设置目录粘成一列，整列 sticky。**
+
+- 保存块（未保存计数 / 保存全部 / 放弃改动 / 状态）从右侧卡片区底部移入左侧「设置分组」目录列，
+  紧贴目录下方（无 spacer、无 gap，仅一条上边框）；
+- 左列改为 `align-self: flex-start` + `position: sticky; top: 0`：右侧设置卡片滚动时，
+  **目录 + 保存块整列留在视野里**；
+- 去掉无意义的“无未保存改动”占位行：只有真的有改动时才显示「N 项未保存 · Ctrl+S 保存」；
+- 顶部搜索栏只保留搜索框；右侧底部原保存行移除。
+- 测试：全套 **1032/1032**。
+
 ## [1.14.4] — 2026-12-14
 
 **紧急修复 v1.14.3 红盾闭包（所有工具调用报 `memory is not defined`）。**

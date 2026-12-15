@@ -5407,16 +5407,14 @@
               // `position: sticky` cannot work here: the Host shell's overflow wrapper is not
               // the scroller, and a sticky child of a non-scrolling overflow ancestor simply
               // scrolls away with the content.
-              flex: '0 0 148px',
-              width: 148,
-              alignSelf: 'stretch',
-              maxHeight: height || undefined,
-              overflowY: 'auto',
-              overflowX: 'hidden',
-              paddingRight: 4,
+              // v1.14.5 (rework): the rail is a natural-height sticky column — nav list
+              // and save block are glued together (no gap, no spacer) and both stay put
+              // while the settings cards scroll in the dialog's scroll container.
+              width: '100%',
               display: 'flex',
               flexDirection: 'column',
               gap: 'var(--mem-1)',
+              paddingRight: 4,
             },
           },
           h(
@@ -6004,12 +6002,6 @@ h(
                 fontSize: 'var(--mem-fs-body)',
               },
             }),
-            dirtyCount > 0
-              ? h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: palette.warn } }, `${dirtyCount} 项未保存 · Ctrl+S 保存`)
-              : h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: palette.muted } }, '无未保存改动'),
-            dirtyCount > 0
-              ? h('button', { type: 'button', onClick: discardChanges, style: smallButtonStyle }, '放弃改动')
-              : null,
             settingsQuery ? h('span', { style: bodyMutedStyle }, `筛选：${settingsQuery}（Esc 清空）`) : null,
           ),
           h(
@@ -6018,12 +6010,76 @@ h(
               ref: settingsShellRef,
               style: {
                 display: 'flex',
-                alignItems: 'stretch',
+                alignItems: 'flex-start',
                 gap: 'var(--mem-6)',
-                ...(shellHeight ? { height: shellHeight } : {}),
               },
             },
-            h(SettingsNav, { items: settingsNavItems, activeId: activeGroup, onPick: pickGroup, height: shellHeight }),
+            // v1.14.5: 目录 + 保存粘成一列，整列 sticky：卡片滚动时这一列留在视野里。
+            h(
+              'div',
+              {
+                className: 'mem-settings-rail',
+                style: {
+                  flex: '0 0 164px',
+                  width: 164,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignSelf: 'flex-start',
+                  position: 'sticky',
+                  top: 0,
+                  zIndex: 1,
+                },
+              },
+              h(SettingsNav, { items: settingsNavItems, activeId: activeGroup, onPick: pickGroup, height: 0 }),
+              h(
+                'div',
+                {
+                  className: 'mem-settings-save',
+                  style: {
+                    flex: '0 0 auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 'var(--mem-2)',
+                    padding: 'var(--mem-2) var(--mem-1)',
+                    borderTop: `1px solid ${palette.border}`,
+                  },
+                },
+                // 只在有未保存改动时显示计数；干净状态不占一行字。
+                dirtyCount > 0
+                  ? h(
+                      'span',
+                      { style: { fontSize: 'var(--mem-fs-sm)', color: palette.warn } },
+                      `${dirtyCount} 项未保存 · Ctrl+S 保存`,
+                    )
+                  : null,
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-2)', flexWrap: 'wrap' } },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      onClick: save,
+                      disabled: saving || !foldOrder.ok,
+                      style: {
+                        padding: '7px 18px',
+                        borderRadius: 'var(--mem-r-md)',
+                        border: `1px solid ${palette.accent}`,
+                        background: saving ? 'transparent' : palette.accent,
+                        color: '#fff',
+                        cursor: saving ? 'default' : 'pointer',
+                        fontSize: 'var(--mem-fs-body)',
+                      },
+                    },
+                    saving ? '保存中…' : '保存全部',
+                  ),
+                  dirtyCount > 0 ? h('button', { type: 'button', onClick: discardChanges, style: smallButtonStyle }, '放弃改动') : null,
+                ),
+                status && status.tone !== 'error'
+                  ? h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: status.tone === 'warn' ? palette.warn : palette.accent } }, status.text)
+                  : null,
+              ),
+            ),
             h(
               'div',
               {
@@ -6069,31 +6125,8 @@ h(
                 { groupId: 'space', label: '空间与存储', hint: '多空间路由 · 会话交接 · 数据目录迁移', groupRefs, query: settingsQuery },
                 ...SettingsSpaceGroup(settingsBag),
               ),
-              h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', position: 'sticky', bottom: 0, padding: '8px 0', background: 'transparent' } },
-            h(
-              'button',
-              {
-                type: 'button',
-                onClick: save,
-                disabled: saving || !foldOrder.ok,
-                style: {
-                  padding: '7px 18px',
-                  borderRadius: 'var(--mem-r-md)',
-                  border: `1px solid ${palette.accent}`,
-                  background: saving ? 'transparent' : palette.accent,
-                  color: '#fff',
-                  cursor: saving ? 'default' : 'pointer',
-                  fontSize: 'var(--mem-fs-body)',
-                },
-              },
-              saving ? '保存中…' : '保存全部',
-            ),
-            status && status.tone !== 'error' ? h('span', { style: { fontSize: 'var(--mem-fs-sm)', color: status.tone === 'warn' ? palette.warn : palette.accent } }, status.text) : null,
-          ),
-          // The very bottom of the settings content (after the save row): the
-          // promise the engine can actually keep. Sessions die; the persona does not.
+              // v1.14.5: the save row moved into the directory column (see .mem-settings-save).
+              // The very bottom of the settings content: the promise the engine can keep.
               h(
             'div',
             { style: { paddingTop: 10, borderTop: `1px solid ${palette.border}`, fontSize: 'var(--mem-fs-sm)', fontWeight: 600, color: palette.muted } },
