@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.15.0] — 2026-12-15
+
+**简洁模式重做：给新手的三个白话问题（记什么 / 记多少 / 怎么用），全部接回后端。**
+
+- 简洁模式不再截取专业模式的一部分：换成独立的三组白话卡片
+  - **它记什么**：自动记住对话（不记 / 只记重点 / 全部记）、空闲时自动整理记忆（enableDream）
+  - **记多少**：记忆占用 小/中/大（context.maxTokens + half of maxInjectTokens）、一次最多回忆几条 3/5/8
+    （retrieval.topK）、最多占用多少空间 50MB/200MB/1GB（raw.maxTotalMb）；实际值不在预设里时
+    自动出现「当前 — 实际值」选项
+  - **怎么用**：让 AI 主动想起相关记忆（context.injectPrompt）+「第一次使用？」收录指引
+- 简洁模式隐藏技术性「当前状态」卡与全部配置键名/术语；新用户默认进入简洁模式（localStorage 存过 pro 的仍是专业）
+- **接线修复**：`enableDream` 加入 `SIMPLE_PATCH_KEYS`（之前开关只改前端草稿、保存时被白名单静默过滤）；
+  `retrieval.topK` 加入简洁白名单；三组可选值都来自 draft（真实后端配置）
+- 测试：新增 `v11079` 五条；全套 **1036/1036**。
+
 ## [1.14.5] — 2026-12-15
 
 **设置页 UI：保存块与设置目录粘成一列，整列 sticky。**

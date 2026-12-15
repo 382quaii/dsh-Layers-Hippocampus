@@ -3607,13 +3607,19 @@
         'raw.mode',
         'raw.maxTotalMb',
         'raw.compressionEngine',
+        // v1.15.0: simple mode exposes the "一次最多回忆几条" preset.
+        'retrieval.topK',
+        // v1.15.0: the "空闲时自动整理记忆" toggle edits enableDream; without this the
+        // diff patch was silently filtered out and the switch only looked like a UI.
+        'enableDream',
       ];
       /** 简洁模式仍要做范围校验的数字项（与 SIMPLE_PATCH_KEYS 对齐）。 */
       const SIMPLE_NUMBER_KEYS = ['context.maxTokens', 'context.maxInjectTokens', 'context.threshold', 'context.target', 'rawMaxTotalMb'];
 
       function readSettingsMode() {
         try {
-          return window.localStorage.getItem(SETTINGS_MODE_KEY) === 'simple' ? 'simple' : 'pro';
+          // v1.15.0: first-time users land in the plain-language view; choosing 专业模式 stores 'pro'.
+          return window.localStorage.getItem(SETTINGS_MODE_KEY) === 'pro' ? 'pro' : 'simple';
         } catch (ignored) {
           // Private mode / 禁用的 storage：退回专业模式，不抛错。
           return 'pro';
@@ -4497,6 +4503,135 @@
        * MemorySettings; every name it used is destructured from the shared bag, so not a
        * single character inside the JSX had to change.
        */
+      /**
+       * v1.15.0 simple mode: three plain-language questions for first-time users.
+       * No config key names, no token / L1/L2 jargon — the expert mode keeps those.
+       */
+      function SettingsSimpleWhatGroup(bag) {
+        const { draft, edit, disabled } = bag;
+        return [
+          h(
+            Section,
+            { title: '自动记录' },
+            h(Select, {
+              label: '自动记住对话',
+              hint: '不自动记：只能用 memory_remember 手动写入；只记重点：你明确的要求、规则与重要决定；全部记：每一轮都记，更完整也更占空间。',
+              value: draft.rawMode,
+              options: [
+                { value: 'off', label: '不自动记' },
+                { value: 'salience', label: '只记重点（推荐）' },
+                { value: 'all', label: '全部记' },
+              ],
+              onChange: (value) => edit('rawMode', value),
+              disabled,
+            }),
+            h(Toggle, {
+              label: '空闲时自动整理记忆',
+              hint: '长时间不用时，把重复的经验合并成一条，越用越准（推荐打开）。',
+              checked: draft.enableDream,
+              onChange: (value) => edit('enableDream', value),
+              disabled,
+            }),
+          ),
+        ];
+      }
+
+      function SettingsSimpleHowManyGroup(bag) {
+        const { draft, edit, disabled } = bag;
+        const withCurrent = (presets, actual) => {
+          const value = String(actual);
+          if (presets.some((option) => option.value === value)) return presets;
+          return [{ value, label: `当前 — ${actual}` }, ...presets];
+        };
+        const actualBudget = Number(draft.context.maxTokens) || 4000;
+        const actualTopK = Number(draft.retrievalTopK) || 5;
+        const actualSize = Number(draft.rawMaxTotalMb) || 200;
+        const budgetOptions = withCurrent(
+          [
+            { value: '2000', label: '小 — 日常够用' },
+            { value: '4000', label: '中 — 推荐' },
+            { value: '8000', label: '大 — 细节更多' },
+          ],
+          actualBudget,
+        );
+        const topKOptions = withCurrent(
+          [
+            { value: '3', label: '少 — 3 条' },
+            { value: '5', label: '中 — 5 条（推荐）' },
+            { value: '8', label: '多 — 8 条' },
+          ],
+          actualTopK,
+        );
+        const sizeOptions = withCurrent(
+          [
+            { value: '50', label: '小 — 50 MB' },
+            { value: '200', label: '中 — 200 MB（推荐）' },
+            { value: '1024', label: '大 — 1 GB' },
+          ],
+          actualSize,
+        );
+        return [
+          h(
+            Section,
+            { title: '记多少' },
+            h(Select, {
+              label: '记忆占用',
+              hint: '越大越能记住细节，每次对话消耗也越多；不确定就选「中」。',
+              value: String(actualBudget),
+              options: budgetOptions,
+              onChange: (value) => {
+                const n = Number(value) || 4000;
+                edit('context.maxTokens', n);
+                edit('context.maxInjectTokens', Math.round(n / 2));
+              },
+              disabled,
+            }),
+            h(Select, {
+              label: '一次最多回忆几条',
+              hint: '每次回答前自动带入几条相关记忆；不确定就选「中」。',
+              value: String(actualTopK),
+              options: topKOptions,
+              onChange: (value) => edit('retrievalTopK', Number(value) || 5),
+              disabled,
+            }),
+            h(Select, {
+              label: '最多占用多少空间',
+              hint: '超过后停止保存新的原始对话；一般选「中」即可。',
+              value: String(actualSize),
+              options: sizeOptions,
+              onChange: (value) => edit('rawMaxTotalMb', Number(value) || 200),
+              disabled,
+            }),
+          ),
+        ];
+      }
+
+      function SettingsSimpleUseGroup(bag) {
+        const { draft, edit, disabled } = bag;
+        return [
+          h(
+            Section,
+            { title: '怎么用' },
+            h(Toggle, {
+              label: '让 AI 主动想起相关记忆',
+              hint: '开启后，回答前会自动带上最相关的几条记忆。',
+              checked: draft.context.injectPrompt,
+              onChange: (value) => edit('context.injectPrompt', value),
+              disabled,
+            }),
+          ),
+          h(
+            Section,
+            { title: '第一次使用？' },
+            h(
+              'div',
+              { style: { fontSize: 'var(--mem-fs-body)', lineHeight: 1.7 } },
+              '想把以前的对话整理进记忆：打开「记忆面板 → 总览」，在最上面的「收录本会话」里选择会话，点「开始收录」。',
+            ),
+          ),
+        ];
+      }
+
       function SettingsIdentityGroup(bag) {
         const { activeSpace, state, configState, serverConfig, shellState, draft, status, saving, settingsMode, simpleMode, escapeStatus, escapeBusy, statsPayload, sessionPanel, reportedSpace, displayedSpace, edit, disabled, resetHandoffState } = bag;
         return [
@@ -5803,7 +5938,12 @@
 
         // 简洁模式 hides groups wholesale: a rail item with nothing visible under it would
         // be a dead link, so the filter and the render read the SAME flag.
-        const settingsNavItems = SETTINGS_GROUPS.filter((group) => !simpleMode || group.visibleInSimple);
+        const SIMPLE_NAV = [
+          { id: 'simple-what', label: '它记什么', hint: '自动记录 · 自动整理' },
+          { id: 'simple-howmany', label: '记多少', hint: '用档位选，不写数字' },
+          { id: 'simple-use', label: '怎么用', hint: '主动回忆 · 快速收录' },
+        ];
+        const settingsNavItems = simpleMode ? SIMPLE_NAV : SETTINGS_GROUPS.filter((group) => group.visibleInSimple);
         const pickGroup = (id) => {
           setActiveGroup(id);
           const node = groupRefs.current[id];
@@ -5840,16 +5980,70 @@
           configSchema,
         };
 
+      const settingsGroupNodes = simpleMode
+        ? [
+            h(
+              SettingsGroup,
+              { groupId: 'simple-what', label: '它记什么', hint: '自动记录 · 自动整理', groupRefs, query: settingsQuery },
+              ...SettingsSimpleWhatGroup(settingsBag),
+            ),
+            h(
+              SettingsGroup,
+              { groupId: 'simple-howmany', label: '记多少', hint: '用档位选，不写数字', groupRefs, query: settingsQuery },
+              ...SettingsSimpleHowManyGroup(settingsBag),
+            ),
+            h(
+              SettingsGroup,
+              { groupId: 'simple-use', label: '怎么用', hint: '主动回忆 · 快速收录', groupRefs, query: settingsQuery },
+              ...SettingsSimpleUseGroup(settingsBag),
+            ),
+          ]
+        : [
+              h(
+                SettingsGroup,
+                { groupId: 'identity', label: '身份与行为', hint: '人格锚点 · 空闲行为', groupRefs, query: settingsQuery },
+                ...SettingsIdentityGroup(settingsBag),
+              ),
+              h(
+                SettingsGroup,
+                { groupId: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 运行模式 · 检索 · 调度', groupRefs, query: settingsQuery },
+                ...SettingsContextGroup(settingsBag),
+              ),
+              h(
+                SettingsGroup,
+                { groupId: 'ingest', label: '摄入与蒸馏', hint: '打标 · 工具裁剪 · 能力开关 · Dream / L2 合并 / L2.5', groupRefs, query: settingsQuery },
+                ...SettingsIngestGroup(settingsBag),
+              ),
+              h(
+                SettingsGroup,
+                { groupId: 'retention', label: '留存与归档', hint: 'raw 冷热分层 · 标签树 · 老化 · 存储图谱 · 删除复习', groupRefs, query: settingsQuery },
+                ...SettingsRetentionGroup(settingsBag),
+              ),
+              h(
+                SettingsGroup,
+                { groupId: 'graph', label: '图谱与光效', hint: '节点上限 · recall 光效 · 预设色 · 画布底色 · 活动持久化', groupRefs, query: settingsQuery },
+                ...SettingsGraphGroup(settingsBag),
+              ),
+              h(
+                SettingsGroup,
+                { groupId: 'space', label: '空间与存储', hint: '多空间路由 · 会话交接 · 数据目录迁移', groupRefs, query: settingsQuery },
+                ...SettingsSpaceGroup(settingsBag),
+              ),
+          ];
+
         return h(
           'div',
           { style: { padding: 16, display: 'flex', flexDirection: 'column', gap: 'var(--mem-5)', maxWidth: 980 } },
 h('div', { style: { fontSize: 'var(--mem-fs-title)', fontWeight: 600 } }, '海马体记忆'),
-h('div', { style: labelStyle }, '保存后立即作用于运行时（fail-fast 校验，越界会被拒绝），并在可持久化时写回 Loader 配置。'),
+h('div', { style: labelStyle }, simpleMode ? '选好之后点左边的「保存全部」；不知道选什么就保持默认。' : '保存后立即作用于运行时（fail-fast 校验，越界会被拒绝），并在可持久化时写回 Loader 配置。'),
           // v1.9.12: 「现在是什么状态」 before 「改什么」. Every field below is READ-ONLY and
           // comes from the same /stats payload the panel uses, so the two surfaces cannot
           // disagree. The four facts that were invisible during the 2026-12-01 incident
           // (工作模式 / 交接 / 折叠归属 / 命令可用性) are now on screen.
-          (() => {
+          // v1.15.0: the technical status card is expert-only; novices get the plain values.
+          simpleMode
+            ? null
+            : (() => {
             const panel = statsPayload && statsPayload.panel ? statsPayload.panel : null;
             const session = panel && panel.session ? panel.session : null;
             const global = panel && panel.global ? panel.global : null;
@@ -5940,7 +6134,7 @@ h(
               'span',
               { style: bodyMutedStyle },
               simpleMode
-                ? '只显示身份、上下文窗口、存储位置迁移与原始回合留存三项；其余配置保持文件中的现有值，不会被改写。'
+                ? '只问三件事：它记什么、记多少、怎么用。不懂的保持默认即可；其余配置保持文件中的现有值，不会被改写。'
                 : '显示全部配置项。',
             ),
           ),
@@ -5985,7 +6179,7 @@ h(
             h('input', {
               type: 'search',
               value: settingsQuery,
-              placeholder: '搜索设置项（名称 / 配置键 / 说明）…',
+              placeholder: simpleMode ? '搜索设置项…' : '搜索设置项（名称 / 配置键 / 说明）…',
               'aria-label': '搜索设置项',
               onChange: (event) => setSettingsQuery(event.target.value),
               onKeyDown: (event) => {
@@ -6095,36 +6289,7 @@ h(
                   paddingRight: 6,
                 },
               },
-              h(
-                SettingsGroup,
-                { groupId: 'identity', label: '身份与行为', hint: '人格锚点 · 空闲行为', groupRefs, query: settingsQuery },
-                ...SettingsIdentityGroup(settingsBag),
-              ),
-              h(
-                SettingsGroup,
-                { groupId: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 运行模式 · 检索 · 调度', groupRefs, query: settingsQuery },
-                ...SettingsContextGroup(settingsBag),
-              ),
-              h(
-                SettingsGroup,
-                { groupId: 'ingest', label: '摄入与蒸馏', hint: '打标 · 工具裁剪 · 能力开关 · Dream / L2 合并 / L2.5', groupRefs, query: settingsQuery },
-                ...SettingsIngestGroup(settingsBag),
-              ),
-              h(
-                SettingsGroup,
-                { groupId: 'retention', label: '留存与归档', hint: 'raw 冷热分层 · 标签树 · 老化 · 存储图谱 · 删除复习', groupRefs, query: settingsQuery },
-                ...SettingsRetentionGroup(settingsBag),
-              ),
-              h(
-                SettingsGroup,
-                { groupId: 'graph', label: '图谱与光效', hint: '节点上限 · recall 光效 · 预设色 · 画布底色 · 活动持久化', groupRefs, query: settingsQuery },
-                ...SettingsGraphGroup(settingsBag),
-              ),
-              h(
-                SettingsGroup,
-                { groupId: 'space', label: '空间与存储', hint: '多空间路由 · 会话交接 · 数据目录迁移', groupRefs, query: settingsQuery },
-                ...SettingsSpaceGroup(settingsBag),
-              ),
+              ...settingsGroupNodes,
               // v1.14.5: the save row moved into the directory column (see .mem-settings-save).
               // The very bottom of the settings content: the promise the engine can keep.
               h(

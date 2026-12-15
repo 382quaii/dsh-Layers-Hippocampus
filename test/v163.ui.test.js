@@ -56,9 +56,9 @@ test('Section respects the hidden prop before rendering anything', () => {
   );
 });
 
-test('the mode preference is client-only and defaults to 专业模式', () => {
+test('the mode preference is client-only and defaults to 简洁模式 (v1.15.0)', () => {
   assert.match(source, /const SETTINGS_MODE_KEY = 'hippocampus:settings-mode';/);
-  assert.match(source, /return window\.localStorage\.getItem\(SETTINGS_MODE_KEY\) === 'simple' \? 'simple' : 'pro';/);
+  assert.match(source, /return window\.localStorage\.getItem\(SETTINGS_MODE_KEY\) === 'pro' \? 'pro' : 'simple';/);
   assert.match(source, /function writeSettingsMode\(mode\)/);
   // It is a browser preference, never a config key: not in the editable patch list.
   assert.ok(!/'hippocampus:settings-mode',/.test(source), 'mode key is not a config patch key');

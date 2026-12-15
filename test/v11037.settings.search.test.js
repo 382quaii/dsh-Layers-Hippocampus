@@ -73,7 +73,7 @@ test('v11037 settings: search matches label, hint and value', () => {
 
 test('v11037 settings: the page wires search, dirty count, Ctrl+S and beforeunload', () => {
   assert.match(source, /const \[settingsQuery, setSettingsQuery\] = React\.useState\(''\)/);
-  assert.match(source, /placeholder: '搜索设置项（名称 \/ 配置键 \/ 说明）…'/);
+  assert.match(source, /placeholder: (?:simpleMode \? '搜索设置项…' : )?'搜索设置项（名称 \/ 配置键 \/ 说明）…'/);
   assert.match(source, /const dirtyCount = draft && savedDraft \? countDraftChanges\(draft, savedDraft\) : 0/);
   assert.match(source, /\$\{dirtyCount\} 项未保存 · Ctrl\+S 保存/);
   assert.match(source, /if \(String\(event\.key\)\.toLowerCase\(\) !== 's'\) return;/);
@@ -85,6 +85,6 @@ test('v11037 settings: groups filter their children and hide when nothing matche
   assert.match(source, /const shown = !q \|\| headerMatch \? list : list\.filter\(\(child\) => settingMatches\(child, q\)\)/);
   assert.match(source, /if \(q && !headerMatch && shown\.length === 0\) return null;/);
   assert.match(source, /\.\.\.shown,/);
-  // all six groups receive the query
-  assert.equal((source.match(/groupRefs, query: settingsQuery \}/g) ?? []).length, 6);
+  // 6 full-mode groups + 3 plain-language simple-mode groups all receive the query
+  assert.equal((source.match(/groupRefs, query: settingsQuery \}/g) ?? []).length, 9);
 });
