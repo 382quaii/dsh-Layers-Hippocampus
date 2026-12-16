@@ -3658,7 +3658,9 @@ export class Memory {
         try {
           await this.remember({
             content: String(turn.text).slice(0, 24000),
-            tags: ['ingest:session', 'session:' + sid],
+            // v1.16.1: do NOT tag ingested episodes with bookkeeping tags
+            // (ingest:session / session:<id>); they polluted the tag cloud & graph.
+            tags: [],
             salience: 0.55,
             eventTime: turn.at ?? this.clock.now(),
           });

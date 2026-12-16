@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.16.1] — 2026-12-16
+
+**标签清理：收录本会话不再往 episode 上打系统记账标签。**
+
+- 根因：v1.13.0 `ingestSession` 给每条收录的 episode 写了 `ingest:session` + `session:<id>` 两个 tag
+  → 325×2 次，成了知识图谱里的两个大节点（`ingest:session`、`session:0fbccdef`）；
+- 代码：`src/memory.js` 收录时 `tags: []`（会话来源只用于 provenance，不再进标签云）；
+- 数据：从 log 的 342 条事件里剥掉所有 `^(ingest:|session:)` 标签（先备份到 `_diag/backup-tagclean-*`），
+  并清理 `semantic/temp.log.jsonl` 里 26 条同类标签；`memory_admin maintain` 重建后
+  active tags 150→144（drop 6 个 session/ingest 标签），graph 不再含它们；
+- 测试：**1046/1046**。
+
 ## [1.16.0] — 2026-12-16
 
 **折叠失效根因确认并修复：DSH 0.3 的 assistant 内容（reasoning / tool-call）从未被折过；改为整轮 range fold，并对齐 host 估算口径。**
