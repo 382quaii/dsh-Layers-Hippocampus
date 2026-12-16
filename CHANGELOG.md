@@ -4,6 +4,10 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.16.3] — 2026-12-16
+
+**修复 v1.16.2 的记忆契约把 ${config.toolPrefix} 当字面量显示。** 两条用单引号拼接的模板没有插值 → 模型看到的是 ${config.toolPrefix}_recall 而不是 memory_recall。改成反引号模板字符串；全套 1049/1049。
+
 ## [1.16.2] — 2026-12-16
 
 **陌生 AI 首次使用：每会话注入「记忆使用契约」+ recall 描述前置用法/示例 + before/after 时间参数。**

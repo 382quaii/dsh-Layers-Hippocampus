@@ -4904,9 +4904,9 @@ export async function apply(ctx, rawConfig = {}) {
           text: () =>
             [
               '【记忆使用契约】',
-              '1. 用户提到「以前/上次/之前/继续」或任务涉及既有约定、偏好、踩过的坑 → 先用 ' + '${config.toolPrefix}_recall({text:"关键词"})' + '。',
+              `1. 用户提到「以前/上次/之前/继续」或任务涉及既有约定、偏好、踩过的坑 → 先用 ${config.toolPrefix}_recall({text:"关键词"})。`,
               '2. 返回 noMatch:true 或 hits 为空 → 直说「记忆里没有找到」，不要编造；可换关键词再试一次。',
-              '3. 用户给出长期有效的事实/偏好/决定 → ' + '${config.toolPrefix}_remember(content, tags, salience)' + '；不存寒暄、密钥、他人隐私。',
+              `3. 用户给出长期有效的事实/偏好/决定 → ${config.toolPrefix}_remember(content, tags, salience)；不存寒暄、密钥、他人隐私。`,
               '4. [Hard Lessons] 块必须执行，不依赖 recall。',
               '5. 引用回忆时带 eventId/tags 以便溯源；不确定就说不确定。',
             ].join('\n'),
