@@ -101,9 +101,10 @@ test('v11024 module3: the release guard is exactly 2% of the real window', () =>
   assert.equal(noWindow.reason, 'no-window');
 });
 
-test('v11024 module3: a fold that frees under 2% parks the folder for 15 minutes', async () => {
-  // 6 x 4k chars ≈ 24k chars ≈ 6k tokens << 20k tokens (2%).
-  const surface = surfaceWith(6, 4_000);
+test('v11024 module3: a fold that frees under the release floor parks the folder for 15 minutes', async () => {
+  // v1.15.1: the release floor is capped at 4k tokens (per-pass capacity); 1 x 4k chars
+  // ≈ 1k tokens is still a below-floor pass and must park the folder.
+  const surface = surfaceWith(1, 4_000);
   await withRuntime(700_000, {}, async ({ runtime }) => {
     const request = {
       agent: { session: surface.session },

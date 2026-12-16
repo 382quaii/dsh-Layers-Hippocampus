@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.15.1] — 2026-12-16
+
+**修复折叠在 71% 处被 below-min-release 反复退避（上下文降不下来）。**
+
+- 现场诊断（`memory_admin status` 的 `fold` 段）：gate 允许（ratio 0.7171），但
+  `lastSmartPrune.skippedNext='below-min-release'`，一次折 4,766 tokens < 下限 8,000，
+  于是进入 2 分钟 backoff；之后每轮重复，比例只升不降；
+- 根因：v1.12.4 的 `perPassCap` 上限 8k 没随实际候选规模调整，24 节点的中等规模折叠
+  （4–7k）永远过不了闸门；
+- 修：`perPassCap` 8,000 → **4,000**（`min(window 2%, 4k)`），这样的 pass 直接放行，不再退避；
+- 该 profile `context.smartPrune.maxNodes` 24 → **48**（备份 `.bak-foldmaxnodes-*`），一次折更多节点；
+- 测试 1036/1036。
+
 ## [1.15.0] — 2026-12-15
 
 **简洁模式重做：给新手的三个白话问题（记什么 / 记多少 / 怎么用），全部接回后端。**

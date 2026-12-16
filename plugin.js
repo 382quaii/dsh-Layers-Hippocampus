@@ -97,7 +97,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.15.0',
+  version: '1.15.1',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1945,9 +1945,12 @@ const ANCHOR_TIMEOUT_MS = 120_000;
           // v1.12.4: the request-side fold is bounded by `maxNodes`; judging it against
           // 2% of a 1M window (≈21k tokens) rejected every realistic pass and parked the
           // folder for 15 minutes each time. Cap the expectation by one pass's capacity.
+          // v1.15.1: a pass that folds 24–48 small/medium nodes frees ~4–12k tokens. The old
+          // 8k floor rejected those passes and parked the folder for 2 minutes each time,
+          // so at 70%+ context the ratio kept climbing. Cap the floor at 4k.
           const perPassCap = Math.min(
-            8_000,
-            Math.max(1_000, (pruneConfig.maxNodes ?? FOLD_MAX_NODES) * 1_000),
+            4_000,
+            Math.max(1_000, (pruneConfig.maxNodes ?? FOLD_MAX_NODES) * 500),
           );
           const release = foldReleaseGuard({ savedTokens, window: state.nativeTokenLimit, capTokens: perPassCap });
           runtime.lastSmartPrune.savedTokens = savedTokens;
