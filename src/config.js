@@ -345,11 +345,13 @@ export const DEFAULT_CONFIG = Object.freeze({
     // The hard stop (0.85) stays the ceiling where folding is refused outright.
     smartPrune: {
       enabled: true,
-      // v1.10.18: allow FOLDING assistant/message too (content-only replace, no
-      // sourceEventSeqs — the host's ban is about the reference list, not the type).
-      // Default off until it has been observed in the field; assistant is the biggest
-      // share of a long conversation, so this is the knob that decides whether folding
-      // can ever cover "most of the context".
+      // v1.16.0: allow assistant content to be folded. DSH 0.3 forbids a lone
+      // assistant/message replace (sourceEventSeqs must cite every shadowed seq,
+      // yet assistant/message may not carry that field), so this folds WHOLE user
+      // turns — user message + assistant reasoning / tool-call / paired tool-result
+      // chain — as one user/message pointer range. Default off; assistant is the
+      // biggest share of a long conversation, so this is the knob that decides
+      // whether folding can cover "most of the context".
       includeAssistant: false,
       // v1.10.0: 0.80, NOT 0.85. The gate refuses to fold at/above the hard stop
       // (0.85), so a threshold of 0.85 could never be satisfied: `ratio >= 0.85` and

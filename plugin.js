@@ -97,7 +97,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.15.2',
+  version: '1.16.0',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1904,9 +1904,12 @@ const ANCHOR_TIMEOUT_MS = 120_000;
             keepRecentTurns: pruneConfig.keepRecentTurns ?? 3,
             minChars: pruneConfig.minChars ?? FOLD_MIN_CHARS,
             maxNodes: pruneConfig.maxNodes ?? FOLD_MAX_NODES,
-            // v1.10.18: assistant/message is foldable too (content-only replace without
-            // sourceEventSeqs — the host's ban is about the reference list).
+            // v1.16.0: DSH 0.3 cannot replace a lone assistant/message (host requires
+            // sourceEventSeqs to cover shadowed seqs, but bans the field on assistant).
+            // includeAssistant now folds whole user turns as one range.
             includeAssistant: pruneConfig.includeAssistant === true,
+            maxGroups: pruneConfig.maxGroups,
+            minGroupTokens: pruneConfig.minGroupTokens,
             logger: runtime.logger,
             // The pointer must name something a reader can actually resolve. The raw
             // store keys its turns deterministically (`turn_<seq>_<role>`), so the fold

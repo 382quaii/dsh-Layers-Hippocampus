@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.16.0] — 2026-12-16
+
+**折叠失效根因确认并修复：DSH 0.3 的 assistant 内容（reasoning / tool-call）从未被折过；改为整轮 range fold，并对齐 host 估算口径。**
+
+- 现场（session-0fbccdef，0.3.0-rc.2）：1146 次 surface replace 里 assistant/message = 0；最终 surface 仍有 917 条 assistant/message（估算 484,745 tokens，占折叠后 625,491 的 77.5%）。重放 surface 估算 641,814（含 tools）vs 真实 usage 774,589，比值 1.208；12-04→12-16（跨 rc.1→rc.2）比值稳定在 1.15–1.23 —— **折叠在请求层一直生效，rc.2 不是原因**。
+- 根因 A：v1.12.5 的附件守卫白名单写的是 Anthropic 风格的 `tool_use` / `tool_result`，DSH 0.3 的 assistant 块是 `reasoning` / `tool-call` → 914/917 条 assistant 被误判“带附件”直接跳过（`includeAssistant: true` 空转），micro 的连续短节点 run 也被打断。
+- 根因 B：host `assertSourceEventReferences` 要求 `sourceEventSeqs` 覆盖每个被遮蔽节点，而 `assistant/message` 禁止携带 sourceEventSeqs → 单条 assistant/message replace 必被拒（v1.10.18 的假设有误）。
+- 修复 A：附件判定改用 DSH 0.3 内容块词汇：`text` / `reasoning` / `tool-call` 是普通内容，`image` / `file` / 未知扩展块才是附件。
+- 修复 B：`includeAssistant: true` 时按“整轮”折叠——从一条真实 user/message 到下一个真实 user 之前（user + assistant reasoning/tool-call + 配对 tool/result）作为一个 range，用 user/message 指针替换，`sourceEventSeqs` 列全被遮蔽 seq；只折 `protectedFrom` 之前的轮次，带附件 / `[Hippocampus Policy]` 的轮次跳过；默认每次最多 `maxGroups: 8` 组、单组 ≥ `minGroupTokens: 1500`（host 估算口径）。
+- 修复 C：`shadowedTokenCount` 改用 host 0.3.0-rc.2 `estimateMessage` 固定估价（reasoning / tool-call 参数、每块 +4、role +4 都算），修掉 host contextPressure 投影 +21,915 的漂移；单条 user/tool 折叠也改用该口径。
+- 移除 assistant/message 单条 replace 路径；`v11018` 按真实 host 契约重写，新增 `v1160` 9 条（用强制执行 surface-replace 规则的假 host 覆盖整轮折叠 / 配对 / 附件 / policy / keepRecentTurns / maxGroups / 估价口径）。
+- 模拟 0fbccdef 最终 surface（keepRecentTurns=3）：128 个整轮组，77 组 ≥1500 tokens，可折 562,813 est → 折后约 64,988 msgs + 16,323 tools ≈ 81.3k。全套测试 **1046/1046**。
+
 ## [1.15.2] — 2026-12-16
 
 **折叠退避下限继续降到 256 tokens：大候选折完后，小折叠（如 3 条用户短消息 ≈1.3k）也能通过。**

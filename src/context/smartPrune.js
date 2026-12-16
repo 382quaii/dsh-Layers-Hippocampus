@@ -110,6 +110,75 @@ function textOfBlocks(content) {
   return total;
 }
 
+/**
+ * v1.16.0 — DSH 0.3 content-block vocabulary.
+ *
+ * DSH 0.3 (`@deepseek-ai/dsh-llm` types) emits:
+ *   text | reasoning | image | file | tool-call | tool-addition | tool-removal
+ * and NEVER the Anthropic-style `tool_use` / `tool_result` names the v1.12.5
+ * attachment guard whitelisted. On 0.3 every assistant/message carries
+ * `reasoning` or `tool-call` blocks, so that guard classified all 917 assistant
+ * nodes as "carrying an attachment" and skipped them — `includeAssistant` was a
+ * no-op for the whole life of that guard. These sets use the real DSH names.
+ */
+const FOLDABLE_BLOCK_TYPES = new Set(['text', 'reasoning', 'tool-call']);
+const TURN_SAFE_BLOCK_TYPES = new Set(['text', 'reasoning', 'tool-call', 'tool-addition', 'tool-removal']);
+
+/** True when the message has a block that is not ordinary foldable conversation content (image/file/unknown). */
+export function messageCarriesAttachment(message, allowed = FOLDABLE_BLOCK_TYPES) {
+  const content = message?.content;
+  if (!Array.isArray(content)) return false;
+  return content.some((block) => block && typeof block === 'object' && block.type && !allowed.has(block.type));
+}
+
+/**
+ * The DSH 0.3.0-rc.2 token-meter fixed heuristic (`estimateContent`), reproduced
+ * so `compaction/prune.shadowedTokenCount` matches the host's own price for the
+ * shadowed range. The host's O(1) context-pressure projection subtracts the
+ * claim verbatim; counting only text chars (as this plugin used to) made the
+ * host's window estimate drift upward (~22k tokens on session 0fbccdef).
+ */
+export function estimateContentTokens(blocks) {
+  let tokens = 0;
+  for (const block of Array.isArray(blocks) ? blocks : []) {
+    if (!block || typeof block !== 'object') continue;
+    if (block.type === 'text' || block.type === 'reasoning') {
+      tokens += Math.ceil(String(block.text ?? '').length / 4) + 4;
+    } else if (block.type === 'tool-call') {
+      tokens += Math.ceil(String(block.name ?? '').length / 4)
+        + Math.ceil(String(block.arguments ?? '').length / 4) + 4;
+    } else if (block.type === 'image') {
+      const { offloaded: _offloaded, ...reference } = block;
+      tokens += 4 + Math.ceil(JSON.stringify(reference).length / 4);
+    } else {
+      tokens += 4 + Math.ceil(JSON.stringify(block).length / 4);
+    }
+  }
+  return tokens;
+}
+
+/** The DSH 0.3.0-rc.2 token-meter `estimateMessage`: content + role overhead (system has its own rule). */
+export function estimateMessageTokens(message) {
+  const content = Array.isArray(message?.content) ? message.content : [];
+  if (message?.role === 'system') {
+    let characters = 0;
+    for (const block of content) {
+      const text = block?.type === 'text' ? String(block.text ?? '').trim() : JSON.stringify(block);
+      if (!text || text.length === 0) continue;
+      if (characters > 0) characters += 2;
+      characters += text.length;
+    }
+    return characters === 0 ? 0 : Math.ceil(characters / 4) + 4;
+  }
+  return estimateContentTokens(content) + 4;
+}
+
+/** Pointer for a whole folded turn group (assistant reasoning / tool calls included). */
+export function turnGroupPointer({ turns = 1, ref = 'unknown' } = {}) {
+  const count = Math.max(1, Number(turns) || 1);
+  return `${FOLD_MARKER} 此段包含 ${count} 轮完整对话（含工具调用），已折叠。原文 ID: ${ref}]`;
+}
+
 /** * v1.9.6: is this message already a FOLD POINTER rather than something a person said? * * This matters more than it looks. A pointer is written back as `user/message`, so * every later pass counted it as a user turn: the three most recent "user turns" * became three POINTERS, `protectedFrom` slid past the real messages, and the next * fold ate them -- which produced another pointer, and so on. That self-reinforcing * loop is what made folding look like it never stopped, and it is why the handoff * marker's `tailTurns` ended up carrying nothing but "此段已折叠" notices. */function isFoldPointer(message) {  const content = message?.content;  if (!Array.isArray(content)) return false;  return content.some(    (block) => block && typeof block.text === 'string' && block.text.startsWith(FOLD_MARKER),  );}function messageOf(session, seq) {
   try {
     const event = typeof session?.eventAt === 'function' ? session.eventAt(seq) : null;
@@ -213,7 +282,7 @@ export function planSmartPrune(session, options = {}) {
   const closeRun = () => {
     if (!run) return;
     if (run.seqs.length >= microCount && tokensOfChars(run.chars) >= microTokens) {
-      micro.push({ kind: 'micro', seqs: [...run.seqs], refs: [...run.refs], chars: run.chars, turns: run.seqs.length });
+      micro.push({ kind: 'micro', seqs: [...run.seqs], refs: [...run.refs], chars: run.chars, tokens: run.tokens, turns: run.seqs.length });
     }
     run = null;
   };
@@ -237,19 +306,19 @@ export function planSmartPrune(session, options = {}) {
       closeRun();
       continue;
     }
-    // v1.12.5: a message carrying an attachment (image/file/office/audio/video) is
-    // never folded — replacing its content with a pointer would drop the media from the
-    // surface. Attachments are recorded in raw by descriptor, not by folding.
-    const carriesAttachment =
-      Array.isArray(message.content) &&
-      message.content.some(
-        (block) =>
-          block &&
-          typeof block === 'object' &&
-          block.type &&
-          !['text', 'tool_use', 'tool_result'].includes(block.type),
-      );
-    if (carriesAttachment) {
+    // v1.16.0: DSH 0.3 uses `reasoning` / `tool-call` blocks (not Anthropic's
+    // tool_use/tool_result names). The old whitelist classified every assistant
+    // message as an attachment and skipped it, which made includeAssistant a
+    // no-op. Only real media / unknown blocks are attachments now.
+    if (messageCarriesAttachment(message)) {
+      closeRun();
+      continue;
+    }
+    // DSH 0.3: a single assistant/message replacement is rejected by the host —
+    // `sourceEventSeqs` must cover every shadowed node, but assistant/message may
+    // not carry that field. Whole turns are folded as ranges (below) when
+    // includeAssistant is on; either way an assistant node breaks micro runs.
+    if (event?.type === 'assistant/message') {
       closeRun();
       continue;
     }
@@ -268,9 +337,10 @@ export function planSmartPrune(session, options = {}) {
     }
     if (chars < minChars) {
       // SHORT node: the aggregate path is the only one that can ever fold it.
-      if (!run) run = { seqs: [], refs: [], chars: 0 };
+      if (!run) run = { seqs: [], refs: [], chars: 0, tokens: 0 };
       run.seqs.push(seq);
       run.chars += chars;
+      run.tokens += estimateMessageTokens(message);
       const describedRun = typeof options.describe === 'function' ? options.describe({ seq, event, message, chars }) : null;
       run.refs.push(describedRun?.eventId ?? describedRun?.turnId ?? `seq:${seq}`);
       continue;
@@ -283,6 +353,8 @@ export function planSmartPrune(session, options = {}) {
       seq,
       type: event_?.type ?? 'user/message',
       chars,
+      // Host-口径 token price of this node (see estimateMessageTokens).
+      tokens: estimateMessageTokens(message),
       eventId: described?.eventId ?? null,
       turnId: described?.turnId ?? null,
       tags: Array.isArray(described?.tags) ? described.tags : [],
@@ -298,9 +370,72 @@ export function planSmartPrune(session, options = {}) {
   // Largest first: folding big nodes is where the tokens are, and folding many small
   // ones costs more surface churn for the same saving.
   candidates.sort((left, right) => right.chars - left.chars);
+
+  // ---- v1.16.0 whole-turn groups (DSH 0.3 surface) ------------------------
+  // DSH 0.3 forbids a lone assistant/message replacement: the host requires
+  // `sourceEventSeqs` to cover every shadowed node, but an assistant/message may
+  // not carry `sourceEventSeqs` at all. The valid shape is a RANGE replace issued
+  // as a non-assistant event (a user/message pointer here) citing every shadowed
+  // seq. So when includeAssistant is on, fold whole user turns — the user
+  // message plus its assistant reasoning / tool-call / tool-result chain — as
+  // one unit. The range always ends immediately before the next real user turn,
+  // so tool calls and their results are removed together (never unpaired).
+  const groups = [];
+  if (options.includeAssistant === true) {
+    const minGroupTokens = Math.max(1, Number(options.minGroupTokens ?? 1500));
+    const limit = protectedFrom === null ? nodes.length : protectedFrom;
+    let group = null;
+    const finalize = () => {
+      if (!group) return;
+      if (group.safe && !group.pinned && group.turns > 0 && group.tokens >= minGroupTokens) groups.push(group);
+      group = null;
+    };
+    for (let index = 0; index < limit; index += 1) {
+      const seq = nodes[index];
+      const found = messageOf(session, seq);
+      if (!found) {
+        finalize();
+        continue;
+      }
+      const { event, message } = found;
+      const startsTurn = event?.type === 'user/message' && !isFoldPointer(message);
+      if (startsTurn) {
+        finalize();
+        const described = typeof options.describe === 'function'
+          ? options.describe({ seq, event, message, chars: textOfBlocks(message.content) })
+          : null;
+        group = {
+          startSeq: seq,
+          endSeq: seq,
+          seqs: [],
+          turns: 0,
+          tokens: 0,
+          chars: 0,
+          safe: true,
+          pinned: false,
+          ref: described?.turnId ? `raw:${described.turnId}` : `raw:turn_${seq}_user`,
+          anchorEvent: event,
+          anchorMessage: message,
+        };
+      }
+      if (!group) continue;
+      group.seqs.push(seq);
+      group.endSeq = seq;
+      group.tokens += estimateMessageTokens(message);
+      group.chars += textOfBlocks(message?.content);
+      if (startsTurn) group.turns += 1;
+      if (messageCarriesAttachment(message, TURN_SAFE_BLOCK_TYPES)) group.safe = false;
+      if (textOfMessage(message).includes(POLICY_MARKER)) group.pinned = true;
+    }
+    finalize();
+    groups.sort((left, right) => right.tokens - left.tokens);
+  }
+  const maxGroups = Math.max(1, Number(options.maxGroups ?? 8));
+  const selectedGroups = groups.slice(0, maxGroups);
+
   // Micro groups ride ALONGSIDE the per-node budget: one aggregate replaces 50 nodes
   // for the price of one replacement, so it does not compete with `maxNodes`.
-  return { candidates, micro, protectedFrom, scanned, microCount, microTokens };
+  return { candidates, micro, groups: selectedGroups, protectedFrom, scanned, microCount, microTokens };
 }
 
 /**
@@ -322,12 +457,65 @@ export function smartPruneSession(session, options = {}) {
   }
   report.scanned = plan.scanned;
   report.microGroups = 0;
+  report.turnGroups = 0;
+
+  // ---- v1.16.0 whole-turn groups (DSH 0.3 surface) ------------------------
+  // A valid replacement for assistant content must be a RANGE that is issued as
+  // a non-assistant event (user/message pointer) and cites EVERY shadowed seq.
+  // The whole user turn — user message, assistant reasoning / tool-call blocks
+  // and their paired tool/results — is replaced with one pointer. See
+  // planSmartPrune for why a single assistant/message replace cannot work.
+  const groupSeqs = new Set();
+  for (const group of Array.isArray(plan.groups) ? plan.groups : []) {
+    for (const seq of group.seqs) groupSeqs.add(seq);
+  }
+  for (const group of Array.isArray(plan.groups) ? plan.groups : []) {
+    const pointer = turnGroupPointer({ turns: group.turns, ref: group.ref });
+    try {
+      session.append('compaction/prune', {
+        shadowedRange: { start: group.startSeq, end: group.endSeq },
+        shadowedSeqs: [...group.seqs],
+        // The host's token-meter subtracts this verbatim; it must be the host's
+        // own estimateMessage price for the whole shadowed range, not text/4.
+        shadowedTokenCount: group.tokens,
+        reason: 'hippocampus:turn-group-fold',
+        pointer,
+      });
+      session.append(
+        'user/message',
+        replacementData(group.anchorEvent?.data, group.anchorMessage, [{ type: 'text', text: pointer }]),
+        {
+          surfaceOp: { op: 'replace', startSeq: group.startSeq, endSeq: group.endSeq },
+          sourceEventSeqs: [...group.seqs],
+        },
+      );
+      report.folded += group.seqs.length;
+      report.turnGroups += 1;
+      report.charsBefore += group.chars;
+      report.charsAfter += pointer.length;
+      report.pointers.push({
+        group: true,
+        turns: group.turns,
+        seqs: [...group.seqs],
+        chars: group.chars,
+        tokens: group.tokens,
+        pointer,
+      });
+    } catch (error) {
+      report.failed = error?.message ?? String(error);
+      // A failed replace after a successful compaction/prune leaves an armed
+      // shadow-price claim; stop folding this pass instead of tripping the
+      // host's "no adjacent shadow price" check with the next replace.
+      break;
+    }
+  }
 
   // ---- micro-block aggregation (v1.9.4) ----------------------------------
   // ONE replacement covering the whole run: the surface op takes a seq RANGE, and
   // using it (rather than 50 single-node replacements) is what keeps the pointer
   // count from growing with the conversation length.
   for (const group of Array.isArray(plan.micro) ? plan.micro : []) {
+    if (group.seqs.some((seq) => groupSeqs.has(seq))) continue;
     const pointer = microPointer({ count: group.turns, refs: group.refs });
     const first = Math.min(...group.seqs);
     const last = Math.max(...group.seqs);
@@ -346,7 +534,7 @@ export function smartPruneSession(session, options = {}) {
       session.append('compaction/prune', {
         shadowedRange: { start: first, end: last },
         shadowedSeqs: [...group.seqs],
-        shadowedTokenCount: tokensOfChars(group.chars),
+        shadowedTokenCount: Number.isFinite(group.tokens) ? group.tokens : tokensOfChars(group.chars),
         reason: 'hippocampus:micro-block-aggregate',
         pointer,
       });
@@ -373,18 +561,16 @@ export function smartPruneSession(session, options = {}) {
   }
 
   const tagCount = Math.max(1, Number(options.turnsPerPointer ?? 1));
-  // v1.10.18 —— `assistant/message` 也能折，但**不能带 `sourceEventSeqs`**。
-  //
-  // v1.10.15 的结论要收窄：宿主的禁令是 `assertSourceEventReferences` 里那一条——
-  // “assistant/message … cannot carry sourceEventSeqs”，不是“不能 replace”。
-  // 只改 content、不带 sourceEventSeqs 的替换在类型上（`SurfaceIntent`）是允许的。
-  // 所以：`system/message` 永远跳过（编码器校验那条禁线），`assistant/message` 由
-  // `options.includeAssistant` 决定，且替换时省略 sourceEventSeqs。
-  // 默认关：先小范围实测，再决定是否改成默认开。
-  const includeAssistant = options.includeAssistant === true;
+  // v1.16.0: assistant/message is NEVER a single-node replacement. The host
+  // (assertSourceEventReferences, 0.3.0-rc.1 and rc.2 identical) requires
+  // sourceEventSeqs to include every shadowed seq while forbidding that field
+  // on assistant/message — so the v1.10.18 "content-only replace" shape always
+  // threw. Assistant content is folded only as part of whole-turn groups above,
+  // which planSmartPrune emits only when includeAssistant is true.
   for (const candidate of plan.candidates) {
     if (candidate.type === 'system/message') continue;
-    if (candidate.type === 'assistant/message' && !includeAssistant) continue;
+    if (candidate.type === 'assistant/message') continue;
+    if (groupSeqs.has(candidate.seq)) continue;
     const pointer = foldPointer({
       turns: tagCount,
       tags: candidate.tags,
@@ -397,13 +583,12 @@ export function smartPruneSession(session, options = {}) {
       session.append('compaction/prune', {
         shadowedRange: { start: candidate.seq, end: candidate.seq },
         shadowedSeqs: [candidate.seq],
-        shadowedTokenCount: Math.ceil(candidate.chars / 4),
+        shadowedTokenCount: Number.isFinite(candidate.tokens) ? candidate.tokens : Math.ceil(candidate.chars / 4),
         reason: 'hippocampus:smart-context-prune',
         pointer,
       });
       const intent = { surfaceOp: { op: 'replace', startSeq: candidate.seq, endSeq: candidate.seq } };
-      // 宿主的类型契约：assistant/message 不能携带 sourceEventSeqs（见上）。
-      if (candidate.type !== 'assistant/message') intent.sourceEventSeqs = [candidate.seq];
+      intent.sourceEventSeqs = [candidate.seq];
       session.append(
         candidate.type,
         { ...replacementData(candidate.data, candidate.message, content), ...(options.eventData?.(candidate) ?? {}) },
