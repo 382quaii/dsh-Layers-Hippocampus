@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.16.2] — 2026-12-16
+
+**陌生 AI 首次使用：每会话注入「记忆使用契约」+ recall 描述前置用法/示例 + before/after 时间参数。**
+
+- 新 systemPrompt section `memory:contract`（order 2456，静态、cache 安全）：用 5 条说清
+  「什么时候 recall → 空结果要直说没找到 → 什么时候 remember → [Hard Lessons] 必守 → 引用带 eventId」；
+- `memory_recall` description 前置「USE FIRST when the user refers to the past…」+ 简单示例
+  `{"text":"关键词"}` + noMatch 不许编造；原来的深细节保留在后半段；
+- 索引 recall 新增 `before` / `after`（ISO 8601 或 epoch ms）过滤 hits；`noMatch:true` 时 notes 追加提示：
+  「换更短关键词，或用 Memory Index 的标签作 tags 参数再试」；
+- 测试：新增 `v11080` 三条；全套 **1049/1049**。
+
 ## [1.16.1] — 2026-12-16
 
 **标签清理：收录本会话不再往 episode 上打系统记账标签。**

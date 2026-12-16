@@ -97,7 +97,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.16.1',
+  version: '1.16.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4206,6 +4206,9 @@ export async function apply(ctx, rawConfig = {}) {
       defineTool({
         name: `${config.toolPrefix}_recall`,
         description:
+          'USE FIRST when the user refers to the past ("上次/之前/继续/记得") or the task may depend on earlier ' +
+          'decisions, preferences or lessons. Start simple: {"text":"关键词"}; optional: tags (["lesson:…"]), top_k, ' +
+          'verbose:true, before/after (ISO time). If result has noMatch:true, say you did not find it — never invent. ' +
           'Retrieve memories: diary blocks coarsely filter, then events are ranked by tag match, lexical overlap and ' +
           'decay x salience, with graph-neighbour association (0.5 penalty). Read-only — no adjudication, no writes. ' +
           'A hit reached only through a fading (ghost) mid returns metadata in ghostHints instead of its body — ' +
@@ -4218,6 +4221,8 @@ export async function apply(ctx, rawConfig = {}) {
         parameters: {
           text: { type: 'string', description: 'What to search for' },
           tags: { type: 'array', items: { type: 'string' }, description: 'Tag filters; empty means no tag filter' },
+          before: { type: 'string', description: 'indexed recall only: only hits on or before this time (ISO 8601 / epoch ms)' },
+          after: { type: 'string', description: 'indexed recall only: only hits on or after this time (ISO 8601 / epoch ms)' },
           top_k: { type: 'number', description: `Max hits, default ${config.retrieval.topK}, max ${config.maxRecallTopK}` },
           verbose: { type: 'boolean', description: 'Include full content instead of snippets' },
           target_store_id: {
@@ -4306,6 +4311,24 @@ export async function apply(ctx, rawConfig = {}) {
               includeSecret: args.include_secret === true,
               allowSensitive: args.allow_sensitive === true,
             });
+            // v1.16.2: before/after on indexed recall, and a next-step hint on noMatch.
+            const beforeMs = args.before === undefined ? NaN : toEpoch(args.before);
+            const afterMs = args.after === undefined ? NaN : toEpoch(args.after);
+            if (Number.isFinite(beforeMs) || Number.isFinite(afterMs)) {
+              result.hits = (result.hits ?? []).filter((hit) => {
+                const time = Number(hit.eventTime);
+                if (!Number.isFinite(time)) return false;
+                if (Number.isFinite(afterMs) && time < afterMs) return false;
+                if (Number.isFinite(beforeMs) && time > beforeMs) return false;
+                return true;
+              });
+            }
+            if (result.noMatch === true) {
+              result.notes = [
+                ...(result.notes ?? []),
+                '提示：可换更短的关键词，或用 Memory Index 里的标签作 tags 参数再试',
+              ];
+            }
             runtime.recordToolCall({
               landed: (result.hits ?? []).length > 0 || (result.ghostHints ?? []).length > 0,
             });
@@ -4870,6 +4893,22 @@ export async function apply(ctx, rawConfig = {}) {
               `【🚨最高安全红线】\`${config.toolPrefix}_store_transfer\` 与 \`${config.toolPrefix}_transfer_to_global\` 是极度危险的操作！你（AI）**绝对禁止**基于自己的判断、同情心或为了“更好地跨端共享记忆”而自动调用此工具。`,
               `**唯一允许调用的条件**：用户在当前对话中，明确下达了类似“把这条记忆传给全局”、“把这条消息转移到工作空间”的直接命令。如果你不确定，必须询问用户：“您需要我把这条信息同步到其他空间吗？”`,
               `调用时必须显式传 \`user_approved: true\`（仅在你已获得用户明确同意之后）。若返回 \`MEM_E_REQUIRE_USER_CONSENT\`（[系统拦截] 跨空间传递需要用户明确授权。请向用户确认后再试。），你必须立即停下，先向用户确认；得到明确同意后才能带 \`user_approved: true\` 重试。**绝不可自行批准，绝不可把“系统拦截”当成可以绕过的一次性错误。**`,
+            ].join('\n'),
+        }),
+      );
+      // v1.16.2: first-use contract for unfamiliar models (static → cache-safe).
+      disposers.push(
+        ctx.systemPrompt.section({
+          name: 'memory:contract',
+          order: 2456,
+          text: () =>
+            [
+              '【记忆使用契约】',
+              '1. 用户提到「以前/上次/之前/继续」或任务涉及既有约定、偏好、踩过的坑 → 先用 ' + '${config.toolPrefix}_recall({text:"关键词"})' + '。',
+              '2. 返回 noMatch:true 或 hits 为空 → 直说「记忆里没有找到」，不要编造；可换关键词再试一次。',
+              '3. 用户给出长期有效的事实/偏好/决定 → ' + '${config.toolPrefix}_remember(content, tags, salience)' + '；不存寒暄、密钥、他人隐私。',
+              '4. [Hard Lessons] 块必须执行，不依赖 recall。',
+              '5. 引用回忆时带 eventId/tags 以便溯源；不确定就说不确定。',
             ].join('\n'),
         }),
       );
