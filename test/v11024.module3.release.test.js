@@ -101,9 +101,8 @@ test('v11024 module3: the release guard is exactly 2% of the real window', () =>
   assert.equal(noWindow.reason, 'no-window');
 });
 
-test('v11024 module3: a fold that frees under the release floor parks the folder for 15 minutes', async () => {
-  // v1.15.1: the release floor is capped at 4k tokens (per-pass capacity); 1 x 4k chars
-  // ≈ 1k tokens is still a below-floor pass and must park the folder.
+test('v11024 module3: v1.15.2 release floor is capped at 256 tokens so small passes are allowed', async () => {
+  // A pass that only folds a few small user turns (~1k tokens) must no longer park.
   const surface = surfaceWith(1, 4_000);
   await withRuntime(700_000, {}, async ({ runtime }) => {
     const request = {
@@ -112,13 +111,10 @@ test('v11024 module3: a fold that frees under the release floor parks the folder
     };
     await runtime.guardRequest(request);
     assert.ok(runtime.lastSmartPrune?.folded > 0, 'the one-shot fold still ran');
-    assert.equal(runtime.lastSmartPrune.skippedNext, 'below-min-release');
-    assert.ok(runtime.foldBackoff && runtime.foldBackoff.until > runtime.memory.clock.now());
-
-    // The next request must NOT fold again while the backoff holds.
-    await runtime.guardRequest(request);
-    assert.equal(runtime.lastSmartPrune.skipped, 'backoff');
-    assert.equal(runtime.lastSmartPrune.reason, 'below-min-release');
+    assert.notEqual(runtime.lastSmartPrune.skippedNext, 'below-min-release');
+    assert.equal(runtime.foldBackoff, undefined);
+    assert.equal(foldReleaseGuard({ savedTokens: 256, window: WINDOW, capTokens: 256 }).allowed, true);
+    assert.equal(foldReleaseGuard({ savedTokens: 255, window: WINDOW, capTokens: 256 }).allowed, false);
   });
 });
 

@@ -4,6 +4,14 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.15.2] — 2026-12-16
+
+**折叠退避下限继续降到 256 tokens：大候选折完后，小折叠（如 3 条用户短消息 ≈1.3k）也能通过。**
+
+- v1.15.1 把上限降到 4k 后，大候选折完只剩零散小消息（444/批），仍然踩 below-min-release → 15min 退避；
+- 现在 `perPassCap=256`（`foldReleaseGuard` 的 256 地板），一次释放 ≥256 就放行，不再因"折得少"反复停车；
+- 测试 `v11024` 适配：4k 字符的单次折叠不再被 park，256/255 边界仍受 guard 约束；全套 **1036/1036**。
+
 ## [1.15.1] — 2026-12-16
 
 **修复折叠在 71% 处被 below-min-release 反复退避（上下文降不下来）。**
