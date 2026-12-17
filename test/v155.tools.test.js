@@ -51,6 +51,7 @@ test('tools.disabled defaults to [] and the suffix vocabulary is closed', () => 
     'remember',
     'store_transfer',
     'transfer_to_global',
+    'work',
   ]);
   assert.deepEqual([...CORE_TOOL_SUFFIXES].sort(), ['admin', 'recall', 'remember']);
   assert.equal(resolveConfig({ tools: { disabled: ['capture'] } }).tools.disabled[0], 'capture');

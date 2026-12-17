@@ -123,13 +123,13 @@ test('an invalid policy is rejected at activation, before any store is created',
   }
 });
 
-orchestratorTest('apply registers eleven tools and both prompt layers, and dispose removes them', async () => {
+orchestratorTest('apply registers twelve tools and both prompt layers, and dispose removes them', async () => {
   const dir = tempDir('ctx');
   const ctx = fakeCtx();
   try {
     assert.deepEqual(inject, ['tools', 'systemPrompt']);
     await apply(ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false });
-    assert.equal(ctx.toolsMap.size, 11, 'the tool surface exists immediately, before the store is ready');
+    assert.equal(ctx.toolsMap.size, 12, 'the tool surface exists immediately, before the store is ready');
     // Startup is asynchronous; await it the way a caller would.
     await getRuntime(ctx).ready;
 
@@ -148,6 +148,7 @@ orchestratorTest('apply registers eleven tools and both prompt layers, and dispo
       'memory_store_transfer',
       // v1.5.1: global-space migration alias, same consent gate.
       'memory_transfer_to_global',
+      'memory_work',
     ]);
     assert.ok(ctx.sections.has('memory'));
     assert.ok(ctx.contexts.has('memory-state'));

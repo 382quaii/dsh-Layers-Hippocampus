@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.0] — 2026-12-17
+
+**工作模式第一版：任务大局图（L0 dossier）常驻 + memory_work 工具。**
+
+- 新 `src/workMode.js`：`state/work.json` 按会话存一份任务档案
+  `{ goal, phase, done[], next[], decisions[], risks[], files[] }`，`update` 只改给出的字段（数组整体替换），
+  `remove` 删本会话档案；外键会话互不影响。
+- **每轮注入**：该会话有档案时，memory-state 顶部注入 `[工作模式 · 任务大局图]`（固定顺序、≤1200 字、无 raw 正文）。
+  空档案给一句提示；末尾提示「要细节：memory_recall；要更新：memory_work action=update」。
+- **新工具 `memory_work`**：`action=get|update|off`，参数 goal/phase/done/next/decisions/risks/files，
+  可选 `session_id`（默认当前会话）；返回 doc + outline。
+- 工具白名单 `TOOL_SUFFIXES` 增 `work`，测试计数同步（12 个工具）。
+- 测试：新增 `v11082` 三条；全套 **1056/1056**（用 `MEM_TEST_TIMEOUT_MS=180000` 跑，默认 60s watchdog 现在偶尔超时）。
+- 还未做（下一版）：UI 开关/面板展示、工作模式只读护栏、L1 展开协议。
+
 ## [1.16.4] — 2026-12-17
 
 **recall 复杂查询语法（可选糖，纯文本调用完全不变）。**

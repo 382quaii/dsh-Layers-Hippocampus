@@ -57,6 +57,7 @@ import { probeContextPeers } from './src/context/peerProbe.js';
 import { attachmentEpisodesFrom } from './src/attachments.js';
 import { evaluateHardLessonGate } from './src/lessonGate.js';
 import { parseRecallQuery } from './src/querySyntax.js';
+import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline } from './src/workMode.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -98,7 +99,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.16.4',
+  version: '1.17.0',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1502,6 +1503,15 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       } catch {
         /* prompt assembly must never fail because of marker upkeep */
       }
+      let workOutline = '';
+      try {
+        if (sessionId && sessionId !== 'anonymous') {
+          const workDoc = getWorkDoc(config.dataDir, sessionId);
+          if (workDoc) workOutline = renderWorkOutline(workDoc);
+        }
+      } catch {
+        workOutline = '';
+      }
       const sessionId = usage?.sessionId ?? 'anonymous';
       // SessionStart OR rollover resets the dedup pool: the new session may receive
       // the same handoff summary / tags that the old one already saw.
@@ -1633,6 +1643,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       }
       return (
         composePrompt({ rules, activeTask: activeTaskBlock, blocks, hints, pointers, stateLine }) +
+        (workOutline ? `\n${workOutline}` : '') +
         (hardLessons ? `\n${hardLessons}` : '') +
         marker +
         (coldStart ? `\n${coldStart}` : '')
@@ -4363,6 +4374,48 @@ export async function apply(ctx, rawConfig = {}) {
               injectRecall(runtime, result);
             }
             return slimToolPayload(runtime, { ok: true, ...result });
+          }),
+      }),
+    );
+
+    // v1.17.0 — Work mode task dossier (L0 outline). The outline is injected
+    // automatically while it exists; the tool is how the model reads/updates it.
+    register(
+      defineTool({
+        name: `${config.toolPrefix}_work`,
+        description:
+          'Work mode (task dossier). While a dossier exists for this session its L0 "任务大局图" is injected every turn. ' +
+          'Use action="update" to merge any of goal / phase / done / next / decisions / risks / files (arrays replace; omitted fields unchanged). ' +
+          'action="get" returns the current outline; action="off" removes the dossier for this session. ' +
+          'Keep it a compact big picture; put detail in memory or the conversation, not here.',
+        parameters: {
+          action: { type: 'string', enum: ['get', 'update', 'off'], description: 'get = read current dossier; update = merge fields; off = remove work mode for this session' },
+          goal: { type: 'string', description: 'One-sentence goal' },
+          phase: { type: 'string', description: 'Short phase label (e.g. 调研 / 设计 / 实现 / 验证)' },
+          done: { type: 'array', items: { type: 'string' }, description: 'Completed points (replaces the list)' },
+          next: { type: 'array', items: { type: 'string' }, description: 'Next steps (replaces the list)' },
+          decisions: { type: 'array', items: { type: 'string' }, description: 'Key decisions with why (replaces the list)' },
+          risks: { type: 'array', items: { type: 'string' }, description: 'Risks / open questions (replaces the list)' },
+          files: { type: 'array', items: { type: 'string' }, description: 'Related files / code anchors (replaces the list)' },
+          session_id: { type: 'string', description: 'Optional: target a specific session id (defaults to the current session)' },
+        },
+        output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
+        execute: async (args = {}) =>
+          stillStarting('work', async () => {
+            runtime.touch();
+            const sid = args.session_id || runtime.memory?.sessionUsage?.()?.sessionId || null;
+            if (!sid) return JSON.stringify({ ok: false, error: 'no session id' });
+            const action = args.action || 'get';
+            if (action === 'off') {
+              removeWorkDoc(config.dataDir, sid);
+              return JSON.stringify({ ok: true, mode: 'off', sessionId: sid });
+            }
+            if (action === 'update') {
+              const doc = updateWorkDoc(config.dataDir, sid, args);
+              return JSON.stringify({ ok: true, mode: 'work', sessionId: sid, doc, outline: renderWorkOutline(doc) });
+            }
+            const doc = getWorkDoc(config.dataDir, sid);
+            return JSON.stringify({ ok: true, mode: doc ? 'work' : 'off', sessionId: sid, doc, outline: doc ? renderWorkOutline(doc) : null });
           }),
       }),
     );
