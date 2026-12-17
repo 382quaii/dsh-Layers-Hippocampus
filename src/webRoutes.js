@@ -139,7 +139,6 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   // v1.6.0 cold-start injection switches (independent; both default on since 1.6.3).
   'context.handoffSummaryTurns',
   // v1.7.1: the task/expert contract switch and the two task-mode behaviours it gates.
-  'context.mode',
   'context.hintsIdleSilenceAfter',
   'context.statePointer.enabled',
   // A/B 批 (2026-12-02): the governance switches, writable from the settings page so an

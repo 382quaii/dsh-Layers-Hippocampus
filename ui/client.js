@@ -3730,7 +3730,6 @@
         // v1.6.7 M1: visible in the 上下文窗口 card in both modes, so it must also be
         // in the simple-mode allowlist — a control that renders but never saves is a lie.
         'context.injectMode',
-        'context.mode',
         'raw.mode',
         'raw.maxTotalMb',
         'raw.compressionEngine',
@@ -4016,7 +4015,6 @@
         'context.target': Number(source.context.target),
         'context.injectPrompt': Boolean(source.context.injectPrompt),
         'context.injectMode': source.context.injectMode === 'full' ? 'full' : 'index',
-        'context.mode': source.context.mode === 'expert' ? 'expert' : 'task',
         'context.hintsIdleSilenceAfter': Number(source.context.hintsIdleSilenceAfter),
         'context.statePointer.enabled': Boolean(source.context.statePointer && source.context.statePointer.enabled),
         'context.autoSpaceFollow': Boolean(source.context.autoSpaceFollow),
@@ -4228,8 +4226,6 @@
             target: Number(config.context.target),
             injectPrompt: Boolean(config.context.injectPrompt),
             injectMode: config.context && config.context.injectMode === 'full' ? 'full' : 'index',
-            // v1.7.1: default to TASK — a build session must not be fed hints forever.
-            mode: config.context && config.context.mode === 'expert' ? 'expert' : 'task',
             hintsIdleSilenceAfter: Number(config.context?.hintsIdleSilenceAfter),
             statePointer: (config.context && config.context.statePointer) || { enabled: true, maxChars: 300 },
             // v1.5.0 physical routing + session handoff. Read with defaults so an
@@ -4618,7 +4614,7 @@
 
       const SETTINGS_GROUPS = [
         { id: 'identity', label: '身份与行为', hint: '人格锚点 · 空闲行为', visibleInSimple: true },
-        { id: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 运行模式 · 检索 · 调度', visibleInSimple: true },
+        { id: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 检索 · 调度', visibleInSimple: true },
         { id: 'ingest', label: '摄入与蒸馏', hint: '打标 · 工具裁剪 · 能力开关 · Dream / L2 合并 / L2.5', visibleInSimple: false },
         { id: 'retention', label: '留存与归档', hint: 'raw 冷热分层 · 标签树 · 老化 · 存储图谱 · 删除复习', visibleInSimple: true },
         { id: 'graph', label: '图谱与光效', hint: '节点上限 · recall 光效 · 预设色 · 画布底色 · 活动持久化', visibleInSimple: false },
@@ -4879,32 +4875,19 @@
               onChange: (value) => edit('context.injectMode', value),
               disabled,
             }),
-            // v1.7.1: the task/expert switch. It gates TWO behaviours (hint silence and
-            // the state line); the summary-hygiene clean-up above is always on.
-            h(Select, {
-              label: '运行模式（context.mode）',
-              hint: '任务（推荐，构建/调试）：提示标签连续 N 次且一次都没换来 recall 就单向静默，并注入一行「当前状态」（仓库 HEAD / 窗口压力）。专家：每个提示都保留，不注入状态行。',
-              value: draft.context.mode === 'expert' ? 'expert' : 'task',
-              options: [
-                { value: 'task', label: '任务（静默无效提示 + 当前状态行）' },
-                { value: 'expert', label: '专家（全量提示，不静默）' },
-              ],
-              onChange: (value) => edit('context.mode', value),
-              disabled,
-            }),
             h(Field, {
               label: '提示静默阈值（context.hintsIdleSilenceAfter）',
-              hint: '仅任务模式生效：同一标签连续展示这么多次且从未带来一次 recall，就永久不再出现。默认 8。',
+              hint: '同一标签连续展示这么多次且从未带来一次 recall，就永久不再出现。默认 8。',
               value: draft.context.hintsIdleSilenceAfter,
               min: 1,
               max: 100,
               step: 1,
               onChange: (value) => edit('context.hintsIdleSilenceAfter', value),
-              disabled: disabled || (draft.context.mode === 'expert'),
+              disabled,
             }),
             h(Toggle, {
               label: '注入当前状态行（context.statePointer.enabled）',
-              hint: '任务模式有效：在 Prompt 末尾注入一行「仓库 HEAD · 窗口压力」，总长 ≤ maxChars。',
+              hint: '在 Prompt 末尾注入一行「仓库 HEAD · 窗口压力」，总长 ≤ maxChars。',
               checked: Boolean(draft.context.statePointer && draft.context.statePointer.enabled),
               onChange: (value) =>
                 edit('context.statePointer', { ...(draft.context.statePointer || {}), enabled: value }),
@@ -6133,7 +6116,7 @@
               ),
               h(
                 SettingsGroup,
-                { groupId: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 运行模式 · 检索 · 调度', groupRefs, query: settingsQuery },
+                { groupId: 'context', label: '上下文与注入', hint: '窗口记账 · 注入形态 · 检索 · 调度', groupRefs, query: settingsQuery },
                 ...SettingsContextGroup(settingsBag),
               ),
               h(

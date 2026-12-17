@@ -43,23 +43,23 @@ function cleanup(target) {
   fs.rmSync(target.dir, { recursive: true, force: true });
 }
 
-test('the engine defaults to TASK mode and the switch is a validated enum', async () => {
+test('context.mode was removed (legacy values ignored; defaults have no mode)', async () => {
   const target = await applied();
   try {
-    assert.equal(target.runtime.config.context.mode, 'task');
+    assert.equal('mode' in target.runtime.config.context, false, 'no context.mode default any more');
     assert.equal(target.runtime.config.context.hintsIdleSilenceAfter, HINT_IDLE_SILENCE_AFTER);
     assert.equal(target.runtime.config.context.statePointer.enabled, false, 'A batch: no fold=off state line by default');
   } finally {
     cleanup(target);
   }
-  // An unknown value must fail fast, not silently pick a mode.
-  const dir = tempDir('v171-enum');
+  // Old profiles may still carry context.mode: it is silently ignored, never a crash.
+  const dir = tempDir('v171-legacy-mode');
   const fixture = fakeCtx();
   try {
-    await assert.rejects(
-      () => apply(fixture.ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', context: { mode: 'turbo' } }),
-      /mode/,
-    );
+    await apply(fixture.ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false, context: { mode: 'expert' } });
+    const runtime = getRuntime(fixture.ctx);
+    await runtime.ready;
+    assert.equal('mode' in runtime.config.context, false);
   } finally {
     fixture.dispose();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -97,22 +97,6 @@ test('N fruitless showings silence a hint for good, and a recall does not revive
     assert.equal(shouldSilence({ shown: limit, recalled: 1 }), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('expert mode keeps every hint and injects no state line', async () => {
-  const target = await applied({ context: { mode: 'expert' } });
-  try {
-    const prompt = target.runtime.promptState();
-    assert.equal(prompt.includes(STATE_MARKER), false);
-    assert.equal(target.runtime.statePointerText(), '');
-    // Expert mode never CONSULTS the loop: promptState must run many times without
-    // recording a single showing, so nothing can ever be silenced by this path.
-    for (let round = 0; round < 5; round += 1) target.runtime.promptState();
-    assert.equal(target.runtime.hintFeedbackView().tracked, 0);
-    assert.equal(target.runtime.hintFeedbackView().silenced, 0);
-  } finally {
-    cleanup(target);
   }
 });
 

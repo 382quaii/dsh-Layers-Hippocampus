@@ -99,7 +99,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.1',
+  version: '1.17.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1539,14 +1539,13 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       // v1.7.1: in TASK mode a hint that has been shown `hintsIdleSilenceAfter` times
       // and never earned a recall is silenced for good. The filter runs BEFORE the
       // session-level dedup pool so a silenced tag is neither rendered nor burned.
-      const taskMode = config.context.mode !== 'expert';
       const hintFeedback = runtime.hintFeedbackFacade();
-      const hinted = taskMode ? hintFeedback.filter(selected) : selected;
+      const hinted = hintFeedback.filter(selected);
       const freshTags = hinted.filter((tag) => !runtime.injection.tags.has(tag));
       for (const tag of freshTags) runtime.injection.tags.add(tag);
       if (selected.length > 0) runtime.lastHintTags = selected;
       const hints = hintsMuted ? '' : renderMemoryHints(freshTags, { toolName: `${config.toolPrefix}_recall` });
-      if (taskMode && hints && freshTags.length > 0) {
+      if (hints && freshTags.length > 0) {
         // Count only what was actually rendered; a silenced/blank render must not
         // look like "the user saw it".
         const feedback = hintFeedback.noteShown(freshTags, { threshold: config.context.hintsIdleSilenceAfter });
@@ -1633,7 +1632,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       const rules = memory.context.injectMode === 'full' ? PROMPT_STATE_RULES : PROMPT_STATE_RULES_INDEX;
       // v1.7.1: task mode adds ONE current-state line, last in the prompt. It answers
       // "where am I now" (repo HEAD, window pressure), which memory cannot answer.
-      const stateLine = taskMode ? runtime.statePointerText() : '';
+      const stateLine = runtime.statePointerText();
       // v1.14.0: hard lessons are always present (not subject to recall).
       let hardLessons = '';
       try {
@@ -5306,7 +5305,7 @@ export async function apply(ctx, rawConfig = {}) {
             `会话 ${session.sessionId ?? '未知'} · 已用 ${session.tokens ?? 0} + 预留 ${session.reservedTokens ?? 0} = ${session.projectedTokens ?? 0} / 窗口 ${session.nativeTokenLimit ?? '?'}（来源 ${session.windowSource ?? 'config'}）`,
             `交接标记：${session.handoffActive ? `active（${session.handoffAt ?? '?'}）` : '无'} · 冷启动待注入 ${runtime.coldStart.pending.size} 条 / 已注入 ${runtime.coldStart.injected.size} 次`,
             tagList.length ? `活跃标签 Top：${tagList.join('、')}` : '活跃标签：无',
-            `[Memory Hints]：${runtime.hintsMuted ? '已静默（/memory unmute 恢复）' : '开启'}·运行模式 ${runtime.config?.context?.mode ?? 'task'}`,
+            `[Memory Hints]：${runtime.hintsMuted ? '已静默（/memory unmute 恢复）' : '开启'}`,
             // v1.7.1: the hint loop is visible, not a mystery. A silenced tag is
             // the engine's own decision and the operator must be able to see why.
             `H提示反馈：追踪 ${feedbackStatus.tracked} 个标签，单向静默 ${feedbackStatus.silenced} 个${feedbackStatus.silencedTags.length ? `（${feedbackStatus.silencedTags.join('、')}）` : ''}`,

@@ -266,9 +266,6 @@ export const DEFAULT_CONFIG = Object.freeze({
     //    CURRENT state (repo HEAD, window pressure), not a stream of memory hints —
     //    so hints that never earn a recall go quiet after N showings, and a compact
     //    `[Task State]` line is injected instead.
-    //  - `expert`: the model is meant to use memory actively. Every hint stays on and
-    //    no task-state line is added.
-    mode: 'task',
     // Shown N times with zero recalls → one-way silence (task mode only).
     hintsIdleSilenceAfter: 8,
     // The `[Task State]` line (task mode only). `maxChars` is a hard cap: this line
@@ -1138,13 +1135,6 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       ? defaults.context.coldStartInjectRecentTurns
       : contextIn.coldStartInjectRecentTurns,
     'context.coldStartInjectRecentTurns',
-  );
-  // v1.7.1: task vs expert is a CONTRACT choice, so it is an enum (a typo must fail
-  // fast, not silently default to "task" and mute hints the user wanted).
-  const contextMode = requireEnum(
-    contextIn.mode === undefined ? defaults.context.mode : contextIn.mode,
-    'context.mode',
-    ['task', 'expert'],
   );
   const contextHintsIdleSilenceAfter = requireInteger(
     contextIn.hintsIdleSilenceAfter === undefined
@@ -2046,7 +2036,6 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
       coldStartInjectSummary: contextColdStartInjectSummary,
       handoffSummaryTurns: contextHandoffSummaryTurns,
       // v1.7.1 task/expert contract + the two task-mode behaviours it gates.
-      mode: contextMode,
       hintsIdleSilenceAfter: contextHintsIdleSilenceAfter,
       statePointer: { enabled: statePointerEnabled, maxChars: statePointerMaxChars },
       inlineFold: { enabled: inlineFoldEnabled, thresholdChars: inlineFoldThresholdChars },

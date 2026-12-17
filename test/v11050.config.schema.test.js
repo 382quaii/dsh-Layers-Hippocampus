@@ -26,7 +26,7 @@ test('v11050 schema: types and groups are derived from the resolved config', () 
   const byPath = new Map(buildConfigSchema(config).map((entry) => [entry.path, entry]));
   assert.equal(byPath.get('briefing').type, 'boolean');
   assert.equal(byPath.get('context.maxTokens').type, 'number');
-  assert.equal(byPath.get('context.mode').type, 'string');
+  assert.equal(byPath.has('context.mode'), false, '运行模式已移除，schema 不应再暴露');
   assert.equal(byPath.get('tools.disabled').type, 'array');
   assert.equal(byPath.get('context.smartPrune.threshold').group, 'context');
   assert.equal(byPath.get('index.maxPostingsPerTag').group, 'index');

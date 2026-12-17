@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.2] — 2026-12-17
+
+**移除运行模式（`context.mode`）。**
+
+- 删除 `context.mode` 的默认值/校验/投影/可编辑键/设置页下拉；旧配置里残留的 `mode` 键会被忽略
+  （嵌套组本来就不拒未知键），不会导致启动失败；
+- `taskMode` 分支去掉：提示单向静默 + `[Task State]` 状态行总是启用（状态行仍由
+  `context.statePointer.enabled` 控制，默认 off）；`/memory status` 不再显示“运行模式”；
+- 文档：README 删掉任务/专家段，改为说明已移除 + 指向真正按会话的「工作模式 · 任务大局图」；
+- 测试：`v171` 改为验证 mode 已无默认值、旧 `context.mode: 'expert'` 配置被忽略；`v11050` 断言 schema 不再有
+  `context.mode`；全套 **1055/1055**。
+
 ## [1.17.1] — 2026-12-17
 
 **工作模式 UI：总览卡片开关 + 任务大局图显示 + 面板内编辑档案。**
