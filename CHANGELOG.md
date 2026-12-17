@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.16.4] — 2026-12-17
+
+**recall 复杂查询语法（可选糖，纯文本调用完全不变）。**
+
+- 新 `src/querySyntax.js`：`parseRecallQuery(text)` 支持
+  `tag:lesson:npm-publish`（多个 = 任一命中）、`-tag:old`、`before:2026-12-16`（当天末尾）、
+  `after:2026-12-16`（当天开始）、`within:7d`、`pinned:true|false`、`limit:10`、`"精确短语"`；
+  相对时间 `before:24h` 也认；
+- 没写成合法操作符的 token 只计入 `ignoredOperators`，其余裸词照常当 text 搜索；
+- 索引 recall 执行时：解析 `text` → 操作符合并（tags 与 args.tags 合并；before/after 合并；exclude/pinned
+  后过滤 hits；limit 作 topK 兜底）→ 结果的 `parsedQuery` 回显实际条件；
+- 工具描述加了一句语法示例（`tag:lesson:npm-publish, -tag:old, before:…, within:7d, pinned:true, "exact phrase"`），
+  `text` 参数描述也标注；
+- 测试：新增 `v11081` 四条；全套 **1053/1053**。
+
 ## [1.16.3] — 2026-12-16
 
 **修复 v1.16.2 的记忆契约把 ${config.toolPrefix} 当字面量显示。** 两条用单引号拼接的模板没有插值 → 模型看到的是 ${config.toolPrefix}_recall 而不是 memory_recall。改成反引号模板字符串；全套 1049/1049。

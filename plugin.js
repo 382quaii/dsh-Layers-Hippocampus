@@ -56,6 +56,7 @@ import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
 import { probeContextPeers } from './src/context/peerProbe.js';
 import { attachmentEpisodesFrom } from './src/attachments.js';
 import { evaluateHardLessonGate } from './src/lessonGate.js';
+import { parseRecallQuery } from './src/querySyntax.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -97,7 +98,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.16.3',
+  version: '1.16.4',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4208,7 +4209,9 @@ export async function apply(ctx, rawConfig = {}) {
         description:
           'USE FIRST when the user refers to the past ("上次/之前/继续/记得") or the task may depend on earlier ' +
           'decisions, preferences or lessons. Start simple: {"text":"关键词"}; optional: tags (["lesson:…"]), top_k, ' +
-          'verbose:true, before/after (ISO time). If result has noMatch:true, say you did not find it — never invent. ' +
+          'verbose:true, before/after (ISO time). Optional operators in text: tag:lesson:npm-publish, -tag:old, ' +
+          'before:2026-12-16, after:2026-12-16, within:7d, pinned:true, limit:10, "exact phrase". ' +
+          'If result has noMatch:true, say you did not find it — never invent. ' +
           'Retrieve memories: diary blocks coarsely filter, then events are ranked by tag match, lexical overlap and ' +
           'decay x salience, with graph-neighbour association (0.5 penalty). Read-only — no adjudication, no writes. ' +
           'A hit reached only through a fading (ghost) mid returns metadata in ghostHints instead of its body — ' +
@@ -4219,7 +4222,7 @@ export async function apply(ctx, rawConfig = {}) {
           'scan has a byte/turn budget and reports truncated=true when it stops early. deep_raw on a super tag ' +
           '(>500 associations) REQUIRES start_time and end_time (MEM_E_TIME_RANGE_REQUIRED).',
         parameters: {
-          text: { type: 'string', description: 'What to search for' },
+          text: { type: 'string', description: 'What to search for; optional operators: tag:x, -tag:x, before:YYYY-MM-DD, after:YYYY-MM-DD, within:7d, pinned:true, limit:10, "phrase"' },
           tags: { type: 'array', items: { type: 'string' }, description: 'Tag filters; empty means no tag filter' },
           before: { type: 'string', description: 'indexed recall only: only hits on or before this time (ISO 8601 / epoch ms)' },
           after: { type: 'string', description: 'indexed recall only: only hits on or after this time (ISO 8601 / epoch ms)' },
@@ -4303,17 +4306,20 @@ export async function apply(ctx, rawConfig = {}) {
               runtime.recordToolCall({ landed: (result.hits ?? []).length > 0 });
               return slimToolPayload(runtime, { ok: true, ...result });
             }
+            // v1.16.4: optional query operators inside `text` — plain text is unchanged.
+            const parsed = parseRecallQuery(args.text ?? '');
+            const mergedTags = [...new Set([...(Array.isArray(args.tags) ? args.tags : []), ...parsed.tags])];
+            const beforeMs = args.before !== undefined ? toEpoch(args.before) : (parsed.before ?? NaN);
+            const afterMs = args.after !== undefined ? toEpoch(args.after) : (parsed.after ?? NaN);
             const result = await runtime.recall({
-              text: args.text ?? '',
-              tags: args.tags ?? [],
-              topK: Math.min(args.top_k ?? config.retrieval.topK, config.maxRecallTopK),
+              text: parsed.usedSyntax ? parsed.text : (args.text ?? ''),
+              tags: mergedTags,
+              topK: Math.min(args.top_k ?? parsed.limit ?? config.retrieval.topK, config.maxRecallTopK),
               targetSpaceId: args.target_store_id ?? args.target_space_id,
               includeSecret: args.include_secret === true,
               allowSensitive: args.allow_sensitive === true,
             });
             // v1.16.2: before/after on indexed recall, and a next-step hint on noMatch.
-            const beforeMs = args.before === undefined ? NaN : toEpoch(args.before);
-            const afterMs = args.after === undefined ? NaN : toEpoch(args.after);
             if (Number.isFinite(beforeMs) || Number.isFinite(afterMs)) {
               result.hits = (result.hits ?? []).filter((hit) => {
                 const time = Number(hit.eventTime);
@@ -4322,6 +4328,27 @@ export async function apply(ctx, rawConfig = {}) {
                 if (Number.isFinite(beforeMs) && time > beforeMs) return false;
                 return true;
               });
+            }
+            if (parsed.excludeTags.length > 0) {
+              result.hits = (result.hits ?? []).filter(
+                (hit) => !parsed.excludeTags.some((tag) => (hit.tags ?? []).includes(tag)),
+              );
+            }
+            if (parsed.pinned !== null) {
+              result.hits = (result.hits ?? []).filter((hit) =>
+                parsed.pinned ? hit.pinned === true : hit.pinned !== true,
+              );
+            }
+            if (parsed.usedSyntax) {
+              result.parsedQuery = {
+                text: parsed.text,
+                tags: parsed.tags,
+                excludeTags: parsed.excludeTags,
+                before: parsed.before,
+                after: parsed.after,
+                pinned: parsed.pinned,
+                limit: parsed.limit,
+              };
             }
             if (result.noMatch === true) {
               result.notes = [
