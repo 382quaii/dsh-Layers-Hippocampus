@@ -170,6 +170,7 @@
         // v1.13.0: first-run "收录本会话".
         ingestSession: '/api/hippocampus/ingest-session',
         ingestSessions: '/api/hippocampus/ingest-sessions',
+        work: '/api/hippocampus/work',
         // v1.7.4: recent recall/capture events, used only to light up the graph.
         activity: '/api/hippocampus/activity',
       };
@@ -2946,6 +2947,131 @@
         );
       }
 
+      // v1.17.1 — work mode switch + task dossier display/edit (L0 outline).
+      function WorkModeCard({ sessionId }) {
+        const [state, setState] = React.useState(null);
+        const [draft, setDraft] = React.useState({});
+        const [editing, setEditing] = React.useState(false);
+        const [busy, setBusy] = React.useState(false);
+        const [message, setMessage] = React.useState('');
+        React.useEffect(() => {
+          let alive = true;
+          if (!sessionId) { setState({ mode: 'off' }); return undefined; }
+          fetch(API.work + '?sessionId=' + encodeURIComponent(sessionId))
+            .then((r) => r.json())
+            .then((body) => {
+              if (alive && body && body.ok !== false) { setState(body); setEditing(false); setMessage(''); }
+            })
+            .catch(() => {});
+          return () => { alive = false; };
+        }, [sessionId]);
+        if (!sessionId || !state) return null;
+        const enabled = state.mode === 'work';
+        const post = async (payload, doneMessage) => {
+          setBusy(true);
+          setMessage('');
+          try {
+            const response = await fetch(API.work, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId, ...payload }),
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || body.ok === false) {
+              setMessage('失败：' + (body.error?.message || ('HTTP ' + response.status)));
+              return false;
+            }
+            setState(body);
+            setMessage(doneMessage || '');
+            return true;
+          } catch (error) {
+            setMessage('失败：' + String(error?.message ?? error));
+            return false;
+          } finally {
+            setBusy(false);
+          }
+        };
+        const startEdit = () => {
+          const doc = state.doc || {};
+          setDraft({
+            goal: doc.goal || '', phase: doc.phase || '',
+            done: (doc.done || []).join('\n'), next: (doc.next || []).join('\n'),
+            decisions: (doc.decisions || []).join('\n'), risks: (doc.risks || []).join('\n'),
+            files: (doc.files || []).join('\n'),
+          });
+          setEditing(true);
+        };
+        const lines = (value) => String(value || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        const save = async () => {
+          const ok = await post({
+            action: 'update',
+            patch: {
+              goal: draft.goal || '', phase: draft.phase || '',
+              done: lines(draft.done), next: lines(draft.next), decisions: lines(draft.decisions),
+              risks: lines(draft.risks), files: lines(draft.files),
+            },
+          }, '已保存任务档案');
+          if (ok) setEditing(false);
+        };
+        const field = (label, key, multiline) => h(
+          'label',
+          { key, style: { display: 'flex', flexDirection: 'column', gap: 'var(--mem-2)', fontSize: 'var(--mem-fs-sm)', color: palette.muted } },
+          label,
+          multiline
+            ? h('textarea', { rows: 2, value: draft[key] || '', onChange: (event) => setDraft({ ...draft, [key]: event.target.value }), style: { ...compactInputStyle, font: 'inherit' } })
+            : h('input', { value: draft[key] || '', onChange: (event) => setDraft({ ...draft, [key]: event.target.value }), style: compactInputStyle }),
+        );
+        return h(
+          'div',
+          { style: { ...cardStyle, marginTop: 'var(--mem-4)' } },
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-3)', flexWrap: 'wrap' } },
+            h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600 } }, '工作模式 · 任务大局图'),
+            h(
+              'button',
+              {
+                type: 'button',
+                disabled: busy,
+                onClick: () => post({ action: enabled ? 'off' : 'on' }, enabled ? '已关闭工作模式' : '已开启工作模式'),
+                style: { ...smallButtonStyle, ...(enabled ? { borderColor: palette.accent, color: palette.accent } : {}) },
+              },
+              enabled ? '关闭工作模式' : '开启工作模式',
+            ),
+            enabled
+              ? h(
+                  'button',
+                  { type: 'button', disabled: busy, onClick: editing ? () => setEditing(false) : startEdit, style: smallButtonStyle },
+                  editing ? '取消编辑' : '编辑档案',
+                )
+              : null,
+          ),
+          h(
+            'div',
+            { style: { ...labelStyle, marginTop: 'var(--mem-2)' } },
+            '开启后，每轮自动把当前会话的任务大局图（目标 / 阶段 / 已完成 / 下一步 / 关键决定 / 风险 / 相关文件）放进提示；细节仍用记忆检索。',
+          ),
+          enabled && !editing
+            ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 'var(--mem-fs-sm)', margin: 'var(--mem-2) 0 0', fontFamily: 'inherit' } }, state.outline || '')
+            : null,
+          enabled && editing
+            ? h(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 'var(--mem-2)', marginTop: 'var(--mem-2)' } },
+                field('目标', 'goal'),
+                field('阶段', 'phase'),
+                field('已完成（一行一条）', 'done', true),
+                field('下一步（一行一条）', 'next', true),
+                field('关键决定（一行一条）', 'decisions', true),
+                field('风险 / 未决（一行一条）', 'risks', true),
+                field('相关文件（一行一条）', 'files', true),
+                h('div', null, h('button', { type: 'button', disabled: busy, onClick: save, style: smallButtonStyle }, '保存档案')),
+              )
+            : null,
+          message ? h('div', { style: { ...labelStyle, marginTop: 'var(--mem-2)' } }, message) : null,
+        );
+      }
+
       function MemoryPanel() {
         // GLOBAL selection: one active space drives every read on this surface.
         const activeSpace = useActiveSpace();
@@ -3166,6 +3292,7 @@
             ),
           ),
           h('div', { 'data-panel-tab': 'overview', style: { display: panelTab === 'overview' ? 'block' : 'none' } },
+          h(WorkModeCard, { sessionId: payload?.panel?.session?.sessionId ?? null }),
           h(SessionIngestCard, { sessionId: payload?.panel?.session?.sessionId ?? null }),
           h(
             'div',

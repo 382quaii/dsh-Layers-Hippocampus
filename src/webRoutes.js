@@ -26,6 +26,7 @@
 
 import { ErrorCodes, MemoryError, asMemoryError, invalidInput } from './errors.js';
 import { listSessions } from './sessionIngest.js';
+import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline } from './workMode.js';
 
 export const MEMORY_API = Object.freeze({
   stats: '/api/hippocampus/stats',
@@ -59,6 +60,8 @@ export const MEMORY_API = Object.freeze({
   // v1.13.0: first-run "收录本会话" — choose layers and import an existing session.
   ingestSession: '/api/hippocampus/ingest-session',
   ingestSessions: '/api/hippocampus/ingest-sessions',
+  // v1.17.1: work mode dossier (UI switch + display).
+  work: '/api/hippocampus/work',
 });
 
 /** Only these keys may change over HTTP; anything else is rejected, not dropped. */
@@ -843,6 +846,57 @@ const configHandler = async (req, res) => {
     }
   };
 
+  // v1.17.1: work mode (task dossier) UI switch + display + edit.
+  // GET  ?sessionId=...            → { ok, mode: 'work'|'off', doc, outline }
+  // POST { sessionId, action: 'on'|'off'|'update', patch? } → same shape
+  const workHandler = async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'use GET or POST' } });
+      return;
+    }
+    try {
+      if (stateOf(runtime) !== 'ready') {
+        sendState(res, 503, runtime, { ok: false, error: asMemoryError(runtime.notReady('work')).toJSON() });
+        return;
+      }
+      const dataDir = runtime.memory.dataDir;
+      let sessionId = '';
+      let action = null;
+      let patch = null;
+      if (req.method === 'GET') {
+        let url = null;
+        try { url = new URL(req.url ?? '/', 'http://localhost'); } catch { url = null; }
+        sessionId = String(url?.searchParams?.get('sessionId') ?? '').trim();
+      } else {
+        const body = (await readJsonBody(req)) ?? {};
+        sessionId = String(body.sessionId ?? '').trim();
+        action = typeof body.action === 'string' ? body.action : 'get';
+        patch = body.patch && typeof body.patch === 'object' ? body.patch : body;
+      }
+      if (!sessionId) {
+        sendState(res, 400, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'sessionId is required' } });
+        return;
+      }
+      if (req.method === 'POST') {
+        if (action === 'off') {
+          removeWorkDoc(dataDir, sessionId);
+        } else if (action === 'on') {
+          if (!getWorkDoc(dataDir, sessionId)) updateWorkDoc(dataDir, sessionId, {});
+        } else if (action === 'update') {
+          updateWorkDoc(dataDir, sessionId, patch ?? {});
+        } else if (action !== 'get') {
+          sendState(res, 400, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'action must be on | off | update | get' } });
+          return;
+        }
+      }
+      const doc = getWorkDoc(dataDir, sessionId);
+      sendState(res, 200, runtime, { ok: true, mode: doc ? 'work' : 'off', doc: doc || null, outline: doc ? renderWorkOutline(doc) : null });
+    } catch (error) {
+      log(`work route failed: ${error?.message ?? error}`);
+      fail(res, 400, error, runtime);
+    }
+  };
+
   const configSchemaHandler = async (req, res) => {
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -872,6 +926,7 @@ const configHandler = async (req, res) => {
     { kind: 'exact', path: MEMORY_API.orchestratorInstall, handler: orchestratorInstallHandler },
     { kind: 'exact', path: MEMORY_API.ingestSession, handler: ingestSessionHandler },
     { kind: 'exact', path: MEMORY_API.ingestSessions, handler: ingestSessionsHandler },
+    { kind: 'exact', path: MEMORY_API.work, handler: workHandler },
   ];
 }
 

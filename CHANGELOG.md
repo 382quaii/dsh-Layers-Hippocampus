@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.1] — 2026-12-17
+
+**工作模式 UI：总览卡片开关 + 任务大局图显示 + 面板内编辑档案。**
+
+- 新路由 `GET/POST /api/hippocampus/work`：
+  - `GET ?sessionId=…` → `{ ok, mode:'work'|'off', doc, outline }`
+  - `POST { sessionId, action:'on'|'off'|'update', patch? }` → 同上
+  - `on` 建空档案（此后每轮注入）；`off` 删除本会话档案；`update` 合并字段
+- 客户端 `WorkModeCard`（总览 tab 顶部，收录卡上面）：
+  - 标题「工作模式 · 任务大局图」+「开启工作模式 / 关闭工作模式」按钮
+  - 开启后显示当前 `outline`（等宽 pre，≤1200 字）
+  - 「编辑档案」→ 目标/阶段/六个列表字段（一行一条）输入 → 「保存档案」走 update；「取消编辑」返回
+  - 失败时在卡内显示原因；切换会话自动重新拉取
+- 测试：全套 **1056/1056**；路由表 17 条（新增 work），相关路由与 UI 静态断言同步。
+
 ## [1.17.0] — 2026-12-17
 
 **工作模式第一版：任务大局图（L0 dossier）常驻 + memory_work 工具。**
