@@ -72,6 +72,7 @@ export const TOOL_SUFFIXES = Object.freeze([
   'transfer_to_global',
   'admin',
   'work',
+  'expand',
 ]);
 
 /**

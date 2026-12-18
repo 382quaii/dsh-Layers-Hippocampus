@@ -15,6 +15,13 @@ const MAX_FIELD = 400;
 const MAX_LIST_ITEMS = 12;
 const MAX_ITEM_CHARS = 240;
 const MAX_OUTLINE_CHARS = 1200;
+const MAX_DETAIL_CHARS = 2000;
+const MAX_TOTAL_DETAIL_CHARS = 8000;
+
+export const WORK_SECTIONS = ['goal', 'phase', 'done', 'next', 'decisions', 'risks', 'files'];
+export const WORK_SECTION_LABELS = {
+  goal: '目标', phase: '阶段', done: '已完成', next: '下一步', decisions: '关键决定', risks: '风险/未决', files: '相关文件',
+};
 
 function fileFor(dataDir) {
   return path.join(String(dataDir ?? ''), 'state', 'work.json');
@@ -43,7 +50,23 @@ function cleanList(value) {
 }
 
 function freshDoc(now) {
-  return { goal: '', phase: '', done: [], next: [], decisions: [], risks: [], files: [], createdAt: now, updatedAt: now };
+  return { goal: '', phase: '', done: [], next: [], decisions: [], risks: [], files: [], details: {}, createdAt: now, updatedAt: now };
+}
+
+// v1.17.3: L1 details per section. { [section]: text }; null deletes a key.
+function cleanDetails(value) {
+  if (value === undefined) return undefined;
+  const out = {};
+  for (const key of Object.keys(value && typeof value === 'object' ? value : {})) {
+    if (!WORK_SECTIONS.includes(key)) continue;
+    if (value[key] === null) {
+      out[key] = null;
+    } else {
+      const text = String(value[key] ?? '').trim().slice(0, MAX_DETAIL_CHARS);
+      out[key] = text || null;
+    }
+  }
+  return out;
 }
 
 function readAll(dataDir) {
@@ -87,6 +110,25 @@ export function updateWorkDoc(dataDir, sessionId, patch = {}, now = Date.now()) 
     const list = cleanList(patch[key]);
     if (list !== undefined) next[key] = list;
   }
+  const cleaned = cleanDetails(patch.details);
+  if (cleaned !== undefined) {
+    const details = { ...(base.details && typeof base.details === 'object' ? base.details : {}) };
+    for (const [key, value] of Object.entries(cleaned)) {
+      if (value === null) delete details[key];
+      else details[key] = value;
+    }
+    // hard cap the total so L1 can never grow into a dump
+    const bounded = {};
+    let total = 0;
+    for (const key of WORK_SECTIONS) {
+      if (!details[key]) continue;
+      const room = MAX_TOTAL_DETAIL_CHARS - total;
+      if (room <= 0) break;
+      bounded[key] = details[key].slice(0, Math.min(MAX_DETAIL_CHARS, room));
+      total += bounded[key].length;
+    }
+    next.details = bounded;
+  }
   next.updatedAt = now;
   next.createdAt = next.createdAt ?? now;
   data.sessions[sessionId] = next;
@@ -122,10 +164,15 @@ export function renderWorkOutline(doc, { maxChars = MAX_OUTLINE_CHARS } = {}) {
     const list = Array.isArray(doc[key]) ? doc[key] : [];
     if (list.length > 0) lines.push(`${label}：${list.join('；')}`);
   }
+  const details = doc.details && typeof doc.details === 'object' ? doc.details : {};
+  const expandable = WORK_SECTIONS.filter((key) => typeof details[key] === 'string' && details[key].length > 0);
+  if (expandable.length > 0) {
+    lines.push(`可展开：${expandable.map((key) => `work:${key}`).join(' ')}`);
+  }
   if (lines.length === 1) {
     lines.push('（空白档案：先和用户确认目标/下一步，再用 memory_work action=update 写入。）');
   }
-  lines.push('（要细节：memory_recall 检索；要更新：memory_work action=update。）');
+  lines.push('（展开：memory_expand pointer="work:<节>"；更新：memory_work action=update；细节：memory_recall。）');
   let text = lines.join('\n');
   if (text.length > maxChars) text = `${text.slice(0, maxChars - 1)}…`;
   return text;
@@ -134,4 +181,29 @@ export function renderWorkOutline(doc, { maxChars = MAX_OUTLINE_CHARS } = {}) {
 /** True when the session has an active work dossier. */
 export function hasWorkDoc(dataDir, sessionId) {
   return getWorkDoc(dataDir, sessionId) !== null;
+}
+
+/**
+ * v1.17.3 — the L1 expand protocol for a work dossier section.
+ * pointer = "work:<section>". Never invents text: missing details → empty:true.
+ */
+export function expandWorkDoc(dataDir, sessionId, pointer) {
+  const key = String(pointer ?? '').replace(/^work:/, '');
+  if (!WORK_SECTIONS.includes(key)) {
+    return { ok: false, layer: 'L1', pointer: `work:${key}`, error: 'unknown work section; use ' + WORK_SECTIONS.map((k) => `work:${k}`).join(' | ') };
+  }
+  const doc = getWorkDoc(dataDir, sessionId);
+  if (!doc) {
+    return { ok: true, layer: 'L1', pointer: `work:${key}`, section: key, label: WORK_SECTION_LABELS[key], empty: true, note: '本会话没有工作模式档案' };
+  }
+  const raw = doc[key];
+  const items = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+  const text = doc.details && typeof doc.details[key] === 'string' ? doc.details[key] : '';
+  if (!text) {
+    return {
+      ok: true, layer: 'L1', pointer: `work:${key}`, section: key, label: WORK_SECTION_LABELS[key],
+      items, text: '', empty: true, note: '该节没有登记展开内容（只有 L0 条目），不要编造',
+    };
+  }
+  return { ok: true, layer: 'L1', pointer: `work:${key}`, section: key, label: WORK_SECTION_LABELS[key], items, text, empty: false };
 }

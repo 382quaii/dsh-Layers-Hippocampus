@@ -45,6 +45,7 @@ test('tools.disabled defaults to [] and the suffix vocabulary is closed', () => 
     'capture',
     'checkpoint',
     'decompress',
+    'expand',
     'forget',
     'recall',
     'reinforce',

@@ -4,6 +4,24 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.3] — 2026-12-18
+
+**L1 展开协议：memory_expand（work:<section> → L1 详情；ev_<id> → L2 证据；file:<path>[:line] → L2 代码）。**
+
+- `src/workMode.js`：
+  - work 档案新增 `details`（按节 L1 详情：goal/phase/done/next/decisions/risks/files；单节 ≤2000 字、总 ≤8000 字）；
+    `updateWorkDoc` 按 key 合并，值为 `null` 删除该节详情；
+  - L0 outline 只列「可展开：work:xxx」，**不把 L1 详情塞进 L0**；脚注改为「展开：memory_expand pointer="work:<节>"；更新：memory_work…」；
+  - 新 `expandWorkDoc(dataDir, sessionId, pointer)`：返回 `{ok,layer:'L1',pointer,section,label,items,text,empty}`；
+    没有登记详情 → `empty:true` + note「没有登记展开内容（只有 L0 条目），不要编造」；未知节 → ok:false。
+- 新工具 **`memory_expand`**（第 13 个工具，白名单加 `expand`）：
+  - `pointer:"work:<section>"` → L1 该节详情；
+  - `pointer:"ev_<eventId>"` → 从 memory log 找到该事件，返回原文（L2，depth2 上限 6000 字）带 tags/eventTime；
+    找不到 → `found:false`「没有该事件——不要编造」；
+  - `pointer:"file:<path>[:line]"` → 读代码锚点附近 10 行（depth2 30 行），带行号（L2，只读片段）；
+  - `depth` 1/2。
+- `memory_work` 参数描述加入 `details`；测试：新增 `v11083` 三条；工具计数/名单更新；全套 **1058/1058**。
+
 ## [1.17.2] — 2026-12-17
 
 **移除运行模式（`context.mode`）。**

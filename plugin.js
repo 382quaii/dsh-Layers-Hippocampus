@@ -57,7 +57,7 @@ import { probeContextPeers } from './src/context/peerProbe.js';
 import { attachmentEpisodesFrom } from './src/attachments.js';
 import { evaluateHardLessonGate } from './src/lessonGate.js';
 import { parseRecallQuery } from './src/querySyntax.js';
-import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline } from './src/workMode.js';
+import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -99,7 +99,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.2',
+  version: '1.17.3',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4384,7 +4384,8 @@ export async function apply(ctx, rawConfig = {}) {
         name: `${config.toolPrefix}_work`,
         description:
           'Work mode (task dossier). While a dossier exists for this session its L0 "任务大局图" is injected every turn. ' +
-          'Use action="update" to merge any of goal / phase / done / next / decisions / risks / files (arrays replace; omitted fields unchanged). ' +
+          'Use action="update" to merge any of goal / phase / done / next / decisions / risks / files (arrays replace; omitted fields unchanged) ' +
+          'and optional details {goal|phase|done|next|decisions|risks|files: string} for L1 section detail (merged per key; null deletes). ' +
           'action="get" returns the current outline; action="off" removes the dossier for this session. ' +
           'Keep it a compact big picture; put detail in memory or the conversation, not here.',
         parameters: {
@@ -4396,6 +4397,7 @@ export async function apply(ctx, rawConfig = {}) {
           decisions: { type: 'array', items: { type: 'string' }, description: 'Key decisions with why (replaces the list)' },
           risks: { type: 'array', items: { type: 'string' }, description: 'Risks / open questions (replaces the list)' },
           files: { type: 'array', items: { type: 'string' }, description: 'Related files / code anchors (replaces the list)' },
+          details: { type: 'object', description: 'L1 detail per section: {next:"...", decisions:"..."} keyed by goal/phase/done/next/decisions/risks/files (string; null deletes). Hidden from the L0 outline; read only with memory_expand pointer work:<section>.' },
           session_id: { type: 'string', description: 'Optional: target a specific session id (defaults to the current session)' },
         },
         output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
@@ -4415,6 +4417,79 @@ export async function apply(ctx, rawConfig = {}) {
             }
             const doc = getWorkDoc(config.dataDir, sid);
             return JSON.stringify({ ok: true, mode: doc ? 'work' : 'off', sessionId: sid, doc, outline: doc ? renderWorkOutline(doc) : null });
+          }),
+      }),
+    );
+
+    // v1.17.3 — L1 expand protocol: drill from the L0 work dossier into a section,
+    // or from any pointer into the verbatim evidence (memory event / code anchor).
+    register(
+      defineTool({
+        name: `${config.toolPrefix}_expand`,
+        description:
+          'L1 expand protocol. Use it when the user asks to open/drill down a part of the work dossier (L0 outline). ' +
+          'pointer=\"work:<section>\" (goal|phase|done|next|decisions|risks|files) returns that section\'s registered L1 detail (empty is honest — never invent). ' +
+          'pointer=\"ev_<eventId>\" returns the verbatim memory event (L2 evidence). ' +
+          'pointer=\"file:<path>[:<line>]\" returns a short code snippet around that anchor (L2 code). ' +
+          'Never fabricate content when found:false / empty:true.',
+        parameters: {
+          pointer: { type: 'string', description: 'work:<section> | ev_<eventId> | file:<path>[:line]' },
+          depth: { type: 'number', description: 'Optional depth: 1 = default outline/detail snippet; 2 = wider snippet (file/event only)' },
+        },
+        output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
+        execute: async (args = {}) =>
+          stillStarting('expand', async () => {
+            runtime.touch();
+            const pointer = String(args.pointer ?? '').trim();
+            const depth = Number(args.depth) >= 2 ? 2 : 1;
+            if (!pointer) return JSON.stringify({ ok: false, error: 'pointer is required (work:<section> | ev_<id> | file:<path>[:line])' });
+            const sid = runtime.memory?.sessionUsage?.()?.sessionId ?? null;
+            if (pointer.startsWith('work:')) {
+              const result = expandWorkDoc(config.dataDir, sid, pointer);
+              return JSON.stringify(result);
+            }
+            const ev = /^(?:event:)?(ev_[A-Za-z0-9]+)$/.exec(pointer);
+            if (ev) {
+              try {
+                const snap = await runtime.memory.logStore.snapshot();
+                const rec = (snap.records ?? []).find((r) => r.event_id === ev[1] || r.id === ev[1]);
+                if (!rec) return JSON.stringify({ ok: true, layer: 'L2', pointer, found: false, note: '没有该事件（或已归档/删除）——不要编造' });
+                const content = String(rec.content ?? '');
+                const cap = depth >= 2 ? 6000 : 2500;
+                return JSON.stringify({
+                  ok: true, layer: 'L2', pointer, found: true, eventId: rec.event_id ?? ev[1],
+                  tags: rec.tags ?? [], eventTime: rec.event_time ?? null, type: rec.type ?? null,
+                  content: content.length > cap ? content.slice(0, cap) + '…' : content,
+                  truncated: content.length > cap,
+                  note: 'L2 证据原文片段；更完整的原文用 memory_recall mode=deep_raw。',
+                });
+              } catch (error) {
+                return JSON.stringify({ ok: false, layer: 'L2', pointer, error: String(error?.message ?? error) });
+              }
+            }
+            const file = /^file:(.+?)(?::(\d+))?$/.exec(pointer);
+            if (file) {
+              try {
+                const fsmod = await import('node:fs');
+                const pathmod = await import('node:path');
+                const rel = file[1];
+                const full = pathmod.isAbsolute(rel) ? rel : pathmod.resolve(process.cwd(), rel);
+                const text = fsmod.readFileSync(full, 'utf8');
+                const lines = text.split(/\r?\n/);
+                const wanted = file[2] ? Math.max(1, Number(file[2])) : 1;
+                const width = depth >= 2 ? 30 : 10;
+                const start = Math.max(1, wanted - Math.floor(width / 2));
+                const end = Math.min(lines.length, start + width - 1);
+                return JSON.stringify({
+                  ok: true, layer: 'L2', pointer, found: true, file: rel, line: wanted, startLine: start, endLine: end,
+                  text: lines.slice(start - 1, end).map((l, i) => String(start + i).padStart(5, ' ') + ' | ' + l).join('\n'),
+                  note: 'L2 代码锚点片段（只读，不是全文）。',
+                });
+              } catch (error) {
+                return JSON.stringify({ ok: true, layer: 'L2', pointer, found: false, note: '文件读不到：' + String(error?.message ?? error) });
+              }
+            }
+            return JSON.stringify({ ok: false, layer: 'L1', pointer, error: 'unknown pointer; use work:<section> | ev_<eventId> | file:<path>[:line]' });
           }),
       }),
     );
