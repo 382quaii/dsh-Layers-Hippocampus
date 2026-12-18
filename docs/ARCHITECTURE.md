@@ -327,6 +327,11 @@ dsh-memory/
 | 1.12.1 | P13.2 RRF 多路融合（可选，默认 weighted） |
 | 1.12.2 | 冷档 7z 手动导出（`memory_admin action=export_7z`） |
 | **1.12.3** | **P8.4 文件拆分**（facade + `plugin.js` + `host/uiConfig.js`，无构建步骤） |
+| 1.13.x | 首次使用「收录本会话」卡片 + 会话选择（raw/标签/日记/月记/Dream）；`ingest:session` 记账标签 1.16.1 清理 |
+| 1.14.x | 教训层：跨会话证据强度的 hard lessons、红盾 guard（`lesson:npm-publish`）、人格预案、设置 UI 粘性保存列 |
+| 1.15.x | 简洁模式（记什么 / 记多少 / 怎么用）；浮窗 token 权限工作流 |
+| 1.16.x | DSH 0.3 兼容（ctx.root→ctx）、assistant 整轮折叠修复（1.16.0）、recall 查询语法（1.16.4，`tag:`/`before:`/`after:`/`within:`/`pinned:`/`limit:`+引号短语）、lesson 门禁 |
+| **1.17.x** | **工作模式 · 任务大局图**（`memory_work` + 面板卡片 + `state/work.json`）；**L1 展开协议**（`memory_expand`、`details`、`file:` 按会话 cwd 解析）；`context.mode` 移除；UI details 编辑 |
 
 ### 15.2 未做 / 不打算做
 
@@ -341,3 +346,29 @@ dsh-memory/
 - 11 月冷档按自然到期（最后访问约 11-29 + 90 天 ≈ **2027-02-27** 起可归），不强制；
 - 体检入口：`memory_admin action=health`（索引）与 `action=status`（面板数据）；
 - 反馈处理顺位：**召回质量 → 面板体验 → 存储冷档 → 与其它项目对比**。
+
+## 16. 工作模式与 L1 展开协议（v1.17.x）
+
+### 16.1 任务大局图（L0）
+
+- 文件：`<dataDir>/state/work.json`；结构 `{ version, sessions: { <sessionId>: { goal, phase, done[], next[], decisions[], risks[], files[], details{}, createdAt, updatedAt } } }`。
+- 只在有档案的会话里每轮注入到 memory-state 的 `[工作模式 · 任务大局图]` 块（`renderWorkOutline`，≤1200 字）；**不含 raw 正文**；
+  没有档案 → 完全无感（默认日常模式）。
+- 工具 `memory_work({ action: get|update|off, ...fields, details?, session_id? })`；`update` 只改传入字段、数组整体替换、`details` 按 key 合并（`null` 删除）。
+- UI：`WorkModeCard`（总览 tab 顶部）：开启/关闭/编辑档案；编辑含 7 个 L0 字段 + 7 个 `details` textarea；
+  HTTP `GET/POST /api/hippocampus/work` → `{ok, mode:'work'|'off', doc, outline}`。
+- **工作模式可正常写代码**（write/edit/apply_patch 不受影响）。之前一版“只读红盾”已撤销，不做。
+
+### 16.2 L1 展开：`memory_expand({pointer, depth?})`
+
+| pointer | 层 | 返回 |
+|---|---|---|
+| `work:<section>` | L1 | 该节 `details` 文本（`empty:true` + note 说明无详情，不编造；未知节 `ok:false`） |
+| `ev_<eventId>` | L2 | memory log 对应事件原文（≤6000 字 depth2）；`found:false` 即没找到 |
+| `file:<相对路径>[:line]` | L2 | 该位置前 10 行（depth2 30 行）带行号片段；读不到 `found:false` |
+
+- `file:` 相对路径按**会话 cwd**（会话日志头部 `session.cwd`，`readSessionCwd`）解析；读不到才回退 `process.cwd()`，
+  返回 `cwd`、`cwdSource: 'session-cwd' | 'process-cwd'`。
+- L0 大纲只列 `可展开：work:<section>` + 脚注提示 `memory_expand pointer="work:<节>"`；**details 永不进入 L0**。
+- 契约：每一层必须有可核验指针；没登记/没找到就明确回报，不补全。
+- `context.mode`（task/expert）已移除：旧配置里残留的 `mode` 被忽略；提示单向静默与状态行总是生效（状态行仍由 `context.statePointer.enabled` 控制）。

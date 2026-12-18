@@ -167,7 +167,7 @@
 **身份与行为** / **上下文与注入** / **摄入与蒸馏** / **留存与归档** / **空间与存储**。
 卡片本身逐字搬迁，控件与校验行为零变化；简洁模式仍只显示四组（`ingest` 整组不渲染）。
 
-### 提示预算治理：任务 / 专家模式（1.7.1）
+### 提示预算治理（1.7.1；`context.mode` 已移除）
 
 记忆插件过去只回答「记住什么」，不回答「该不该现在说」。1.7.1 把注入面收紧：
 
@@ -181,6 +181,20 @@
   `repo@branch · HEAD <sha7> · window 291k/1048k (host)`，不 spawn git、硬上限 300 字符。
 - `context.mode`（任务 / 专家）已移除：旧配置里残留的 `mode` 会被忽略；上面两项不再需要切换模式。
   真正按会话的“工作模式”见 `memory_work` 与面板的「工作模式 · 任务大局图」。
+
+### 工作模式 · 任务大局图与 L1 展开（1.17.0–1.17.5）
+
+- **任务大局图（L0）**：会话级任务档案 `state/work.json`（goal / phase / done / next / decisions / risks / files）；
+  面板「海马体记忆 → 总览 → 工作模式 · 任务大局图」可开关、编辑（另有 7 节 L1 详情 `details`），
+  `memory_work` 工具供 AI 增删改。开启后该会话每轮注入 `[工作模式 · 任务大局图]`（≤1200 字，**不含 raw 正文**）。
+  只有开了工作模式的会话才有；其它会话不受影响。
+- **L1 展开：`memory_expand({ pointer, depth? })`**（每层都带可核验指针，没登记就明说没有，不许编）：
+  - `work:<节>` → 该节 `details` 长文（L1 详情，平时不进 L0 大纲）；
+  - `ev_<eventId>` → 该记忆事件原文（L2；含 tags / eventTime；找不到 `found:false`）；
+  - `file:<相对路径>[:line]` → 代码锚点附近 10 行（depth 2 为 30 行）；相对路径按**会话 cwd** 解析
+    （会话日志头部 `cwd`；取不到才退回进程 cwd，返回里带 `cwdSource`）。
+- **工作模式照常写代码**：`write/edit/apply_patch` 等写工具正常工作。曾试行的“只读红盾”已撤销，不是工作模式的一部分。
+- **提示预算**：L0 每轮固定注入的只有大纲；细节按需展开（避免把整库或长文倒进 prompt）。
 
 ### 全链路记忆：写入归并 / 检索联想 / 自动指针（1.6.9）
 
@@ -458,6 +472,9 @@ npm run check   # 语法检查 + 全量测试
 | `memory_admin` | 状态 / 维护 / 活跃标签 / 语义 / 待删队列 |
 | `memory_space_transfer` | 跨空间迁移（**必须用户显式授权**） |
 | `memory_transfer_to_global` | 迁移到全局空间（**必须用户显式授权**） |
+| `memory_decompress` | 把折叠块展开回原文（按指针） |
+| `memory_work` | 工作模式任务大局图（goal/phase/done/next/decisions/risks/files + details）；`action: get|update|off` |
+| `memory_expand` | L1 展开协议：`work:<节>` → details；`ev_<id>` → 事件原文；`file:<path>[:line]` → 代码锚点 |
 
 ---
 
@@ -508,7 +525,7 @@ node scripts/repair-handoff.mjs --data-dir ...  # 交接脏数据修复（默认
 
 MIT
 
-## 代码布局（v1.12.3）
+## 代码布局（v1.17.5）
 
 `	ext
 index.js            入口 facade（export * from ./plugin.js）
