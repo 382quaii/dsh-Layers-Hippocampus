@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.5] — 2026-12-18
+
+**工作模式面板可编辑 L1 展开详情（details）。**
+
+- `WorkModeCard` 的「编辑档案」新增 7 个「详情 · <节>」textarea（目标/阶段/已完成/下一步/关键决定/风险/相关文件），
+  对应 `memory_work details` 对象；说明：平时不进 L0 大纲，只有追问 / `memory_expand pointer="work:<节>"` 才读到；
+- 保存：非空写回；把已有详情清空 → 发送 `null` 删除该节；未改动的其它节保持；
+- 测试：新增 `v11086` 静态断言；全套 **1061/1061**；
+- 注：1.17.5 的首个尝试（工作模式只读红盾）已撤销——工作模式本来就是写代码用的，恢复可写工具。
+
 ## [1.17.4] — 2026-12-18
 
 **修 `memory_expand file:` 的相对路径基准：会话 cwd，而不是 DSH 进程 cwd。**

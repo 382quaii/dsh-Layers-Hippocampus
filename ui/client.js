@@ -2991,24 +2991,38 @@
             setBusy(false);
           }
         };
+        const DETAIL_FIELDS = [['goal', '目标'], ['phase', '阶段'], ['done', '已完成'], ['next', '下一步'], ['decisions', '关键决定'], ['risks', '风险 / 未决'], ['files', '相关文件']];
         const startEdit = () => {
           const doc = state.doc || {};
+          const details = doc.details || {};
+          const detailDraft = {};
+          for (const [key] of DETAIL_FIELDS) detailDraft['detail_' + key] = details[key] || '';
           setDraft({
             goal: doc.goal || '', phase: doc.phase || '',
             done: (doc.done || []).join('\n'), next: (doc.next || []).join('\n'),
             decisions: (doc.decisions || []).join('\n'), risks: (doc.risks || []).join('\n'),
             files: (doc.files || []).join('\n'),
+            ...detailDraft,
           });
           setEditing(true);
         };
         const lines = (value) => String(value || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
         const save = async () => {
+          // L1 details: non-empty saves; clearing an existing detail sends null (delete).
+          const existing = (state.doc && state.doc.details) || {};
+          const detailsPatch = {};
+          for (const [key] of DETAIL_FIELDS) {
+            const value = String(draft['detail_' + key] || '').trim();
+            if (value) detailsPatch[key] = value;
+            else if (existing[key]) detailsPatch[key] = null;
+          }
           const ok = await post({
             action: 'update',
             patch: {
               goal: draft.goal || '', phase: draft.phase || '',
               done: lines(draft.done), next: lines(draft.next), decisions: lines(draft.decisions),
               risks: lines(draft.risks), files: lines(draft.files),
+              details: detailsPatch,
             },
           }, '已保存任务档案');
           if (ok) setEditing(false);
@@ -3065,6 +3079,8 @@
                 field('关键决定（一行一条）', 'decisions', true),
                 field('风险 / 未决（一行一条）', 'risks', true),
                 field('相关文件（一行一条）', 'files', true),
+                h('div', { style: { ...labelStyle, marginTop: 'var(--mem-2)' } }, '展开详情（L1 · 选填）：每节一段长文，平时不进 L0 大纲，只有追问 / memory_expand pointer="work:<节>" 时才读到。'),
+                ...DETAIL_FIELDS.map(([key, label]) => field('详情 · ' + label, 'detail_' + key, true)),
                 h('div', null, h('button', { type: 'button', disabled: busy, onClick: save, style: smallButtonStyle }, '保存档案')),
               )
             : null,
