@@ -79,6 +79,34 @@ function findSessionDir(root, sessionId) {
 }
 
 /**
+ * v1.17.4: the session's real working directory (session header `cwd`).
+ * Used by memory_expand file:<relative> anchors: resolve against the session cwd, not the
+ * DSH process cwd. Returns null when the session file cannot be read (caller falls back).
+ */
+export function readSessionCwd(sessionId, { sessionsRoot = null } = {}) {
+  if (!sessionId) return null;
+  const root = sessionsRoot ?? path.join(os.homedir(), '.dsh', 'sessions');
+  const dir = findSessionDir(root, sessionId);
+  if (!dir) return null;
+  try {
+    const file = path.join(dir, 'session.v4.jsonl.zstd');
+    const text = zlib.zstdDecompressSync(fs.readFileSync(file)).toString('utf8');
+    for (const line of text.split('\n')) {
+      if (!line) continue;
+      try {
+        const event = JSON.parse(line);
+        if (event && event.type === 'session' && typeof event.cwd === 'string' && event.cwd) return event.cwd;
+      } catch {
+        /* skip malformed line */
+      }
+    }
+  } catch {
+    /* unreadable/absent session file */
+  }
+  return null;
+}
+
+/**
  * v1.13.4: list sessions that can be ingested (like dsh-context's session picker).
  * Reads the DSH session store; returns newest first: { id, dirName, workspace, updatedAt, sizeBytes }.
  */

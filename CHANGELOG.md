@@ -4,6 +4,15 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.4] — 2026-12-18
+
+**修 `memory_expand file:` 的相对路径基准：会话 cwd，而不是 DSH 进程 cwd。**
+
+- 新 `readSessionCwd(sessionId, {sessionsRoot?})`（`src/sessionIngest.js`）：从会话日志首行 `session` 头的 `cwd` 取该会话真实工作目录；
+- `memory_expand` 的 `file:<相对路径>[:line]` 解析规则：先取当前会话 cwd（`cwdSource:'session-cwd'`），
+  取不到才退回 `process.cwd()`（`'process-cwd'`）并在返回里带 `cwd`/`cwdSource`；绝对路径不受影响；
+- 测试：新增 `v11084` 两条（fixture cwd 读取/缓存与静态接线）；全套 **1060/1060**。
+
 ## [1.17.3] — 2026-12-18
 
 **L1 展开协议：memory_expand（work:<section> → L1 详情；ev_<id> → L2 证据；file:<path>[:line] → L2 代码）。**

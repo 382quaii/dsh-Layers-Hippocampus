@@ -58,6 +58,7 @@ import { attachmentEpisodesFrom } from './src/attachments.js';
 import { evaluateHardLessonGate } from './src/lessonGate.js';
 import { parseRecallQuery } from './src/querySyntax.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
+import { readSessionCwd } from './src/sessionIngest.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -99,7 +100,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.3',
+  version: '1.17.4',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4473,7 +4474,17 @@ export async function apply(ctx, rawConfig = {}) {
                 const fsmod = await import('node:fs');
                 const pathmod = await import('node:path');
                 const rel = file[1];
-                const full = pathmod.isAbsolute(rel) ? rel : pathmod.resolve(process.cwd(), rel);
+                // v1.17.4: relative pointers resolve against the session's cwd (session header
+                // `cwd`), not the DSH process cwd. Fall back to process.cwd() when unknown.
+                let base = process.cwd();
+                let baseSource = 'process-cwd';
+                try {
+                  const sessionCwd = sid ? readSessionCwd(sid) : null;
+                  if (sessionCwd) { base = sessionCwd; baseSource = 'session-cwd'; }
+                } catch {
+                  /* keep process cwd fallback */
+                }
+                const full = pathmod.isAbsolute(rel) ? rel : pathmod.resolve(base, rel);
                 const text = fsmod.readFileSync(full, 'utf8');
                 const lines = text.split(/\r?\n/);
                 const wanted = file[2] ? Math.max(1, Number(file[2])) : 1;
@@ -4482,6 +4493,7 @@ export async function apply(ctx, rawConfig = {}) {
                 const end = Math.min(lines.length, start + width - 1);
                 return JSON.stringify({
                   ok: true, layer: 'L2', pointer, found: true, file: rel, line: wanted, startLine: start, endLine: end,
+                  cwd: base, cwdSource: baseSource,
                   text: lines.slice(start - 1, end).map((l, i) => String(start + i).padStart(5, ' ') + ' | ' + l).join('\n'),
                   note: 'L2 代码锚点片段（只读，不是全文）。',
                 });
