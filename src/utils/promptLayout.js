@@ -109,3 +109,9 @@ export function renderStateLine(fields = {}, { maxChars = 300 } = {}) {
 export function renderMemoryMap(entries = []) {
   return entries.map((entry) => `${entry.tag}(${entry.count ?? entry.events ?? 0})`).join(' · ');
 }
+
+/** v1.17.6: memory text must not look like a DSH prompt variable ({{name}} breaks assembly). */
+export function neutralizeTemplateBraces(text) {
+  if (typeof text !== 'string') return text;
+  return text.replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }');
+}

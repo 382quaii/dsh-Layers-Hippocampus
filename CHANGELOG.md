@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.6] — 2026-12-18
+
+**收录去重 + memory-state 花括号消毒（两个线上问题的修复）。**
+
+- **收录去重**：`ingestSession` 再次收录同一会话时——
+  - episode：先按 canonical 内容与已有 episode 比对，命中 `skippedDuplicates` 跳过；`remember` 带 `idempotencyKey: ingest:<sha>` 兜底防并发；
+  - raw：`rawStore.allHashes()` 跨天收集内容哈希（含未落盘的当日 hashes），命中 `rawSkipped` 跳过（旧逻辑只查同一天，换天重收会重复）；
+  - 返回新增 `skippedDuplicates`、`rawSkipped`；
+  - 本地一次性清理：去掉跨天重复的 ingest raw 489 条，重复 episode 334 条（保留内容相同组里标签最全的一份），先完整备份 `_diag/backup-ingest-dedupe-*`；
+- **`{{输入}}` 模板注入崩溃**：memory-state 文本里的 `{{…}}` 会被 DSH 当成提示词变量（非法变量名直接 `malformed prompt variable reference` abort 整轮）。
+  `neutralizeTemplateBraces()` 在注入边界把 `{{`→`{ {`、`}}`→`} }`；`memory-state` context 的 `return` 处调用；
+- 测试：v11075 增补再次收录断言；新增 `v11087`；全套 **1062/1062**。
+
 ## [1.17.5] — 2026-12-18
 
 **工作模式面板可编辑 L1 展开详情（details）。**

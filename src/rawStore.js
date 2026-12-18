@@ -261,6 +261,19 @@ export class RawStore {
     return set;
   }
 
+  /** v1.17.6: every content hash across all day shards (for cross-day dedupe of 收录). */
+  async allHashes() {
+    const all = new Set();
+    const days = new Set(this.listShards().map((name) => name.replace(/\.jsonl$/, '')));
+    // Include day hashes already in memory but not yet flushed to disk.
+    for (const day of this._hashes.keys()) days.add(day);
+    for (const day of days) {
+      const hashes = await this._hashesFor(day);
+      for (const hash of hashes) all.add(hash);
+    }
+    return all;
+  }
+
   _dayBytesFor(day) {
     if (this._dayBytes.has(day)) return this._dayBytes.get(day);
     const bytes = fs.existsSync(this.dayFile(day)) ? fs.statSync(this.dayFile(day)).size : 0;

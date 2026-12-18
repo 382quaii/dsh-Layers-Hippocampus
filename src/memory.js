@@ -20,11 +20,13 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { assertClock, SystemClock } from './clock.js';
 import { DeletePipeline } from './deletePipeline.js';
 import { MemoryError, ErrorCodes, asMemoryError, invalidInput } from './errors.js';
 import { buildAliasMap, hashPolicy, normaliseTagToken, resolvePolicy } from './policy.js';
 import { controlIdFor } from './identity.js';
+import { canonicaliseString } from './util.js';
 import { makeForget, makeReinforce, makeRestore } from './log/records.js';
 import { ingestEpisode } from './log/ingest.js';
 import { LogStore } from './log/logStore.js';
@@ -3634,9 +3636,31 @@ export class Memory {
     const sid = String(sessionId).replace(/^session-/, '').slice(0, 8);
     let rawWritten = 0;
     let remembered = 0;
+    let skippedDuplicates = 0;
+    let rawSkipped = 0;
+    // v1.17.6: 同一会话反复「收录」会按内容重复写 raw / 标签。按内容哈希去重：
+    // - raw：跨天比较已有 raw 内容哈希（原来的 duplicate 只查同一天）；
+    // - episode：先与已有 episode 内容比较（兼容旧记录没有 idempotency key），
+    //   再给 remember 一个内容寻址的 idempotencyKey 防止并发重复。
+    const sha256Hex = (value) => createHash('sha256').update(String(value)).digest('hex');
+    const seenEpisodeHashes = new Set();
+    try {
+      const snap = await this.logStore.snapshot();
+      for (const record of snap.records ?? []) {
+        if (record.type === 'episode' && typeof record.content === 'string') seenEpisodeHashes.add(sha256Hex(record.content));
+      }
+    } catch {
+      /* best effort: dedupe key still protects exact repeats */
+    }
+    let rawHashes = null;
+    if (wanted.includes('raw')) {
+      try { rawHashes = await this.raw.allHashes(); } catch { rawHashes = null; }
+    }
     if (wanted.includes('raw')) {
       for (const turn of loaded.turns.slice(0, 3000)) {
         try {
+          const rawHash = sha256Hex(turn.text);
+          if (rawHashes && rawHashes.has(rawHash)) { rawSkipped += 1; continue; }
           await this.raw.capture({
             content: turn.text,
             role: turn.role,
@@ -3648,6 +3672,7 @@ export class Memory {
             force: true,
           });
           rawWritten += 1;
+          if (rawHashes) rawHashes.add(rawHash);
         } catch {
           /* one unreadable turn must not abort the import */
         }
@@ -3656,14 +3681,20 @@ export class Memory {
     if (wanted.includes('tags')) {
       for (const turn of loaded.turns.slice(0, 3000)) {
         try {
+          const episodeContent = String(turn.text).slice(0, 24000);
+          const episodeHash = sha256Hex(canonicaliseString(episodeContent));
+          if (seenEpisodeHashes.has(episodeHash)) { skippedDuplicates += 1; continue; }
           await this.remember({
-            content: String(turn.text).slice(0, 24000),
+            content: episodeContent,
             // v1.16.1: do NOT tag ingested episodes with bookkeeping tags
             // (ingest:session / session:<id>); they polluted the tag cloud & graph.
             tags: [],
             salience: 0.55,
             eventTime: turn.at ?? this.clock.now(),
+            // v1.17.6: content-addressed key — the same turn from a repeated 收录 dedupes.
+            idempotencyKey: 'ingest:' + episodeHash.slice(0, 40),
           });
+          seenEpisodeHashes.add(episodeHash);
           remembered += 1;
         } catch {
           /* skip a single bad turn */
@@ -3680,7 +3711,7 @@ export class Memory {
         l2Merge: report?.l2Merge ?? null,
       };
     }
-    return { ok: true, file: loaded.file, targets: wanted, turns: loaded.turns.length, rawWritten, remembered, maintenance };
+    return { ok: true, file: loaded.file, targets: wanted, turns: loaded.turns.length, rawWritten, remembered, skippedDuplicates, rawSkipped, maintenance };
   }
 
   /**

@@ -38,7 +38,7 @@ import { asMemoryError, ErrorCodes, MemoryError } from './src/errors.js';
 import { appendCrashLog } from './src/diagnostics.js';
 import { markerMaySpeak } from './src/handoff/markerScope.js';
 import { HANDOFF_STATES, Memory, turnFromSessionEvent } from './src/memory.js';
-import { composePrompt, renderActiveTask, renderPointers, renderStateLine } from './src/utils/promptLayout.js';
+import { composePrompt, neutralizeTemplateBraces, renderActiveTask, renderPointers, renderStateLine } from './src/utils/promptLayout.js';
 import { renderMemoryHints, selectRelevantTags } from './src/utils/memoryHints.js';
 import { HintFeedbackStore } from './src/hintFeedback.js';
 import { hygienicSummary, stripVolatile } from './src/promptHygiene.js';
@@ -100,7 +100,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.5',
+  version: '1.17.6',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5094,7 +5094,9 @@ export async function apply(ctx, rawConfig = {}) {
             try {
               const text = runtime.promptState(assemblyContext);
               trace('context:memory-state', `exit len=${typeof text === 'string' ? text.length : typeof text} sid=${sid}`);
-              return text;
+              // v1.17.6: memory text may quote {{输入}} etc.; DSH treats {{…}} as a prompt variable and a
+              // malformed name aborts the whole turn. Neutralize double braces at the injection boundary.
+              return neutralizeTemplateBraces(text);
             } catch (error) {
               runtime.noteCrash?.('systemPrompt/context:memory-state', error);
               return '';

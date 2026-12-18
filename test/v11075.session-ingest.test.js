@@ -77,6 +77,14 @@ test('v11075 ingestSession writes the chosen layers', async () => {
     assert.equal(result.remembered, 2);
     assert.equal(result.rawWritten, 2);
 
+    // v1.17.6: the same session recorded twice must not add anything.
+    const again = await memory.ingestSession({ sessionId: 'abc123', sessionsRoot: root, targets: ['tags', 'raw'] });
+    assert.equal(again.ok, true);
+    assert.equal(again.remembered, 0, 'no duplicate episodes on a repeated 收录');
+    assert.equal(again.skippedDuplicates, 2);
+    assert.equal(again.rawWritten, 0, 'no duplicate raw turns on a repeated 收录');
+    assert.equal(again.rawSkipped, 2);
+
     await memory.maintain({ reason: 'ingest-test' });
     const recall = await memory.recall({ text: '第一次收录的测试内容', topK: 3 });
     assert.ok(recall.hits.length >= 1, 'ingested episode is searchable');
