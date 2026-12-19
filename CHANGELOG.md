@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.7] — 2026-12-19
+
+**`memory_admin status` 默认精简 + 可选 `sections`；不再返回 config。**
+
+- 之前：status 一次返回 `{panel, boot, fold(整对象), briefing, policyHash, phase, config: uiConfig(config)}` → 几万字符。
+- 现在：
+  - **默认**只给 `summary`（数行）：phase、events、activeTags、indexTruncated、indexGen、
+    contextTokens/contextMaxTokens/savedTokens、`fold.{gate,last,backoff}`（投影后的少量字段）；
+    并附一句 `hint` 告诉怎么要更多；
+  - `sections:"fold,panel"`（逗号分隔或数组）= 只返回指定段；`sections:"all"` = 全段；
+    未知段返回 `MEM_E_INVALID_INPUT` + `allowed`；
+  - **`config` 从 status 彻底移除**（所有 sections 都不含）；
+  - `fold.gate` / `fold.last` 在 summary 里只保留诊断字段（allowed/ratio/reason/folded/shadowedTokenCount…），
+    不再是整对象。
+- 实现：新 `src/adminStatus.js`（`parseStatusSections` / `summarizeAdminStatus` / `buildAdminStatusView`）；
+  `memory_admin` 参数新增可选 `sections`；全套 **1066/1066**。
+
 ## [1.17.6] — 2026-12-18
 
 **收录去重 + memory-state 花括号消毒（两个线上问题的修复）。**

@@ -37,6 +37,7 @@ import { CronScheduler } from './src/scheduler.js';
 import { asMemoryError, ErrorCodes, MemoryError } from './src/errors.js';
 import { appendCrashLog } from './src/diagnostics.js';
 import { markerMaySpeak } from './src/handoff/markerScope.js';
+import { buildAdminStatusView } from './src/adminStatus.js';
 import { HANDOFF_STATES, Memory, turnFromSessionEvent } from './src/memory.js';
 import { composePrompt, neutralizeTemplateBraces, renderActiveTask, renderPointers, renderStateLine } from './src/utils/promptLayout.js';
 import { renderMemoryHints, selectRelevantTags } from './src/utils/memoryHints.js';
@@ -100,7 +101,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.6',
+  version: '1.17.7',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4774,6 +4775,11 @@ export async function apply(ctx, rawConfig = {}) {
             description: 'What to do',
             required: true,
           },
+          sections: {
+            type: 'string',
+            description: 'status only: comma-separated sections (summary,panel,boot,fold,briefing,phase,policyHash) or "all". Default = compact summary (config is not returned).',
+            required: false,
+          },
           target: {
             type: 'string',
             description: 'export_7z: absolute path ending with .7z (needs 7-Zip installed; source is kept)',
@@ -4878,21 +4884,15 @@ export async function apply(ctx, rawConfig = {}) {
               return JSON.stringify({ ok: true, summaries });
             }
             const status = await runtime.status();
-            return JSON.stringify({
-              ok: true,
-              panel: status.panel,
-              boot: status.boot,
-              fold: {
-                gate: runtime.lastFoldGate ?? null,
-                last: runtime.lastSmartPrune ?? null,
-                backoff: runtime.foldBackoff ?? null,
-                channel: runtime.lastCompactionChannel ?? null,
-              },
-              briefing: runtime.memory.briefing(),
-              policyHash: status.policyHash,
-              phase: runtime.phaseView(),
-              config: uiConfig(config),
+            const view = buildAdminStatusView({
+              status: { ...status, briefing: runtime.memory.briefing() },
+              runtime,
+              sections: args.sections,
             });
+            if (view.error) {
+              return errorJson(new MemoryError(ErrorCodes.INVALID_INPUT, view.error.message, { allowed: view.error.allowed, hint: view.error.hint }));
+            }
+            return JSON.stringify(view);
           } catch (error) {
             return errorJson(error);
           }

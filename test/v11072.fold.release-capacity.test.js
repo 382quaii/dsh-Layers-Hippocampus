@@ -43,5 +43,7 @@ test('v11072 the request and idle paths pass capacity caps and use the soft back
   assert.match(source, /capTokens: 1_000/);
   assert.match(source, /const backoffMs = nearMiss \? 2 \* 60_000 : 15 \* 60_000;/);
   assert.match(source, /skippedNext = release\.reason/);
-  assert.match(source, /fold: \{\n\s+gate: runtime\.lastFoldGate/);
+  // v1.17.7: the fold block moved into the adminStatus builder (projected by default).
+  assert.match(source, /buildAdminStatusView\(/);
+  assert.match(source, /sections: args\.sections/);
 });

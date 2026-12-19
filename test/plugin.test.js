@@ -199,7 +199,7 @@ test('the tool surface round-trips a memory through JSON', async () => {
     assert.ok(active.entries.every((entry) => entry.priority >= 0 && entry.priority <= 1), 'priority is a score, not a checkbox');
     assert.equal(active.cap, 200);
 
-    const status = await ctx.call('memory_admin', { action: 'status' });
+    const status = await ctx.call('memory_admin', { action: 'status', sections: 'briefing' });
     assert.match(status.briefing, /habit:release/);
 
     const forgotten = await ctx.call('memory_forget', { event_ids: [eventId], mode: 'archive', reason: 'plugin test' });
@@ -342,7 +342,7 @@ test('maintain() feeds the tag tree and memory_recall degrades a fading mid end-
     assert.ok(recalled.notes.includes('ghost-hints:1') || recalled.notes.includes('ghost-degraded:1:mids=1'));
 
     // The panel surface agrees with the same cache.
-    const status = await ctx.call('memory_admin', { action: 'status' });
+    const status = await ctx.call('memory_admin', { action: 'status', sections: 'panel' });
     assert.equal(status.panel.tagTree.ghostCount, 1);
   } finally {
     await ctx.dispose();
