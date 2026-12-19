@@ -59,6 +59,7 @@ import { attachmentEpisodesFrom } from './src/attachments.js';
 import { evaluateHardLessonGate } from './src/lessonGate.js';
 import { parseRecallQuery } from './src/querySyntax.js';
 import { relaxationPlan } from './src/queryRelax.js';
+import { contextualQuery } from './src/contextualQuery.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { readSessionCwd } from './src/sessionIngest.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
@@ -102,7 +103,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.8',
+  version: '1.17.9',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -483,6 +484,8 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     migration: null,
     /** Last observed user turn: the relevance input for `[Memory Hints]`. */
     lastUserText: '',
+    /** v1.17.9: ring of recent real user texts of this session (old → new), for deictic query expansion. */
+    recentUserTexts: [],
     /** Set by apply(): persists config patches through configEditor. */
     persist: null,
   };
@@ -3952,6 +3955,12 @@ export async function apply(ctx, rawConfig = {}) {
         const turn = turnFromSessionEvent(event);
         if (turn && turn.role === 'user' && turn.text && turn.contextOnly !== true) {
           runtime.lastUserText = turn.text;
+          // v1.17.9: keep a short ring (last 6) of real user texts for deictic expansion.
+          if (!Array.isArray(runtime.recentUserTexts)) runtime.recentUserTexts = [];
+          if (runtime.recentUserTexts[runtime.recentUserTexts.length - 1] !== turn.text) {
+            runtime.recentUserTexts.push(turn.text);
+            while (runtime.recentUserTexts.length > 6) runtime.recentUserTexts.shift();
+          }
           runtime.noteUserTurn();
         }
       } catch {
@@ -4325,7 +4334,12 @@ export async function apply(ctx, rawConfig = {}) {
             const beforeMs = args.before !== undefined ? toEpoch(args.before) : (parsed.before ?? NaN);
             const afterMs = args.after !== undefined ? toEpoch(args.after) : (parsed.after ?? NaN);
             const recallTopK = Math.min(args.top_k ?? parsed.limit ?? config.retrieval.topK, config.maxRecallTopK);
-            const baseText = parsed.usedSyntax ? parsed.text : (args.text ?? '');
+            const rawRecallText = parsed.usedSyntax ? parsed.text : (args.text ?? '');
+            // v1.17.9 (P0-2): 指代补全 — a short "继续 / 上次那个 / 它呢" gets its context
+            // from the previous user message(s) of this session (excluding the current one).
+            const previousUserTexts = Array.isArray(runtime.recentUserTexts) ? runtime.recentUserTexts.slice(0, -1) : [];
+            const contextExpansion = contextualQuery(rawRecallText, previousUserTexts);
+            const baseText = contextExpansion.applied ? contextExpansion.text : rawRecallText;
             const baseQuery = {
               text: baseText,
               tags: mergedTags,
@@ -4362,6 +4376,15 @@ export async function apply(ctx, rawConfig = {}) {
               return r;
             };
             let result = await recallOnce(baseQuery);
+            if (contextExpansion.applied) {
+              result.contextExpansion = {
+                label: contextExpansion.label,
+                original: contextExpansion.original,
+                prior: contextExpansion.prior,
+                expandedText: contextExpansion.text,
+              };
+              result.notes = [...(result.notes ?? []), 'context-expanded:' + contextExpansion.label];
+            }
             // v1.17.8 (P0-1): 自动变通 — ONLY when the original query produced zero hits,
             // retry with progressively relaxed variants (drop time → -tag → tag → pinned →
             // fewer terms → OR terms → OR bigrams). A strict hit never enters this branch;

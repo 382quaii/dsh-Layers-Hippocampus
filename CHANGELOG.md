@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.9] — 2026-12-19
+
+**P0-2：指代补全 — 短追问「继续 / 上次那个 / 它呢」从本会话上一条用户消息借上下文。**
+
+- `plugin.js` captureListener 记录本会话最近 6 条真实 user 文本（`runtime.recentUserTexts` 环形，去重相邻）；
+- 新 `src/contextualQuery.js#contextualQuery(currentText, previousUserTexts)`：
+  - 仅当 text ≤30 字且含指代/承接词（继续/接着/上次/上回/前面/上面/前面/那个/这个/它/…）；
+  - 取最近一条 prior 文本尾部 ≤140 字 + 去掉指代词后的残留关键词作为查询；
+  - 长句或自足的查询完全不碰；
+- recall 结果带 `contextExpansion:{label:'deictic',original,prior,expandedText}` + `notes:'context-expanded:deictic'`；
+  若仍命中为空，继续走 v1.17.8 的自动放宽链（两层叠加，都显式）；
+- 测试：新增 `v11090.contextual-query.test.js` 3 条 + plugin 集成 1 条；全套 **1074/1074**。
+
 ## [1.17.8] — 2026-12-19
 
 **P0-1：recall 自动变通（只对 0 命中生效，严格命中永不改道）。**

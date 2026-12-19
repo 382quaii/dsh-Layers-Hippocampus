@@ -205,6 +205,38 @@ test('v11089 recall auto-relaxes only after zero hits and reports the step expli
   }
 });
 
+test('v11090 deictic recall expands from recent user texts and reports contextExpansion', async () => {
+  const dir = tempDir('deictic');
+  const ctx = fakeCtx();
+  try {
+    await apply(ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false, policy: { activeSet: { minEvents: 1 } } });
+    await getRuntime(ctx).ready;
+    await ctx.call('memory_remember', {
+      content: 'The release checklist requires the browser security key for npm publish; never guess a one time password.',
+      tags: ['lesson:npm-publish'],
+      salience: 0.8,
+      happened_at: new Date().toISOString(),
+    });
+
+    // The ring (old → new) includes the current "继续" as the last entry.
+    getRuntime(ctx).recentUserTexts = ['刚才说完 npm 发布一直失败', '继续'];
+    const out = await ctx.call('memory_recall', { text: '继续', top_k: 5 });
+    assert.ok(out.hits.length > 0, 'context-expanded query should hit the seeded lesson');
+    assert.equal(out.contextExpansion.label, 'deictic');
+    assert.equal(out.contextExpansion.original, '继续');
+    assert.ok(out.contextExpansion.expandedText.includes('刚才说完 npm 发布一直失败'));
+    assert.ok(out.notes.includes('context-expanded:deictic'));
+
+    // A standalone query in the same session is NOT expanded.
+    const normal = await ctx.call('memory_recall', { text: 'browser security key npm publish', top_k: 5 });
+    assert.equal(normal.contextExpansion, undefined);
+    assert.equal(normal.relaxed, undefined);
+  } finally {
+    await ctx.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the tool surface round-trips a memory through JSON', async () => {
   const dir = tempDir('roundtrip');
   const ctx = fakeCtx();
