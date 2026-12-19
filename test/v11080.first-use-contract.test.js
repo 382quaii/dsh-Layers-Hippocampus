@@ -28,6 +28,8 @@ test('v11080 indexed recall takes before/after and hints on noMatch', () => {
   assert.match(plugin, /before: \{ type: 'string', description: 'indexed recall only/);
   assert.match(plugin, /after: \{ type: 'string', description: 'indexed recall only/);
   assert.match(plugin, /const beforeMs = args\.before/);
-  assert.match(plugin, /result\.hits = \(result\.hits \?\? \[\]\)\.filter/);
+  assert.match(plugin, /r\.hits = \(r\.hits \?\? \[\]\)\.filter/);
+  // v1.17.8: the relaxed retry path is explicit and never silent.
+  assert.ok(plugin.includes("result.notes = [...(result.notes ?? []), 'relaxed:' + variant.label]"));
   assert.ok(plugin.includes('提示：可换更短的关键词'));
 });

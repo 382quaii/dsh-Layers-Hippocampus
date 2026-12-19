@@ -163,6 +163,48 @@ orchestratorTest('apply registers thirteen tools and both prompt layers, and dis
   rmSync(dir, { recursive: true, force: true });
 });
 
+test('v11089 recall auto-relaxes only after zero hits and reports the step explicitly', async () => {
+  const dir = tempDir('relax');
+  const ctx = fakeCtx();
+  try {
+    await apply(ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false, policy: { activeSet: { minEvents: 1 } } });
+    await getRuntime(ctx).ready;
+    await ctx.call('memory_remember', {
+      content: 'The release checklist requires the browser security key for npm publish; never guess a one time password.',
+      tags: ['lesson:npm-publish'],
+      salience: 0.8,
+      happened_at: new Date().toISOString(),
+    });
+
+    // 1) strict hit: no relaxation, no `relaxed` marker.
+    const strict = await ctx.call('memory_recall', { text: 'browser security key npm publish', top_k: 5 });
+    assert.ok(strict.hits.length > 0);
+    assert.equal(strict.relaxed, undefined, 'a strict hit must never be marked relaxed');
+
+    // 2) an over-tight before filter excludes the only hit -> drop-time finds it.
+    const timed = await ctx.call('memory_recall', { text: 'browser security key npm publish', before: '2000-01-01', top_k: 5 });
+    assert.ok(timed.hits.length > 0, 'drop-time relaxation finds the hit');
+    assert.equal(timed.relaxed.label, 'drop-time');
+    assert.equal(timed.noMatch, false);
+    assert.ok(timed.notes.includes('relaxed:drop-time'));
+
+    // 3) a pinned:true operator that filters the only hit out -> drop-pinned finds it.
+    const pinnedQuery = await ctx.call('memory_recall', { text: 'pinned:true browser security key npm publish', top_k: 5 });
+    assert.ok(pinnedQuery.hits.length > 0);
+    assert.equal(pinnedQuery.relaxed.label, 'drop-pinned');
+
+    // 4) unrelated: relaxation is attempted but still honestly noMatch.
+    const unrelated = await ctx.call('memory_recall', { text: '量子纠缠火锅食谱', top_k: 5 });
+    assert.equal(unrelated.hits.length, 0);
+    assert.equal(unrelated.noMatch, true);
+    assert.ok(unrelated.notes.some((note) => note.startsWith('relaxed-attempted:')));
+    assert.equal(unrelated.relaxed, undefined);
+  } finally {
+    await ctx.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the tool surface round-trips a memory through JSON', async () => {
   const dir = tempDir('roundtrip');
   const ctx = fakeCtx();

@@ -56,8 +56,8 @@ test('v11081 plugin wires the parser into indexed recall (tags merged, hits filt
   assert.match(plugin, /import \{ parseRecallQuery \} from '\.\/src\/querySyntax\.js'/);
   assert.match(plugin, /const parsed = parseRecallQuery\(args\.text \?\? ''\)/);
   assert.match(plugin, /parsed\.usedSyntax \? parsed\.text : \(args\.text \?\? ''\)/);
-  assert.match(plugin, /parsed\.excludeTags\.some/);
-  assert.match(plugin, /parsed\.pinned \? hit\.pinned === true/);
+  assert.match(plugin, /q\.excludeTags\.some/);
+  assert.match(plugin, /q\.pinned \? hit\.pinned === true/);
   assert.match(plugin, /result\.parsedQuery = \{/);
   assert.ok(plugin.includes('Optional operators in text: tag:lesson:npm-publish'));
 });

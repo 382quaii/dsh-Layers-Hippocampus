@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.8] — 2026-12-19
+
+**P0-1：recall 自动变通（只对 0 命中生效，严格命中永不改道）。**
+
+- 新 `src/queryRelax.js`（`relaxationPlan`）：原查询 hits=[] ∧ text 非空时，按顺序自动放宽重试：
+  `drop-time`（去 before/after）→ `drop-exclude` → `drop-tags` → `drop-pinned` → `fewer-terms`
+  （保留最长的半数词）→ `or-term:*`（逐词 OR）→ `or-bigrams`（纯中文长串取 CJK bigram OR）；
+- 放宽成功：结果带 `relaxed:{label,text,tags,before,after,pinned}`，`notes` 加 `relaxed:<label>`，`noMatch=false`；
+- 全失败：保留原结果，`noMatch` 仍为 true，`notes` 加 `relaxed-attempted:<labels>`，并继续附原来的改词提示；
+- **不做拼音层**（输入法已兜底）；严格查询（有命中）100% 走原路径，不进入 relax 分支；
+- 测试：新增 `v11089.query.relax.test.js`（3 条）+ plugin 集成 1 条（严格命中不标 relaxed、
+  drop-time / drop-pinned 生效、无关查询仍 noMatch）；全套 **1070/1070**。
+
 ## [1.17.7] — 2026-12-19
 
 **`memory_admin status` 默认精简 + 可选 `sections`；不再返回 config。**

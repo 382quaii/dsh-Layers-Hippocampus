@@ -58,6 +58,7 @@ import { probeContextPeers } from './src/context/peerProbe.js';
 import { attachmentEpisodesFrom } from './src/attachments.js';
 import { evaluateHardLessonGate } from './src/lessonGate.js';
 import { parseRecallQuery } from './src/querySyntax.js';
+import { relaxationPlan } from './src/queryRelax.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { readSessionCwd } from './src/sessionIngest.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
@@ -101,7 +102,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.7',
+  version: '1.17.8',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4323,33 +4324,69 @@ export async function apply(ctx, rawConfig = {}) {
             const mergedTags = [...new Set([...(Array.isArray(args.tags) ? args.tags : []), ...parsed.tags])];
             const beforeMs = args.before !== undefined ? toEpoch(args.before) : (parsed.before ?? NaN);
             const afterMs = args.after !== undefined ? toEpoch(args.after) : (parsed.after ?? NaN);
-            const result = await runtime.recall({
-              text: parsed.usedSyntax ? parsed.text : (args.text ?? ''),
+            const recallTopK = Math.min(args.top_k ?? parsed.limit ?? config.retrieval.topK, config.maxRecallTopK);
+            const baseText = parsed.usedSyntax ? parsed.text : (args.text ?? '');
+            const baseQuery = {
+              text: baseText,
               tags: mergedTags,
-              topK: Math.min(args.top_k ?? parsed.limit ?? config.retrieval.topK, config.maxRecallTopK),
-              targetSpaceId: args.target_store_id ?? args.target_space_id,
-              includeSecret: args.include_secret === true,
-              allowSensitive: args.allow_sensitive === true,
-            });
-            // v1.16.2: before/after on indexed recall, and a next-step hint on noMatch.
-            if (Number.isFinite(beforeMs) || Number.isFinite(afterMs)) {
-              result.hits = (result.hits ?? []).filter((hit) => {
-                const time = Number(hit.eventTime);
-                if (!Number.isFinite(time)) return false;
-                if (Number.isFinite(afterMs) && time < afterMs) return false;
-                if (Number.isFinite(beforeMs) && time > beforeMs) return false;
-                return true;
+              excludeTags: parsed.excludeTags,
+              before: beforeMs,
+              after: afterMs,
+              pinned: parsed.pinned,
+            };
+            // One recall with its post-filters (before/after, -tag, pinned).
+            const recallOnce = async (q) => {
+              const r = await runtime.recall({
+                text: q.text,
+                tags: q.tags,
+                topK: recallTopK,
+                targetSpaceId: args.target_store_id ?? args.target_space_id,
+                includeSecret: args.include_secret === true,
+                allowSensitive: args.allow_sensitive === true,
               });
-            }
-            if (parsed.excludeTags.length > 0) {
-              result.hits = (result.hits ?? []).filter(
-                (hit) => !parsed.excludeTags.some((tag) => (hit.tags ?? []).includes(tag)),
-              );
-            }
-            if (parsed.pinned !== null) {
-              result.hits = (result.hits ?? []).filter((hit) =>
-                parsed.pinned ? hit.pinned === true : hit.pinned !== true,
-              );
+              if (Number.isFinite(q.before) || Number.isFinite(q.after)) {
+                r.hits = (r.hits ?? []).filter((hit) => {
+                  const time = Number(hit.eventTime);
+                  if (!Number.isFinite(time)) return false;
+                  if (Number.isFinite(q.after) && time < q.after) return false;
+                  if (Number.isFinite(q.before) && time > q.before) return false;
+                  return true;
+                });
+              }
+              if (q.excludeTags.length > 0) {
+                r.hits = (r.hits ?? []).filter((hit) => !q.excludeTags.some((tag) => (hit.tags ?? []).includes(tag)));
+              }
+              if (q.pinned !== null && q.pinned !== undefined) {
+                r.hits = (r.hits ?? []).filter((hit) => (q.pinned ? hit.pinned === true : hit.pinned !== true));
+              }
+              return r;
+            };
+            let result = await recallOnce(baseQuery);
+            // v1.17.8 (P0-1): 自动变通 — ONLY when the original query produced zero hits,
+            // retry with progressively relaxed variants (drop time → -tag → tag → pinned →
+            // fewer terms → OR terms → OR bigrams). A strict hit never enters this branch;
+            // a successful relaxation is explicit in `relaxed` and `notes:'relaxed:<label>'`.
+            if ((result.hits ?? []).length === 0 && String(baseText).trim() !== '') {
+              const tried = [];
+              for (const variant of relaxationPlan(baseQuery)) {
+                tried.push(variant.label);
+                const trial = await recallOnce(variant);
+                if ((trial.hits ?? []).length > 0) {
+                  result = trial;
+                  result.relaxed = {
+                    label: variant.label,
+                    text: variant.text,
+                    tags: variant.tags,
+                    before: Number.isFinite(variant.before) ? variant.before : null,
+                    after: Number.isFinite(variant.after) ? variant.after : null,
+                    pinned: variant.pinned,
+                  };
+                  result.notes = [...(result.notes ?? []), 'relaxed:' + variant.label];
+                  result.noMatch = false;
+                  break;
+                }
+              }
+              if (!result.relaxed) result.notes = [...(result.notes ?? []), 'relaxed-attempted:' + tried.join('|')];
             }
             if (parsed.usedSyntax) {
               result.parsedQuery = {
