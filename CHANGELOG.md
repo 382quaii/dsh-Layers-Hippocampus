@@ -4,6 +4,27 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.11] — 2026-12-19
+
+**P0-4：工作模式自动建档 + 代码指针直接进大局图。**
+
+- 新 `src/workAuto.js`：
+  - `isCodeEditTool` — 识别 write/edit/apply_patch/multi_edit/write_file/str_replace_editor…；
+  - `extractEditedPaths(event)` — 从 `tool/call` 的 arguments 里取 `file_path/path/file`（也解析 apply_patch 的
+    `*** Update/Add/Delete File:` 行）；
+  - `toCodeRef(raw, cwd)` — 会话 cwd 内的文件转相对路径（`src/a.js`）；
+  - `recordCodeActivity` — 首次代码编辑**自动建档**（goal=最近用户文本前 80 字、phase=实现、files + codeRefs），
+    之后的编辑把新路径合并进 `files/codeRefs`（去重、上限 12/20）；任何异常静默 no-op；
+- 触发：`captureListenerUnsafe` 的 `tool/call` 分支（**不依赖 AI 记得调 memory_work**，不新增工具）；
+  cwd 用 `readSessionCwd` 并按 session 缓存（`runtime.workCwdBySession`），避免每次工具调用重读日志；
+- workMode：
+  - doc 新 `codeRefs[]`，`renderWorkOutline` 在列表下直接渲染 `代码指针：src/a.js；…`（最多 6 条）；
+  - `memory_work` 新增 `code_refs` 数组参数（`memory_work({action:"update", code_refs:[...]})`），
+    outline footer 提示 `memory_expand pointer="file:<代码指针>"` 可展开代码；
+  - `details` L1 仍保留，可人工/AI 补充；
+- 测试：新增 `v11092.work-auto.test.js` 4 条（工具识别+路径抽取、相对化、自动建档/合并/去重、
+  与 code_refs 共用字段）；适配 1 条旧静态断言；全套 **1082/1082**。
+
 ## [1.17.10] — 2026-12-19
 
 **P0-3：自动会话入库 — turn/end 后自动 bind + 收录本会话（不需要 AI 调工具）。**

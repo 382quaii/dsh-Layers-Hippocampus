@@ -72,6 +72,6 @@ test('v11082 plugin wires work mode into the prompt and exposes memory_work', ()
   assert.ok(plugin.includes('const workDoc = getWorkDoc(config.dataDir, sessionId)'));
   assert.ok(plugin.includes('(workOutline ? `\\n${workOutline}` : \'\') +'));
   assert.ok(plugin.includes('name: `${config.toolPrefix}_work`'));
-  assert.ok(plugin.includes('updateWorkDoc(config.dataDir, sid, args)'));
+  assert.ok(plugin.includes('updateWorkDoc(config.dataDir, sid, patch)'));
   assert.ok(plugin.includes('removeWorkDoc(config.dataDir, sid)'));
 });

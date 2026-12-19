@@ -61,6 +61,7 @@ import { parseRecallQuery } from './src/querySyntax.js';
 import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
+import { isCodeEditTool, recordCodeActivity } from './src/workAuto.js';
 import { readSessionCwd } from './src/sessionIngest.js';
 import { createSessionAdmitter } from './src/sessionAutoAdmit.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
@@ -104,7 +105,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.10',
+  version: '1.17.11',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1016,6 +1017,8 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
     orchestrator: () => orchestratorService(),
     logger: runtime.logger,
   });
+  /** v1.17.11 (P0-4): per-session cwd cache for automatic work-doc code pointers. */
+  runtime.workCwdBySession = new Map();
   /** v1.6.5 `/memory mute`: emergency switch that silences [Memory Hints] only. */
   runtime.hintsMuted = false;
   const COLD_START_INJECTED_LIMIT = 64;
@@ -3995,6 +3998,30 @@ export async function apply(ctx, rawConfig = {}) {
       } catch {
         /* attachment projection must never break capture */
       }
+      // v1.17.11 (P0-4): an observed code-editing tool call creates/updates this
+      // session's work dossier automatically (goal from last user text on first
+      // creation; edited paths go into files[] and codeRefs[] under the L0 outline).
+      if (event?.type === 'tool/call' && isCodeEditTool(event?.data?.name)) {
+        try {
+          if (sessionId) {
+            let cwd = runtime.workCwdBySession.get(sessionId);
+            if (cwd === undefined) {
+              cwd = readSessionCwd(sessionId) || '';
+              runtime.workCwdBySession.set(sessionId, cwd);
+            }
+            recordCodeActivity({
+              dataDir: config.dataDir,
+              sessionId,
+              event,
+              cwd: cwd || null,
+              userText: runtime.lastUserText,
+              now: runtime.memory.clock?.now?.() ?? Date.now(),
+            });
+          }
+        } catch {
+          /* automatic work dossier must never break capture */
+        }
+      }
       // v1.17.10 (P0-3): after a turn ends, schedule a debounced auto-admission of
       // this session (bind to project + ingest its real prose into L1 episodes).
       // Never awaited inline and never allowed to break capture.
@@ -4477,6 +4504,7 @@ export async function apply(ctx, rawConfig = {}) {
           decisions: { type: 'array', items: { type: 'string' }, description: 'Key decisions with why (replaces the list)' },
           risks: { type: 'array', items: { type: 'string' }, description: 'Risks / open questions (replaces the list)' },
           files: { type: 'array', items: { type: 'string' }, description: 'Related files / code anchors (replaces the list)' },
+          code_refs: { type: 'array', items: { type: 'string' }, description: 'Code pointers shown under the L0 outline (path or path:line); replaces the list' },
           details: { type: 'object', description: 'L1 detail per section: {next:"...", decisions:"..."} keyed by goal/phase/done/next/decisions/risks/files (string; null deletes). Hidden from the L0 outline; read only with memory_expand pointer work:<section>.' },
           session_id: { type: 'string', description: 'Optional: target a specific session id (defaults to the current session)' },
         },
@@ -4492,7 +4520,8 @@ export async function apply(ctx, rawConfig = {}) {
               return JSON.stringify({ ok: true, mode: 'off', sessionId: sid });
             }
             if (action === 'update') {
-              const doc = updateWorkDoc(config.dataDir, sid, args);
+              const patch = args.code_refs !== undefined ? { ...args, codeRefs: args.code_refs } : args;
+              const doc = updateWorkDoc(config.dataDir, sid, patch);
               return JSON.stringify({ ok: true, mode: 'work', sessionId: sid, doc, outline: renderWorkOutline(doc) });
             }
             const doc = getWorkDoc(config.dataDir, sid);

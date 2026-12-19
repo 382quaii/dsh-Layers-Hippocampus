@@ -50,7 +50,7 @@ function cleanList(value) {
 }
 
 function freshDoc(now) {
-  return { goal: '', phase: '', done: [], next: [], decisions: [], risks: [], files: [], details: {}, createdAt: now, updatedAt: now };
+  return { goal: '', phase: '', done: [], next: [], decisions: [], risks: [], files: [], codeRefs: [], details: {}, createdAt: now, updatedAt: now };
 }
 
 // v1.17.3: L1 details per section. { [section]: text }; null deletes a key.
@@ -106,7 +106,7 @@ export function updateWorkDoc(dataDir, sessionId, patch = {}, now = Date.now()) 
   for (const key of ['goal', 'phase']) {
     if (patch[key] !== undefined) next[key] = cleanText(patch[key], key === 'phase' ? 40 : MAX_FIELD);
   }
-  for (const key of ['done', 'next', 'decisions', 'risks', 'files']) {
+  for (const key of ['done', 'next', 'decisions', 'risks', 'files', 'codeRefs']) {
     const list = cleanList(patch[key]);
     if (list !== undefined) next[key] = list;
   }
@@ -164,6 +164,9 @@ export function renderWorkOutline(doc, { maxChars = MAX_OUTLINE_CHARS } = {}) {
     const list = Array.isArray(doc[key]) ? doc[key] : [];
     if (list.length > 0) lines.push(`${label}：${list.join('；')}`);
   }
+  // v1.17.11 (P0-4): code pointers live right under the big picture, not inside L1 prose.
+  const codeRefs = Array.isArray(doc.codeRefs) ? doc.codeRefs.filter(Boolean) : [];
+  if (codeRefs.length > 0) lines.push(`代码指针：${codeRefs.slice(0, 6).join('；')}`);
   const details = doc.details && typeof doc.details === 'object' ? doc.details : {};
   const expandable = WORK_SECTIONS.filter((key) => typeof details[key] === 'string' && details[key].length > 0);
   if (expandable.length > 0) {
@@ -172,7 +175,7 @@ export function renderWorkOutline(doc, { maxChars = MAX_OUTLINE_CHARS } = {}) {
   if (lines.length === 1) {
     lines.push('（空白档案：先和用户确认目标/下一步，再用 memory_work action=update 写入。）');
   }
-  lines.push('（展开：memory_expand pointer="work:<节>"；更新：memory_work action=update；细节：memory_recall。）');
+  lines.push('（展开：memory_expand pointer="work:<节>" 或 "file:<代码指针>"；更新：memory_work action=update；细节：memory_recall。）');
   let text = lines.join('\n');
   if (text.length > maxChars) text = `${text.slice(0, maxChars - 1)}…`;
   return text;
