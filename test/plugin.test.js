@@ -7,7 +7,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import test from 'node:test';
 // v1.6.6 (M3): the multi-space surface only exists when the orchestrator package is
@@ -233,6 +235,40 @@ test('v11090 deictic recall expands from recent user texts and reports contextEx
     assert.equal(normal.relaxed, undefined);
   } finally {
     await ctx.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('v11091 autoAdmit ingests a session into recallable episodes (P0-3 path)', async () => {
+  const sessionsRoot = mkdtempSync(path.join(os.tmpdir(), 'hippo-autoadmit-src-'));
+  const dir = tempDir('autoadmit');
+  const ctx = fakeCtx();
+  try {
+    await apply(ctx, { dataDir: dir, maintenanceCron: '0 */6 * * *', autoMaintainOnBoot: false, policy: { activeSet: { minEvents: 1 } } });
+    const runtime = getRuntime(ctx);
+    await runtime.ready;
+    const sid = 'feedface';
+    const sdir = path.join(sessionsRoot, '--ws--', 'session-' + sid);
+    mkdirSync(sdir, { recursive: true });
+    const events = [
+      { type: 'session', version: 4, id: sid, cwd: 'D:\\fixtures\\workspace' },
+      { type: 'user/message', seq: 1, time: Date.now() - 1000, data: { source: { kind: 'user' }, message: { role: 'user', content: [{ type: 'text', text: 'AUTOADMIT 唯一检索词 折叠修复记录。' }] } } },
+    ];
+    writeFileSync(path.join(sdir, 'session.v4.jsonl.zstd'), zlib.zstdCompressSync(Buffer.from(events.map((e) => JSON.stringify(e)).join('\n') + '\n')));
+
+    const res = await runtime.autoAdmit.admit(sid, { sessionsRoot });
+    assert.equal(res.ok, true);
+    assert.ok(res.remembered >= 1, 'auto-admit wrote at least one episode');
+    // Runs through the public autoAdmit path; episodes are recallable by text.
+    const recalled = await ctx.call('memory_recall', { text: 'AUTOADMIT 唯一检索词', top_k: 3 });
+    assert.ok(recalled.hits.length > 0, 'auto-admitted session is now recallable');
+
+    // Unchanged log -> skipped.
+    const again = await runtime.autoAdmit.admit(sid, { sessionsRoot });
+    assert.equal(again.skipped, 'unchanged');
+  } finally {
+    await ctx.dispose();
+    rmSync(sessionsRoot, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
   }
 });

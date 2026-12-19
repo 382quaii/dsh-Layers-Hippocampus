@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.10] — 2026-12-19
+
+**P0-3：自动会话入库 — turn/end 后自动 bind + 收录本会话（不需要 AI 调工具）。**
+
+- 新 `src/sessionAutoAdmit.js#createSessionAdmitter`：
+  - `admit(sessionId,{sessionsRoot})`：若 Orchestrator 可用 → 用 `readSessionCwd` 拿会话 cwd 调 `bindSession({sessionId, workspacePath})`
+    （自动绑定到 Project，不需要工具）；然后 `memory.ingestSession({sessionId, targets:['tags']})` —— 与手动「收录本会话」同一条路径（v1.17.6 去重：重复 run 只 `skippedDuplicates`/`rawSkipped`）；
+  - (size, mtime) 未变的会话再次触发直接返回 `skipped:'unchanged'`，不重复解压/扫描；
+  - 所有失败被捕获成 `{ok:false, reason:'error'|'no-session'|'memory-not-ready'}`，绝不向宿主抛异常；
+  - `schedule(sessionId)` 每会话防抖（4s），`dispose()` 清定时器；`runtime.autoAdmit` 挂在 plugin runtime 上并随 disposers 清理；
+- 触发：`captureListenerUnsafe` 的 `turn/end` 里 `runtime.autoAdmit.schedule(sessionId)`（仅 end-of-turn，**不新增 AI 工具**）；
+- 实测路径：apply → ready → turn/end → admit → 该 session 的 episodes 可被 memory_recall 搜到（fixture 集成测试）。
+- 测试：新增 `v11091.session-auto-admit.test.js` 3 条 + plugin 集成 1 条；全套 **1078/1078**。
+
 ## [1.17.9] — 2026-12-19
 
 **P0-2：指代补全 — 短追问「继续 / 上次那个 / 它呢」从本会话上一条用户消息借上下文。**

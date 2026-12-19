@@ -62,6 +62,7 @@ import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { readSessionCwd } from './src/sessionIngest.js';
+import { createSessionAdmitter } from './src/sessionAutoAdmit.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
 const FORCED_HANDOFF_DELTA = 0.05;
 
@@ -103,7 +104,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.9',
+  version: '1.17.10',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -1009,6 +1010,12 @@ export function createRuntime({ ctx = null, config, options, clock, raw = null, 
    *     conversation arms its own pending entry on its first captured turn.
    */
   runtime.coldStart = { pending: new Map(), injected: new Set(), lastSessionId: null, lastDelivery: null };
+  /** v1.17.10 (P0-3): automatic session admission (turn/end → bind + ingestSession tags). */
+  runtime.autoAdmit = createSessionAdmitter({
+    getMemory: () => runtime.memory,
+    orchestrator: () => orchestratorService(),
+    logger: runtime.logger,
+  });
   /** v1.6.5 `/memory mute`: emergency switch that silences [Memory Hints] only. */
   runtime.hintsMuted = false;
   const COLD_START_INJECTED_LIMIT = 64;
@@ -3988,6 +3995,16 @@ export async function apply(ctx, rawConfig = {}) {
       } catch {
         /* attachment projection must never break capture */
       }
+      // v1.17.10 (P0-3): after a turn ends, schedule a debounced auto-admission of
+      // this session (bind to project + ingest its real prose into L1 episodes).
+      // Never awaited inline and never allowed to break capture.
+      if (event?.type === 'turn/end') {
+        try {
+          runtime.autoAdmit?.schedule(sessionId);
+        } catch {
+          /* auto-admission must never break capture */
+        }
+      }
       runtime.memory
         .captureSessionEvent(session, event)
         .then((result) => {
@@ -4081,6 +4098,7 @@ export async function apply(ctx, rawConfig = {}) {
       bus.on('session/event', captureListener);
       disposers.push(() => bus.off?.('session/event', captureListener));
     }
+    if (runtime.autoAdmit) disposers.push(() => runtime.autoAdmit.dispose());
     // 临时取证（2026-12-04，定位完即删）改成挂进已有的 captureListener —— 多注册一个
     // session/event 监听器会改变单测里 fakeCtx 的派发行为（v156.hints 会红），不值得。
 
