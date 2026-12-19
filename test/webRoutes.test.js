@@ -220,6 +220,8 @@ test('validatePatch rejects non-objects and accepts only the editable set', () =
     'dataDir',
     'decay',
     'delete',
+    // v1.17.12: opt-in Dream diary / monthly reader (default off → no tool schema cost).
+    'diaryTool',
     // v1.5.6 Dream tunables (safe subset; llm credentials are not editable).
     'dream',
     'dreamIdleMinutes',

@@ -103,6 +103,7 @@ export const CONFIG_KEYS = Object.freeze([
   'briefing',
   'briefingTags',
   'promptSection',
+  'diaryTool',
   'contactTag',
   'autoMaintainOnBoot',
   'enableDream',
@@ -176,6 +177,9 @@ export const DEFAULT_CONFIG = Object.freeze({
   briefing: true,
   briefingTags: [],
   promptSection: true,
+  // v1.17.12 (P0-5): memory_diary (Dream diary / monthly memo reader). OFF by default:
+  // a registered tool schema costs prompt tokens every turn, so users opt in explicitly.
+  diaryTool: false,
   contactTag: 'context:conversation',
   autoMaintainOnBoot: true,
   enableDream: true,
@@ -2001,6 +2005,7 @@ function buildResolvedConfig(raw = {}, { env = process.env } = {}) {
     briefing: requireBoolean(input.briefing === undefined ? defaults.briefing : input.briefing, 'briefing'),
     briefingTags: requireStringArray(input.briefingTags === undefined ? defaults.briefingTags : input.briefingTags, 'briefingTags'),
     promptSection: requireBoolean(input.promptSection === undefined ? defaults.promptSection : input.promptSection, 'promptSection'),
+    diaryTool: requireBoolean(input.diaryTool === undefined ? defaults.diaryTool : input.diaryTool, 'diaryTool'),
     contactTag: requireString(input.contactTag === undefined ? defaults.contactTag : input.contactTag, 'contactTag'),
     autoMaintainOnBoot: requireBoolean(
       input.autoMaintainOnBoot === undefined ? defaults.autoMaintainOnBoot : input.autoMaintainOnBoot,

@@ -70,6 +70,7 @@ export const EDITABLE_CONFIG_KEYS = Object.freeze([
   'maintenanceCron',
   'briefing',
   'promptSection',
+  'diaryTool',
   'autoMaintainOnBoot',
   'enableDream',
   'enableReflection',

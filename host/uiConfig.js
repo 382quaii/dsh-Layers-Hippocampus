@@ -10,6 +10,7 @@ export function uiConfig(config) {
     maintenanceCron: config.maintenanceCron,
     briefing: config.briefing,
     promptSection: config.promptSection,
+    diaryTool: config.diaryTool,
     autoMaintainOnBoot: config.autoMaintainOnBoot,
     enableDream: config.enableDream,
     dreamIdleMinutes: config.dreamIdleMinutes,

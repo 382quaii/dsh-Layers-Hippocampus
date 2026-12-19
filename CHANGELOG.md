@@ -4,6 +4,22 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.12] — 2026-12-19
+
+**P0-5：Dream 日记/月记给非工作 AI —— `memory_diary` 工具，默认关（只有开了才花 token）。**
+
+- 新 `src/diaryRead.js#readDiary(memory, {action, day, month, limit})`：
+  - `action:"list"` → 可用日期（来自当前 index 的 `diary.json` blocks：day/eventCount/tags）+ 月份 + `memoMonths`；
+  - `action:"day"`（默认最新）→ 该日 `diary` 块的 `cover` 高亮（eventId + snippet，默认 5 条/最多 10）；
+  - `action:"month"`（默认最新有月记的月份）→ `status:monthly` + `month:YYYY-MM` 事件的月记正文与 eventId；
+  - 只读、不写任何文件；找不到 → `found:false` 不编造；只读当前 index 快照，不扫全量日志；
+- **开关 `diaryTool`（boolean，默认 `false`）**：
+  - 置 `true` 才注册 `${toolPrefix}_diary` 工具（带一段 schema）；**默认关 → 每轮零额外 token**；
+  - 设置页「行为」区新增 Toggle「日记 / 月记工具（diaryTool）」，带说明；`EDITABLE_CONFIG_KEYS` / `uiConfig`
+    投影 / 客户端 draft 同步（可保存并读回）；
+- 测试：`v11093.diary.test.js` 2 条（list/day/month 读取 + found:false；默认关配置、UI 接线与条件注册），
+  适配 1 条 editable-key 期望；全套 **1084/1084**。
+
 ## [1.17.11] — 2026-12-19
 
 **P0-4：工作模式自动建档 + 代码指针直接进大局图。**

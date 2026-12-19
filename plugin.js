@@ -62,6 +62,7 @@ import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { isCodeEditTool, recordCodeActivity } from './src/workAuto.js';
+import { readDiary } from './src/diaryRead.js';
 import { readSessionCwd } from './src/sessionIngest.js';
 import { createSessionAdmitter } from './src/sessionAutoAdmit.js';
 // v1.9.7: how much pressure must grow before the stop line hands off AGAIN.
@@ -105,7 +106,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.11',
+  version: '1.17.12',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4529,6 +4530,37 @@ export async function apply(ctx, rawConfig = {}) {
           }),
       }),
     );
+
+    // v1.17.12 (P0-5) — Dream diary / monthly memo reader. OPT-IN only: registered
+    // when config.diaryTool === true (default false), because every registered tool
+    // schema costs prompt tokens on every turn even if never called.
+    if (config.diaryTool === true) {
+      register(
+        defineTool({
+          name: `${config.toolPrefix}_diary`,
+          description:
+            'Read Dream diary / monthly memos (narrative memories for non-work chat). ' +
+            'action="list" shows available days/months; action="day" (default latest) returns that day\'s diary highlights; ' +
+            'action="month" returns that month\'s memo. Read-only. Use this for "yesterday / last month" style questions.',
+          parameters: {
+            action: { type: 'string', enum: ['list', 'day', 'month'], description: 'list | day | month' },
+            day: { type: 'string', description: 'YYYY-MM-DD for action=day (default latest)' },
+            month: { type: 'string', description: 'YYYY-MM for action=month (default latest)' },
+            limit: { type: 'number', description: 'max highlights for action=day (1-10, default 5)' },
+          },
+          output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
+          execute: async (args = {}) =>
+            stillStarting('diary', async () => {
+              runtime.touch();
+              try {
+                return JSON.stringify(readDiary(runtime.memory, args));
+              } catch (error) {
+                return JSON.stringify({ ok: false, error: asMemoryError(error).message ?? String(error) });
+              }
+            }),
+        }),
+      );
+    }
 
     // v1.17.3 — L1 expand protocol: drill from the L0 work dossier into a section,
     // or from any pointer into the verbatim evidence (memory event / code anchor).
