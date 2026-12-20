@@ -28,6 +28,8 @@
  */
 
 import fs from 'node:fs';
+import * as pureApi from './src/db/pureApi.js';
+import { recallViewIntoRuntime } from './src/layeredRecall.js';
 import path from 'node:path';
 import { resolveConfig, toMemoryOptions, DEFAULT_CONFIG, layersActive, layersReason, multiSpaceActive, multiSpaceReason } from './src/config.js';
 import { extractEntities } from './src/utils/RegexExtractor.js';
@@ -106,7 +108,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.12',
+  version: '1.17.13',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -2320,6 +2322,25 @@ const ANCHOR_TIMEOUT_MS = 120_000;
       // open space (monthly memos and the events they own may live in different
       // spaces). A caller that explicitly targets one space stays single-space.
       const wantsSingle = query && typeof query === 'object' && typeof query.targetSpaceId === 'string';
+      // v1.17.13 (O-2): when the orchestrator's layered world is active, recall first
+      // asks its recallView (session → project → public). If that view yields hits we
+      // return them (with the layer report); on zero hits / errors we fall back to the
+      // classic single-directory recall so existing data is never hidden.
+      if (!wantsSingle && runtime.layersAvailable()) {
+        try {
+          const layered = await recallViewIntoRuntime({
+            orchestrator: orchestratorService(),
+            sessionId: memory.sessionUsage?.()?.sessionId ?? null,
+            query,
+          });
+          if (layered) {
+            noteRecallActivity(layered, null);
+            return layered;
+          }
+        } catch {
+          /* layered recall is opportunistic; the classic path below stays authoritative */
+        }
+      }
       if (
         !wantsSingle &&
         memory.dedupe &&
@@ -5263,6 +5284,10 @@ export async function apply(ctx, rawConfig = {}) {
     const SERVICE_MAINTENANCE_MIN_MS = 30_000;
     const hippocampusService = {
       apiVersion: 1,
+      // v1.17.13 (O-2): the path-addressed store API the orchestrator's LayeredView
+      // needs for session→project→public recall (and its dropbox). Previously the
+      // service object omitted it, so orchestrator.recallView answered ORCH_E_NOT_READY.
+      pureApi,
       ready: () => !serviceDisposed && runtime.phase === 'ready',
       capabilities: () => ({
         ...runtime.capabilities(),

@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.13] — 2026-12-20
+
+**O-2：三层视野接入 memory_recall（session → project → public），不新增 AI 工具。**
+
+- 根因：海马体 `hippocampusService` 没暴露 `pureApi`（orchestrator 的 LayeredView 需要
+  `{recall(dataDir, query, filter), write_event}`），orchestrator 的 `storeApi` 是
+  `notReadyApi()` → `recallView` 只会回 `ORCH_E_NOT_READY`；
+  - 修复：`hippocampusService.pureApi = pureApi`（`import * as pureApi from './src/db/pureApi.js'`）；
+- 新 `src/layeredRecall.js#recallViewIntoRuntime`：
+  - 当 `runtime.layersAvailable()`（orchestrator 存在 + `features.layers !== false`）→ 先调
+    `orchestrator.recallView({sessionId, query:{text,tags,topK}, topK})`；
+  - 有命中 → 返回带 `byLayer` + `layers`（每层 hits/scanned/error，`dataDir` 不外泄）+
+    `layersUsed` 的结果；某层 error 进 `layerErrors` 但结果照常用其他层；
+  - 0 命中 / 抛错 / 非 ok → 返回 null → 回退经典单目录 recall（数据不会被隐藏）；
+  - 显式 `targetSpaceId` 的查询不经过 layers；无 orchestrator 时行为完全不变；
+- dsh-orchestrator v0.2.1：`normaliseHit` 保留原 hit 的额外字段（pinned/salience/…），
+  layered hit 仍能通过 memory_recall 的 pinned/exclude/time 后过滤；
+- 测试：`v11094.layered-recall.test.js` 3 条；orchestrator 77/77；memory 全套 **1087/1087**。
+
 ## [1.17.12] — 2026-12-19
 
 **P0-5：Dream 日记/月记给非工作 AI —— `memory_diary` 工具，默认关（只有开了才花 token）。**
