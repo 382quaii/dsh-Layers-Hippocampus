@@ -4,6 +4,25 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.14] — 2026-12-20
+
+**O-3：Dropbox 真提炼 + 周期 tick（并为 O-2 补齐完整 storeApi）。**
+
+- **storeApi 补齐**：orchestrator 的 `DropboxPipeline` 还需要 `append_to_dropbox / read_dropbox /
+  clear_dropbox`（连同 `write_event`、`recall`）。O-2 只暴露了 `pureApi` → 构造会因缺方法抛
+  `DropboxPipeline requires api.append_to_dropbox`。现在海马体服务暴露
+  `storeApi = { ...pureApi, ...dropboxApi }`（import `src/db/dropbox.js`），`hippocampusService.pureApi = storeApi`；
+- **默认 distil**（dsh-orchestrator 0.2.2）：`src/dropbox.js#defaultDistil` 是一个**确定性摘要式**提炼器
+  （拼接非空 mailbox items → 每项 ≤240 字、总 ≤900 字、`salience 0.6`），不调 LLM、不依赖密钥；
+  `apply` 在没注入 `rawConfig.distil` 时默认用它 → 信箱不再永久 `NO_DISTILLER`；仍可注入自定义 LLM distiller 覆盖；
+- **周期 tick**：`src/tick.js#createDropboxTicker` 每 15 分钟（`rawConfig.tickMs` 可覆盖，最小 50ms；`tick:false` 关闭）
+  扫描 `public / projects/* / sessions/*` 下的非空 `state/dropbox.jsonl`，逐个 `dropbox.drain(...→public)`：
+  - 单箱 drain 抛错只记 `errors` 不打断其他箱，失败箱保留原文案下次重试；
+  - 串行 running 保护；timer `unref()`；`ctx.effect` 清理；服务加 `dropbox.tick()`/`tickStatus()` 给面板/测试用；
+  - 返回 `{runs,drained,errors,last:{boxes,report}}`。
+- 测试：orchestrator 新增 `test/tick.test.js` 3 条（discover/隔离/定时器、defaultDistil 可归一化），**80/80**；
+  dsh-memory 适配 v11094（storeApi/dropboxApi 暴露断言），**1087/1087**。
+
 ## [1.17.13] — 2026-12-20
 
 **O-2：三层视野接入 memory_recall（session → project → public），不新增 AI 工具。**

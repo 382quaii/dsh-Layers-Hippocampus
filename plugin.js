@@ -29,6 +29,7 @@
 
 import fs from 'node:fs';
 import * as pureApi from './src/db/pureApi.js';
+import * as dropboxApi from './src/db/dropbox.js';
 import { recallViewIntoRuntime } from './src/layeredRecall.js';
 import path from 'node:path';
 import { resolveConfig, toMemoryOptions, DEFAULT_CONFIG, layersActive, layersReason, multiSpaceActive, multiSpaceReason } from './src/config.js';
@@ -108,7 +109,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.13',
+  version: '1.17.14',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5282,12 +5283,13 @@ export async function apply(ctx, rawConfig = {}) {
     let serviceDisposed = false;
     let lastServiceMaintenanceAt = 0;
     const SERVICE_MAINTENANCE_MIN_MS = 30_000;
+    // v1.17.13 (O-2) / v1.17.14 (O-3): the complete path-addressed store API the
+    // orchestrator's LayeredView + DropboxPipeline need (recall/write_event +
+    // append/read/clear_dropbox). Previously omitted → notReadyApi → ORCH_E_NOT_READY.
+    const storeApi = { ...pureApi, ...dropboxApi };
     const hippocampusService = {
       apiVersion: 1,
-      // v1.17.13 (O-2): the path-addressed store API the orchestrator's LayeredView
-      // needs for session→project→public recall (and its dropbox). Previously the
-      // service object omitted it, so orchestrator.recallView answered ORCH_E_NOT_READY.
-      pureApi,
+      pureApi: storeApi,
       ready: () => !serviceDisposed && runtime.phase === 'ready',
       capabilities: () => ({
         ...runtime.capabilities(),

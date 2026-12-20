@@ -52,7 +52,10 @@ test('v11094 layered recall returns null on zero hits / thrown / missing orchest
 test('v11094 hippocampus service exposes pureApi (the store API orchestrator LayeredView needs) and runtime wires recallView', () => {
   const plugin = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
   assert.match(plugin, /import \* as pureApi from '\.\/src\/db\/pureApi\.js';/);
-  assert.match(plugin, /const hippocampusService = \{\s*\n\s*apiVersion: 1,[\s\S]{0,400}?pureApi,/);
+  // O-3: the store API also carries the mailbox functions DropboxPipeline requires.
+  assert.match(plugin, /import \* as dropboxApi from '\.\/src\/db\/dropbox\.js';/);
+  assert.match(plugin, /const storeApi = \{ \.\.\.pureApi, \.\.\.dropboxApi \};/);
+  assert.match(plugin, /const hippocampusService = \{\s*\n\s*apiVersion: 1,\s*\n\s*pureApi: storeApi,/);
   assert.match(plugin, /recallViewIntoRuntime\(\{/);
   assert.match(plugin, /if \(!wantsSingle && runtime\.layersAvailable\(\)\)/);
   // fallback: classic recall still follows the layered attempt in the same ready block.
