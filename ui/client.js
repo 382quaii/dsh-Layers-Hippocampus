@@ -2954,6 +2954,7 @@
         const [editing, setEditing] = React.useState(false);
         const [busy, setBusy] = React.useState(false);
         const [message, setMessage] = React.useState('');
+        const [expanded, setExpanded] = React.useState(false);
         React.useEffect(() => {
           let alive = true;
           if (!sessionId) { setState({ mode: 'off' }); return undefined; }
@@ -3066,7 +3067,25 @@
             '开启后，每轮自动把当前会话的任务大局图（目标 / 阶段 / 已完成 / 下一步 / 关键决定 / 风险 / 相关文件）放进提示；细节仍用记忆检索。',
           ),
           enabled && !editing
-            ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 'var(--mem-fs-sm)', margin: 'var(--mem-2) 0 0', fontFamily: 'inherit' } }, state.outline || '')
+            ? h(
+                'div',
+                { style: { marginTop: 'var(--mem-2)' } },
+                h(
+                  'div',
+                  { style: { fontSize: 'var(--mem-fs-sm)', color: palette.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } },
+                  '目标：' + ((state.doc && state.doc.goal) || '—')
+                    + ((state.doc && state.doc.phase) ? ' · 阶段：' + state.doc.phase : '')
+                    + ' · 下一步 ' + (((state.doc && state.doc.next) || []).length) + ' 条',
+                ),
+                h(
+                  'button',
+                  { type: 'button', onClick: () => setExpanded(!expanded), style: { ...smallButtonStyle, marginTop: 'var(--mem-2)' } },
+                  expanded ? '收起详情 ▴' : '展开详情 ▾',
+                ),
+                expanded
+                  ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 'var(--mem-fs-sm)', margin: 'var(--mem-2) 0 0', fontFamily: 'inherit' } }, state.outline || '')
+                  : null,
+              )
             : null,
           enabled && editing
             ? h(

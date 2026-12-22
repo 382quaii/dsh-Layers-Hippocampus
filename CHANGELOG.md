@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.15] — 2026-12-22
+
+**工作模式卡片默认折叠 + 自动目标清洗（修掉 system-reminder 污染）。**
+
+- UI：`WorkModeCard` 默认只显示一行摘要（`目标：… · 阶段：… · 下一步 N 条`，超长省略）+「展开详情 ▾」按钮；
+  点开才显示完整 `state.outline`，再点「收起详情 ▴」；开启/编辑/关闭逻辑不变；
+- 根因：自动工作档案的 goal 取的是 `lastUserText`，其中常包含宿主注入的 `<system-reminder>…` 块，
+  80 字截断后整个 goal 只剩提醒文字 → 现在 `cleanGoal` 先剥 `<system-reminder>…</system-reminder>`（含截断未闭合的），
+  再剥残留标签；只剩 “The following information describes your current session…” 时返回空，回退到“自动建档：修改 <文件>”；
+- 数据：`state/work.json` 中 9 个被污染 goal 全部清洗（先备份 `_diag/backup-workgoal-*`），
+  改为「自动建档：修改 <first file/codeRef>」；
+- 测试：新增 `v11095` 2 条；全套 **1089/1089**。
+
 ## [1.17.14] — 2026-12-20
 
 **O-3：Dropbox 真提炼 + 周期 tick（并为 O-2 补齐完整 storeApi）。**

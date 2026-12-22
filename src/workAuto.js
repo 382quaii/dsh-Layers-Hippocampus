@@ -67,9 +67,21 @@ export function toCodeRef(rawPath, cwd = null) {
   return file.split(path.sep).join('/');
 }
 
-function cleanGoal(userText) {
-  const text = String(userText ?? '').replace(/\s+/g, ' ').trim();
+export function cleanGoal(userText) {
+  // v1.17.15: the captured "last user text" can contain the host's <system-reminder>
+  // blocks; they are not the user's goal. Strip injected reminders/XML tags first.
+  let text = String(userText ?? '')
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gi, ' ')
+    .replace(/<system-reminder>[\s\S]*$/i, ' ')
+    .replace(/<system-reminder>/gi, ' ')
+    .replace(/<\/system-reminder>/gi, ' ')
+    .replace(/<[^>\n]{1,120}>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!text) return '';
+  // The reminder body itself starts with this sentence; if it leaked through (old
+  // truncated goals or a partial strip), it is not a user goal.
+  if (/^The following information describes your current session\b/i.test(text)) return '';
   return text.length > 80 ? `${text.slice(0, 79)}…` : text;
 }
 
