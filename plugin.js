@@ -63,6 +63,7 @@ import { evaluateHardLessonGate } from './src/lessonGate.js';
 import { parseRecallQuery } from './src/querySyntax.js';
 import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
+import { expandWithAliasDictionary } from './src/queryAlias.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { isCodeEditTool, recordCodeActivity } from './src/workAuto.js';
 import { readDiary } from './src/diaryRead.js';
@@ -109,7 +110,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.15',
+  version: '1.17.16',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4407,7 +4408,16 @@ export async function apply(ctx, rawConfig = {}) {
             // from the previous user message(s) of this session (excluding the current one).
             const previousUserTexts = Array.isArray(runtime.recentUserTexts) ? runtime.recentUserTexts.slice(0, -1) : [];
             const contextExpansion = contextualQuery(rawRecallText, previousUserTexts);
-            const baseText = contextExpansion.applied ? contextExpansion.text : rawRecallText;
+            let baseText = contextExpansion.applied ? contextExpansion.text : rawRecallText;
+            // v1.17.16: context association through the existing alias dictionary
+            // (state/entity_alias.json {alias: canonical}) ONLY — no n-gram/tag/graph
+            // changes. Matching a key in the query appends its canonical term.
+            let aliasExpansion = { applied: false, added: [] };
+            try {
+              const aliasDictionary = runtime.memory?.entityAliases?.list?.() ?? {};
+              aliasExpansion = expandWithAliasDictionary(baseText, aliasDictionary);
+              if (aliasExpansion.applied) baseText = aliasExpansion.text;
+            } catch { /* the dictionary is optional */ }
             const baseQuery = {
               text: baseText,
               tags: mergedTags,
@@ -4452,6 +4462,13 @@ export async function apply(ctx, rawConfig = {}) {
                 expandedText: contextExpansion.text,
               };
               result.notes = [...(result.notes ?? []), 'context-expanded:' + contextExpansion.label];
+            }
+            if (aliasExpansion.applied) {
+              result.aliasExpansion = {
+                added: aliasExpansion.added,
+                expandedText: aliasExpansion.text,
+              };
+              result.notes = [...(result.notes ?? []), 'alias-expanded:' + aliasExpansion.added.map((item) => item.alias).join(',')];
             }
             // v1.17.8 (P0-1): 自动变通 — ONLY when the original query produced zero hits,
             // retry with progressively relaxed variants (drop time → -tag → tag → pinned →

@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.17.16] — 2026-12-22
+
+**上下文联想只走字典：复用现有 entity alias（`state/entity_alias.json` `{别名: 规范词}`）做查询扩展。**
+
+- 新 `src/queryAlias.js#expandWithAliasDictionary(text, aliases)`：扫字典 key 是否出现在 query text 里，
+  命中且规范词不在原文本 → 把规范词追加到查询文本末尾；**不进 n-gram 权重、tag 图、graph 邻接**，一遍不递归；
+  大小写不敏感（ASCII），文本为空/字典缺失都安全返回 `{applied:false}`；
+- `plugin.js` 的 recall：在 `contextualQuery`（指代补全）之后调用
+  `runtime.memory.entityAliases.list()` 得字典并扩展 `baseText`，结果里带 `aliasExpansion: { added, expandedText }`
+  与 notes `alias-expanded:<别名>`；
+- 字典就是既有实现：`state/entity_alias.json` 的 `aliases`（Dream 本来就会 learn，也可直接编辑）。
+  已初始化一条用户示例：`{"红盾": "Hard Lessons"}`；
+- 测试：新增 `v11096` 两条（扩展逻辑/一遍不递归/大小写/无字典不炸；插件接线与无 graph 写入），全套 **1091/1091**。
+
 ## [1.17.15] — 2026-12-22
 
 **工作模式卡片默认折叠 + 自动目标清洗（修掉 system-reminder 污染）。**
