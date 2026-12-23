@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.8] — 2026-12-23
+
+**全库冲突候选扫描：`memory_admin action="conflicts"`（零模型、本地词面启发式，只出候选不自动标记）。**
+
+- 新 `src/conflictScan.js#scanGlobalConflicts`：
+  - 全部活跃 episode 建 CJK 2-gram + 英文词项倒排索引（忽略出现在 >25% 文档里的高频项）；
+  - 共同词项 ≥6、Jaccard ≥0.35 的配对 → 再看矛盾信号：否定极性不一致（如 必须/不能）、数字不一致（8080/9090）、反义词表（必须/无需、可以/不能…）；
+  - 输出 `{scanned, comparedPairs, candidates:[{a:{eventId,snippet,eventTime}, b:{…}, similarity, sharedTerms, reasons[]}], truncated, elapsedMs}`，最多 20 对；
+  - **不改 trust、不自动 quarantine**：词面相似不是蕴含，候选需要人（或 AI）复核后用 `memory_admin quarantine/restore` 或 `supersedes` 处置；
+  - 扫描时跳过 trust 里 superseded/quarantined 的 episode；读 `memory.paths.log` 的 episode JSONL 行。
+- 测试：新增 `v11105` 三条（否定/数字矛盾、无关不报、同文无信号不误报、读日志、插件 action 接线）；
+  全套 **1117/1117**。
+
 ## [1.18.7] — 2026-12-23
 
 **P1-7 作用域 / 记忆卫生：session scope + TTL，草稿级来源默认不提升全局。**

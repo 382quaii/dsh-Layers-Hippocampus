@@ -59,7 +59,7 @@ test('v11100 mismatch quarantines automatically; weak → needs_recheck; consist
 test('v11100 plugin runs the anchor check via record(content), and memory_admin exposes quarantine/restore', () => {
   const plugin = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
   assert.match(plugin, /content: typeof args\.content === 'string' \? args\.content : null,/);
-  assert.match(plugin, /'quarantine', 'restore'\]/);
+  assert.match(plugin, /'quarantine', 'restore'[^\]]*\]/);
   assert.match(plugin, /action === 'quarantine' \|\| action === 'restore'/);
   assert.match(plugin, /ledger\.setStatus\(eventId, 'quarantined'/);
   assert.match(plugin, /ledger\.setStatus\(eventId, 'active'/);
