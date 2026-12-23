@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.5] — 2026-12-23
+
+**P0-5 「查到了」≠「查对了」：召回结果带 `verification` 摘要与 freshness。**
+
+- 每次 recall 结果新增 `verification: {hits, topScore, verified, stale, needsRecheck, conflicted, unverified, confidence}`；
+  `confidence`: 全 verified → `verified`；部分 → `mixed`；全未核实 → `unverified`；无命中 → `none`；
+- 每条命中 `trust` 增加 `freshness`: `fresh` / `stale`（verified 且 lastConfirmedAt 超过 **30 天**）/ `unconfirmed`；
+- 有命中但没有任何 verified 时 notes 加：`unverified-only:没有已核实命中——这些只是线索，不要当已证实事实`；
+  有 stale verified 命中时 notes 加 `stale-confirmed:N`；
+- `noMatch` 仍然在真实无命中时给（也包含被 trust 全部过滤后的情况）；不引入任何二次模型校验。
+- 测试：新增 `v11102` 两条；全套 **1109/1109**。
+
 ## [1.18.4] — 2026-12-23
 
 **P0-2 证据等级真正生效：provenance 权重影响召回排序，所有命中统一带 trust，加 lastConfirmedAt。**

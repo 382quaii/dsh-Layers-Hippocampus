@@ -66,6 +66,15 @@ export function evidenceTier(weight) {
   return 'low';
 }
 
+/** v1.18.5 (P0-5) — how long a declared verification is trusted before it reads as stale. */
+export const VERIFIED_FRESH_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function freshnessOf(lastConfirmedAt, now) {
+  if (!Number.isFinite(Number(lastConfirmedAt))) return 'unconfirmed';
+  return now - Number(lastConfirmedAt) <= VERIFIED_FRESH_DAYS * DAY_MS ? 'fresh' : 'stale';
+}
+
 /**
  * P0-1 cheap content ↔ anchor consistency signal (no model call).
  * Caller supplies anchors from metadata/title/source. A normalised anchor is a hit
@@ -325,6 +334,8 @@ export class TrustLedger {
         // v1.18.4 (P0-2): EVERY hit carries trust; no sidecar record means unverified default.
         const prov = entry?.provenance ?? 'unverified';
         const weight = evidenceWeight(prov);
+        const now = this.clock();
+        const freshness = entry?.verified === true ? freshnessOf(entry.lastConfirmedAt, now) : 'unconfirmed';
         hit.trust = {
           provenance: prov,
           verified: entry?.verified === true,
@@ -332,6 +343,7 @@ export class TrustLedger {
           needsRecheck: entry?.status === 'needs_recheck',
           weight,
           tier: evidenceTier(weight),
+          freshness,
           ...(typeof hit.score === 'number' ? { effectiveScore: Math.round(hit.score * weight * 1000) / 1000 } : {}),
           ...(entry?.lastConfirmedAt ? { lastConfirmedAt: entry.lastConfirmedAt } : {}),
           ...(entry?.status === 'needs_recheck' && entry?.conflict ? { conflict: true, conflictWith: entry.conflictWith ?? [] } : {}),
@@ -363,6 +375,32 @@ export class TrustLedger {
     }
     if (conflicts > 0) result.notes = [...(result.notes ?? []), `conflict:${conflicts}`];
     if (deadEnds > 0) result.notes = [...(result.notes ?? []), `dead-end:${deadEnds}`];
+
+    // v1.18.5 (P0-5): "found something" is NOT "found something verified".
+    // Report the evidence status separately instead of pretending unverified hits are facts.
+    const hits = Array.isArray(result?.hits) ? result.hits : [];
+    const scored = hits.map((h) => h?.score).filter((s) => typeof s === 'number' && Number.isFinite(s));
+    const verified = hits.filter((h) => h?.trust?.verified === true);
+    const stale = hits.filter((h) => h?.trust?.freshness === 'stale');
+    const needsRecheck = hits.filter((h) => h?.trust?.needsRecheck === true);
+    const conflicted = hits.filter((h) => h?.trust?.conflict === true);
+    const confidence = hits.length === 0 ? 'none'
+      : verified.length === hits.length ? 'verified'
+      : verified.length > 0 ? 'mixed' : 'unverified';
+    result.verification = {
+      hits: hits.length,
+      topScore: scored.length ? Math.max(...scored) : null,
+      verified: verified.length,
+      stale: stale.length,
+      needsRecheck: needsRecheck.length,
+      conflicted: conflicted.length,
+      unverified: hits.length - verified.length,
+      confidence,
+    };
+    if (hits.length > 0 && verified.length === 0) {
+      result.notes = [...(result.notes ?? []), 'unverified-only:没有已核实命中——这些只是线索，不要当已证实事实'];
+    }
+    if (stale.length > 0) result.notes = [...(result.notes ?? []), `stale-confirmed:${stale.length}`];
     return { filtered };
   }
 }
