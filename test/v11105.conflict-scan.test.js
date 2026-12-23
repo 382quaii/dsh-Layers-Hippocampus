@@ -42,6 +42,34 @@ test('v11105 conflict scan never mutates/auto-flags: same text without a signal 
   assert.equal('trust' in report, false);
 });
 
+test('v11105 readEpisodesFromLog descends into gen-NNNNNN dirs, dedupes by event_id, and scan skips fold placeholders / handoff summaries', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cscan2-'));
+  try {
+    const gen = path.join(dir, 'gen-000002');
+    fs.mkdirSync(gen);
+    const lines = [
+      JSON.stringify({ type: 'episode', event_id: 'ev_a', content: 'npm 发布必须使用浏览器安全密钥认证', event_time: 1 }),
+      JSON.stringify({ type: 'episode', event_id: 'ev_b', content: 'npm 发布不能使用浏览器安全密钥认证', event_time: 2 }),
+      // duplicate id in another generation should not double-count
+      JSON.stringify({ type: 'episode', event_id: 'ev_a', content: 'npm 发布必须使用浏览器安全密钥认证', event_time: 1 }),
+    ];
+    fs.writeFileSync(path.join(gen, 'seg-000001.jsonl'), lines.join('\n'), 'utf8');
+    const eps = readEpisodesFromLog(dir);
+    assert.equal(eps.length, 2);
+    const report = scanGlobalConflicts(eps);
+    assert.ok(report.candidates.some((c) => c.reasons.includes('negation')));
+
+    const noisy = [
+      { event_id: 'ev_1', content: '[System: 此段包含1 轮关于 [未标注] 的细节,已折叠。原文 ID: raw:turn_1]' },
+      { event_id: 'ev_2', content: '[System: 此段包含1 轮关于 [未标注] 的细节,已折叠。原文 ID: raw:turn_2]' },
+      { event_id: 'ev_h1', content: '交接摘要(2026-12-01,tokens≈657707/1048576,ratio=0.6272);要点:月度记忆' },
+      { event_id: 'ev_h2', content: '交接摘要(2026-12-01,tokens≈687180/1048576,ratio=0.6553);要点:月度记忆' },
+    ];
+    const r2 = scanGlobalConflicts(noisy);
+    assert.equal(r2.scanned, 0, 'fold placeholders and handoff summaries are not claims');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('v11105 readEpisodesFromLog reads only episode records; plugin exposes memory_admin action=conflicts', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cscan-'));
   try {

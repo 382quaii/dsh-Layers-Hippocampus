@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.9] — 2026-12-23
+
+**冲突扫描实跑修正：日志要进 gen 子目录；过滤折叠占位符与交接摘要。**
+
+- `readEpisodesFromLog` 之前只看 `memory.paths.log` 根下的 *.jsonl（但日志在 `gen-NNNNNN/` 子目录）→ 实跑 scanned=0；
+  现在遍历所有 `gen-*` 子目录并按 event_id 去重；
+- 实跑发现词面高相似噪声主要来自折叠占位符（`[System: … 已折叠`，只因 turn_1/turn_2 数字不同就报 number-mismatch）与
+  `交接摘要(... tokens≈… ratio=…)`（只因 token 计数不同）→ 这两类不计入冲突扫描；
+- 实测（当前库）：2301 条 episode → 扫描 1250 条（过滤后）、0.75s；返回 90 个候选：
+  14 个带 strong 信号（negation/antonym），76 个仅 number-mismatch。**词面启发式仍会误报**（片段/连续对话会被当成候选），所以
+  `conflicts` 仅作人工复核清单、不自动标记；真正的语义蕴含仍需更强模型；
+- 测试：`v11105` 增一条（gen 子目录/去重/过滤占位符），全套 **1118/1118**。
+
 ## [1.18.8] — 2026-12-23
 
 **全库冲突候选扫描：`memory_admin action="conflicts"`（零模型、本地词面启发式，只出候选不自动标记）。**

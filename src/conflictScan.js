@@ -52,6 +52,11 @@ export function scanGlobalConflicts(episodes, { minSimilarity = 0.35, minShared 
   const docs = [];
   for (const ep of episodes ?? []) {
     if (!ep || !ep.event_id || typeof ep.content !== 'string' || ep.content.trim().length < 12) continue;
+    // Fold placeholders / injected reminder blocks are not claims — they used to dominate the scan
+    // with number-mismatch pairs like "raw:turn_1 vs raw:turn_2".
+    const c0 = ep.content.trim();
+    if (/^\[System[:：]/i.test(c0) || /^<system-reminder>/i.test(c0) || /^\[Slimmed\]/i.test(c0) || /^\[Memory Index\]/i.test(c0)) continue;
+    if (/^交接摘要\s*\(/.test(c0)) continue; // handoff headers differ only by token counters — not conflicts
     const terms = conflictTerms(ep.content);
     if (terms.size < 4) continue;
     docs.push({ ep, terms });
@@ -110,18 +115,31 @@ export function scanGlobalConflicts(episodes, { minSimilarity = 0.35, minShared 
 /** Read episodes from the current generation log directory (seg-*.jsonl / *.jsonl). */
 export function readEpisodesFromLog(logDir) {
   const out = [];
-  let files = [];
-  try { files = fs.readdirSync(logDir).filter((f) => f.endsWith('.jsonl')); } catch { return out; }
-  for (const file of files) {
-    let text = '';
-    try { text = fs.readFileSync(path.join(logDir, file), 'utf8'); } catch { continue; }
-    for (const line of text.split('\n')) {
-      if (!line || !line.includes('"type":"episode"')) continue;
-      try {
-        const rec = JSON.parse(line);
-        if (rec && rec.type === 'episode' && rec.event_id && typeof rec.content === 'string') out.push(rec);
-      } catch { /* skip */ }
+  const byId = new Map();
+  const dirs = [logDir];
+  try {
+    // memory.paths.log is the log ROOT; the JSONL segments live in gen-NNNNNN/ subdirectories.
+    for (const entry of fs.readdirSync(logDir, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^gen-\d+$/.test(entry.name)) dirs.push(path.join(logDir, entry.name));
+    }
+  } catch { /* missing root → empty */ }
+  for (const dir of dirs) {
+    let files = [];
+    try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { continue; }
+    for (const file of files) {
+      let text = '';
+      try { text = fs.readFileSync(path.join(dir, file), 'utf8'); } catch { continue; }
+      for (const line of text.split('\n')) {
+        if (!line || !line.includes('"type":"episode"')) continue;
+        try {
+          const rec = JSON.parse(line);
+          if (rec && rec.type === 'episode' && rec.event_id && typeof rec.content === 'string' && !byId.has(rec.event_id)) {
+            byId.set(rec.event_id, rec);
+          }
+        } catch { /* skip */ }
+      }
     }
   }
+  for (const rec of byId.values()) out.push(rec);
   return out;
 }
