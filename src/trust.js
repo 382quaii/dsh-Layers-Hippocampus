@@ -97,7 +97,7 @@ export class TrustLedger {
   }
 
   /** Record (or update) provenance for a freshly appended episode. Returns the entry or null. */
-  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts } = {}) {
+  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts, derivedFrom } = {}) {
     const id = String(eventId ?? '');
     if (!id) return null;
     const prov = normaliseProvenance(provenance) ?? 'unverified';
@@ -125,6 +125,12 @@ export class TrustLedger {
     if (deadEnd === true || had?.deadEnd === true) entry.deadEnd = true;
     const cleanedAttempts = cleanAttempts(attempts);
     if (cleanedAttempts) entry.attempts = cleanedAttempts;
+
+    // v1.18.2: explicit derivation edges (what this memory was built from).
+    const rawParents = Array.isArray(derivedFrom) ? derivedFrom : derivedFrom ? [derivedFrom] : [];
+    const parents = [...new Set(rawParents.map((p) => String(p ?? '').trim()).filter((p) => p && p !== id))].slice(0, 12);
+    if (parents.length > 0) entry.derivedFrom = [...new Set([...(had?.derivedFrom ?? []), ...parents])].slice(0, 12);
+    else if (had?.derivedFrom) entry.derivedFrom = had.derivedFrom;
 
     this.load().entries[id] = entry;
     if (entry.subject && entry.contentHash) this._flagSubjectConflicts(id);
@@ -203,8 +209,29 @@ export class TrustLedger {
         }
       }
     }
+    // v1.18.2: explicit derived_from cascade (A → B → C): every descendant becomes needs_recheck.
+    let derived = 0;
+    try {
+      const entries = this.load().entries;
+      const queue = [old];
+      const seen = new Set([old]);
+      while (queue.length > 0) {
+        const parent = queue.shift();
+        for (const [id, entry] of Object.entries(entries)) {
+          if (seen.has(id) || id === String(newId) || !entry || !Array.isArray(entry.derivedFrom)) continue;
+          if (!entry.derivedFrom.includes(parent)) continue;
+          seen.add(id);
+          queue.push(id);
+          if (entry.status !== 'superseded' && entry.status !== 'quarantined') {
+            entry.status = 'needs_recheck';
+            entry.updatedAt = this.clock();
+            derived += 1;
+          }
+        }
+      }
+    } catch { /* derived cascade is best-effort */ }
     this.save();
-    return { old, out, rechecked, cascadedBySource: Boolean(source) };
+    return { old, out, rechecked, derivedRechecked: derived, cascadedBySource: Boolean(source) };
   }
 
   /**
@@ -229,6 +256,7 @@ export class TrustLedger {
             ...(entry.status === 'needs_recheck' && entry.conflict ? { conflict: true, conflictWith: entry.conflictWith ?? [] } : {}),
             ...(entry.deadEnd ? { deadEnd: true } : {}),
             ...(Array.isArray(entry.attempts) ? { attempts: entry.attempts } : {}),
+            ...(Array.isArray(entry.derivedFrom) ? { derivedFrom: entry.derivedFrom } : {}),
             ...(entry.source ? { source: entry.source } : {}),
             ...(entry.supersededBy ? { supersededBy: entry.supersededBy } : {}),
           };

@@ -111,7 +111,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.1',
+  version: '1.18.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4256,6 +4256,7 @@ export async function apply(ctx, rawConfig = {}) {
           subject: { type: 'string', description: 'Same-subject conflict key: two active memories with the same subject but different content both become needs_recheck with conflict=true.' },
           dead_end: { type: 'boolean', description: 'Mark a failed path (what was tried, why it failed) so the same route is not retried blindly later.' },
           attempts: { type: 'array', items: { type: 'object' }, description: 'For dead-end memories: [{what, result, error, at, evidence}] structured attempts.' },
+          derived_from: { type: 'array', items: { type: 'string' }, description: 'eventIds this memory was derived from. When a parent is superseded, all descendants become needs_recheck.' },
           media_url: {
             type: 'string',
             description:
@@ -5872,7 +5873,8 @@ async function memory_remember(runtime, args, media = {}) {
     const ledger = trustLedgerFor(runtime);
     if (ledger && result && result.status === 'appended' && result.eventId) {
       if (args.provenance || args.source || Array.isArray(args.anchors) || args.verified === true
-          || args.subject || args.dead_end === true || Array.isArray(args.attempts)) {
+          || args.subject || args.dead_end === true || Array.isArray(args.attempts)
+          || (Array.isArray(args.derived_from) && args.derived_from.length > 0)) {
         ledger.record(result.eventId, {
           provenance: args.provenance,
           source: args.source,
@@ -5882,6 +5884,7 @@ async function memory_remember(runtime, args, media = {}) {
           contentHash: typeof args.content === 'string' ? contentFingerprint(args.content) : null,
           deadEnd: args.dead_end === true,
           attempts: args.attempts,
+          derivedFrom: args.derived_from,
         });
       }
       if (typeof args.supersedes === 'string' && args.supersedes) {

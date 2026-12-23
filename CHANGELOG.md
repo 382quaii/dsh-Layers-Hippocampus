@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.2] — 2026-12-23
+
+**信任边车补全：显式 `derived_from` 派生图 + 级联。**
+
+- `memory_remember` 新参数 `derived_from: [eventId…]`（这条记忆由哪些父事件推导而来）；
+  sidecar 存 `derivedFrom`，召回命中带 `trust.derivedFrom`；
+- `supersede(旧, 新)` 时沿 `derived_from` 做 BFS：**所有后代**都置 `needs_recheck`（返回 `derivedRechecked` 计数）；
+  与同 `source` 级联并存、互不依赖；不能被 supersede 的已经被过滤的父条本身不注入；
+- 测试：新增 `v11099` 三条；全套 **1101/1101**。
+
 ## [1.18.1] — 2026-12-23
 
 **信任边车续：同主题冲突并存（P0-4）+ dead-end memory（P1-6）。**
