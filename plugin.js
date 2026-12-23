@@ -64,7 +64,7 @@ import { parseRecallQuery } from './src/querySyntax.js';
 import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
 import { expandWithAliasDictionary } from './src/queryAlias.js';
-import { TrustLedger, TRUST_PROVENANCE } from './src/trust.js';
+import { TrustLedger, TRUST_PROVENANCE, contentFingerprint } from './src/trust.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { isCodeEditTool, recordCodeActivity } from './src/workAuto.js';
 import { readDiary } from './src/diaryRead.js';
@@ -111,7 +111,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.0',
+  version: '1.19.0',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4253,6 +4253,9 @@ export async function apply(ctx, rawConfig = {}) {
           anchors: { type: 'array', items: { type: 'string' }, description: 'Small content anchors (title / topic keywords) for cheap consistency signals.' },
           verified: { type: 'boolean', description: 'Explicit confirmation from the source (default false).' },
           supersedes: { type: 'string', description: 'eventId this new memory corrects: the old episode becomes superseded (not injected as fact) and same-source derived entries are marked needs_recheck.' },
+          subject: { type: 'string', description: 'Same-subject conflict key: two active memories with the same subject but different content both become needs_recheck with conflict=true.' },
+          dead_end: { type: 'boolean', description: 'Mark a failed path (what was tried, why it failed) so the same route is not retried blindly later.' },
+          attempts: { type: 'array', items: { type: 'object' }, description: 'For dead-end memories: [{what, result, error, at, evidence}] structured attempts.' },
           media_url: {
             type: 'string',
             description:
@@ -5868,12 +5871,17 @@ async function memory_remember(runtime, args, media = {}) {
   try {
     const ledger = trustLedgerFor(runtime);
     if (ledger && result && result.status === 'appended' && result.eventId) {
-      if (args.provenance || args.source || Array.isArray(args.anchors) || args.verified === true) {
+      if (args.provenance || args.source || Array.isArray(args.anchors) || args.verified === true
+          || args.subject || args.dead_end === true || Array.isArray(args.attempts)) {
         ledger.record(result.eventId, {
           provenance: args.provenance,
           source: args.source,
           anchors: args.anchors,
           verified: args.verified === true,
+          subject: args.subject,
+          contentHash: typeof args.content === 'string' ? contentFingerprint(args.content) : null,
+          deadEnd: args.dead_end === true,
+          attempts: args.attempts,
         });
       }
       if (typeof args.supersedes === 'string' && args.supersedes) {

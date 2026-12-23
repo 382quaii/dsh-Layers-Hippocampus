@@ -1,5 +1,5 @@
 /**
- * v1.18.0 — trust sidecar for the memory proposal (2026-12-23).
+ * v1.18.0 — trust sidecar for the memory proposal (2026-12-23); v1.19.0 adds conflict + dead-end.
  *
  * Raw stays untouched. This sidecar annotates *episode* eventIds with:
  *   - provenance: where the claim came from (caller declared; default unverified)
@@ -7,14 +7,17 @@
  *   - anchors: small content anchors the caller can supply
  *   - status: active | needs_recheck | superseded | quarantined
  *   - supersededBy / note / verified / recordedAt / updatedAt
+ *   - subject + contentHash -> conflict detection (same subject, different content)
+ *   - deadEnd + attempts -> a failed path worth remembering (avoid retrying)
  *
  * Retrieval honours the sidecar: superseded/quarantined hits are NOT injected as
- * facts (still in the store and reachable via deep_raw / audit). needs_recheck
- * hits remain visible but carry trust.needsRecheck=true.
+ * facts (still in the store and reachable via deep_raw / audit). needs_recheck /
+ * conflict hits remain visible but carry their flags.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 export const TRUST_PROVENANCE = Object.freeze([
   'user_explicit',
@@ -32,6 +35,26 @@ export const TRUST_PROVENANCE = Object.freeze([
 export function normaliseProvenance(value) {
   const v = String(value ?? '').trim().toLowerCase();
   return TRUST_PROVENANCE.includes(v) ? v : null;
+}
+
+/** Short content fingerprint used only for same-subject conflict detection. */
+export function contentFingerprint(content) {
+  return createHash('sha256').update(String(content ?? ''), 'utf8').digest('hex').slice(0, 24);
+}
+
+function cleanAttempts(attempts) {
+  if (!Array.isArray(attempts)) return null;
+  const out = attempts
+    .filter((item) => item && typeof item === 'object')
+    .slice(0, 8)
+    .map((item) => ({
+      what: String(item.what ?? '').slice(0, 160),
+      result: item.result == null ? null : String(item.result).slice(0, 240),
+      error: item.error == null ? null : String(item.error).slice(0, 240),
+      at: Number.isFinite(Number(item.at)) ? Number(item.at) : null,
+      evidence: item.evidence == null ? null : String(item.evidence).slice(0, 240),
+    }));
+  return out.length > 0 ? out : null;
 }
 
 export class TrustLedger {
@@ -74,7 +97,7 @@ export class TrustLedger {
   }
 
   /** Record (or update) provenance for a freshly appended episode. Returns the entry or null. */
-  record(eventId, { provenance, source, anchors, verified } = {}) {
+  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts } = {}) {
     const id = String(eventId ?? '');
     if (!id) return null;
     const prov = normaliseProvenance(provenance) ?? 'unverified';
@@ -91,9 +114,48 @@ export class TrustLedger {
     };
     if (had?.supersededBy) entry.supersededBy = had.supersededBy;
     if (had?.note) entry.note = had.note;
+    if (had?.conflict) entry.conflict = had.conflict;
+    if (had?.conflictWith) entry.conflictWith = had.conflictWith;
+
+    if (typeof subject === 'string' && subject.trim()) entry.subject = subject.trim().slice(0, 160);
+    else if (had?.subject) entry.subject = had.subject;
+    if (typeof contentHash === 'string' && contentHash) entry.contentHash = contentHash;
+    else if (had?.contentHash) entry.contentHash = had.contentHash;
+
+    if (deadEnd === true || had?.deadEnd === true) entry.deadEnd = true;
+    const cleanedAttempts = cleanAttempts(attempts);
+    if (cleanedAttempts) entry.attempts = cleanedAttempts;
+
     this.load().entries[id] = entry;
+    if (entry.subject && entry.contentHash) this._flagSubjectConflicts(id);
     this.save();
-    return entry;
+    return this.get(id);
+  }
+
+  /** Same subject (claim key) + different content → both marked conflict + needs_recheck. */
+  _flagSubjectConflicts(id) {
+    const entries = this.load().entries;
+    const me = entries[id];
+    if (!me || !me.subject || !me.contentHash) return;
+    if (me.status === 'superseded' || me.status === 'quarantined') return;
+    const peers = [];
+    for (const [otherId, other] of Object.entries(entries)) {
+      if (otherId === id || !other || other.subject !== me.subject || !other.contentHash) continue;
+      if (other.contentHash === me.contentHash) continue;
+      if (other.status === 'superseded' || other.status === 'quarantined') continue;
+      peers.push(otherId);
+    }
+    if (peers.length === 0) return;
+    me.conflict = true;
+    me.conflictWith = peers.slice(0, 8);
+    if (me.status === 'active') me.status = 'needs_recheck';
+    for (const otherId of peers) {
+      const other = entries[otherId];
+      other.conflict = true;
+      other.conflictWith = [...new Set([...(other.conflictWith ?? []), id])].slice(0, 8);
+      if (other.status === 'active') other.status = 'needs_recheck';
+      other.updatedAt = this.clock();
+    }
   }
 
   setStatus(eventId, status, extra = {}) {
@@ -112,6 +174,23 @@ export class TrustLedger {
     if (!old || !newId) return null;
     const oldEntry = this.get(old);
     const out = this.setStatus(old, 'superseded', { supersededBy: String(newId), note: reason });
+    // Resolve the conflict between the superseded claim and its replacement.
+    const newEntry = this.get(newId);
+    if (newEntry) {
+      newEntry.conflict = false;
+      newEntry.conflictWith = (newEntry.conflictWith ?? []).filter((id) => id !== old);
+      if (newEntry.status === 'needs_recheck') {
+        const stillConflicted = (newEntry.conflictWith ?? []).length > 0;
+        if (!stillConflicted) newEntry.status = 'active';
+      }
+      this.save();
+    }
+    for (const entry of Object.values(this.load().entries)) {
+      if (entry && Array.isArray(entry.conflictWith) && entry.conflictWith.includes(old)) {
+        entry.conflictWith = entry.conflictWith.filter((id) => id !== old);
+        if (entry.conflictWith.length === 0) entry.conflict = false;
+      }
+    }
     const source = oldEntry?.source ?? null;
     let rechecked = 0;
     if (source) {
@@ -123,8 +202,8 @@ export class TrustLedger {
           rechecked += 1;
         }
       }
-      this.save();
     }
+    this.save();
     return { old, out, rechecked, cascadedBySource: Boolean(source) };
   }
 
@@ -134,6 +213,8 @@ export class TrustLedger {
    */
   applyToRecall(result) {
     const initial = Array.isArray(result?.hits) ? result.hits.length : 0;
+    let conflicts = 0;
+    let deadEnds = 0;
     if (Array.isArray(result?.hits)) {
       const kept = [];
       for (const hit of result.hits) {
@@ -145,9 +226,14 @@ export class TrustLedger {
             verified: entry.verified === true,
             status: entry.status ?? 'active',
             needsRecheck: entry.status === 'needs_recheck',
+            ...(entry.status === 'needs_recheck' && entry.conflict ? { conflict: true, conflictWith: entry.conflictWith ?? [] } : {}),
+            ...(entry.deadEnd ? { deadEnd: true } : {}),
+            ...(Array.isArray(entry.attempts) ? { attempts: entry.attempts } : {}),
             ...(entry.source ? { source: entry.source } : {}),
             ...(entry.supersededBy ? { supersededBy: entry.supersededBy } : {}),
           };
+          if (hit.trust.conflict === true) conflicts += 1;
+          if (hit.trust.deadEnd === true) deadEnds += 1;
         }
         kept.push(hit);
       }
@@ -162,6 +248,8 @@ export class TrustLedger {
         result.notes = [...result.notes, 'no-match-after-trust-filter'];
       }
     }
+    if (conflicts > 0) result.notes = [...(result.notes ?? []), `conflict:${conflicts}`];
+    if (deadEnds > 0) result.notes = [...(result.notes ?? []), `dead-end:${deadEnds}`];
     return { filtered };
   }
 }

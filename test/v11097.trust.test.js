@@ -59,7 +59,7 @@ test('v11097 supersede/ quarantine removes hits from recall; same-source derivat
 
 test('v11097 plugin wires trust args into remember and applies the sidecar at recall', () => {
   const plugin = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
-  assert.match(plugin, /import \{ TrustLedger, TRUST_PROVENANCE \} from '\.\/src\/trust\.js';/);
+  assert.match(plugin, /import \{ TrustLedger, TRUST_PROVENANCE, contentFingerprint \} from '\.\/src\/trust\.js';/);
   assert.match(plugin, /provenance: \{[\s\S]{0,200}enum: Array\.from\(TRUST_PROVENANCE\)/);
   assert.match(plugin, /supersedes: \{ type: 'string'/);
   assert.match(plugin, /ledger\.supersede\(args\.supersedes, result\.eventId/);

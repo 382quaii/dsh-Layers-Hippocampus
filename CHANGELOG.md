@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.19.0] — 2026-12-23
+
+**信任边车续：同主题冲突并存（P0-4）+ dead-end memory（P1-6）。**
+
+- 冲突（P0-4）：`memory_remember` 新参数 `subject`（同一问题的 claim key）——同一 subject 下
+  内容 hash 不同的活跃 episode **同时** 标 `conflict:true` + `needs_recheck`（不静默 last-write-wins）；
+  召回命中带 `trust.conflict/conflictWith`，notes 带 `conflict:N`；`supersedes` 讲清旧条后会清掉冲突并恢复新条；
+  只按 caller 给的 subject 做范围（不做全库语义两两比对）；
+- dead-end（P1-6）：`memory_remember` 新参数 `dead_end:true` + `attempts:[{what,result,error,at,evidence}]`；
+  存进 sidecar，召回标注 `trust.deadEnd:true` + `trust.attempts`，notes 带 `dead-end:N`；
+  有新证据时照常 `supersedes`；
+- 测试：新增 `v11098` 四条；全套 **1098/1098**；
+- 仍为 sidecar，raw/log 不改。
+
 ## [1.18.0] — 2026-12-23
 
 **信任边车（sidecar）：provenance / quarantine / supersede 级联，raw 保持原样不改。**
