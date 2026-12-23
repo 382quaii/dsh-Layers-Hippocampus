@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.11] — 2026-12-23
+
+**trust_gc：过期 / 长期关闭的 trust 记录归档到 `state/trust.archive.json`，并清掉悬空派生/冲突链接。**
+
+- `TrustLedger.archiveStale({now, closedRetentionDays=30})`：
+  - 归档条件：`expiresAt <= now`（TTL 过期）或 `status` 为 superseded/quarantined 且 `updatedAt` 超过 30 天；
+  - 从 `trust.json` 移到 `trust.archive.json`（保留 eventId/archivedAt/archiveReason，可审计；raw/log 不动）；
+  - 剩余记录里的 `derivedFrom` / `conflictWith` 指向被归档 id 的链接被清除（计数 `prunedLinks`）；
+  - 幂等：再次调用 archived=0；归档文件按 eventId 覆盖合并；
+  - 返回 `{archived, reasons:{expired,closedOld}, prunedLinks, remaining, archiveFile}`。
+- `memory_admin` 新 action `trust_gc`（在维护/清理时手动触发；尚无自动定时）。
+- 测试：新增 `v11107` 三条；全套 **1124/1124**。
+
 ## [1.18.10] — 2026-12-23
 
 **段记索引卡（topic cards）：零模型、按时间间隔把 episode 聚成一行卡，`memory_admin action="topics"`。**

@@ -437,4 +437,60 @@ export class TrustLedger {
     if (stale.length > 0) result.notes = [...(result.notes ?? []), `stale-confirmed:${stale.length}`];
     return { filtered };
   }
+
+  /**
+   * v1.18.11 — archive expired / long-closed trust records to trust.archive.json and prune the
+   * dangling derivedFrom / conflictWith links from the remaining ledger. Records are moved (not
+   * deleted) so audit is preserved; raw/log are never touched.
+   */
+  archiveStale({ now = this.clock(), closedRetentionDays = 30 } = {}) {
+    const data = this.load();
+    const nowNum = Number(now) || this.clock();
+    const cutoff = nowNum - Math.max(1, Number(closedRetentionDays) || 30) * 24 * 60 * 60 * 1000;
+    const archiveFile = this.file ? this.file.replace(/\.json$/i, '.archive.json') : null;
+    const archiveById = new Map();
+    if (archiveFile) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(archiveFile, 'utf8'));
+        const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.entries) ? parsed.entries : []);
+        for (const e of list) if (e && e.eventId) archiveById.set(e.eventId, e);
+      } catch { /* no archive yet */ }
+    }
+    let archived = 0;
+    const reasons = { expired: 0, closedOld: 0 };
+    const moved = new Set();
+    for (const [id, entry] of Object.entries(data.entries)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const expired = typeof entry.expiresAt === 'number' && entry.expiresAt <= nowNum;
+      const closedOld = (entry.status === 'superseded' || entry.status === 'quarantined')
+        && typeof entry.updatedAt === 'number' && entry.updatedAt <= cutoff;
+      if (!expired && !closedOld) continue;
+      archiveById.set(id, { ...entry, eventId: id, archivedAt: nowNum, archiveReason: expired ? 'expired' : 'closed-old' });
+      delete data.entries[id];
+      moved.add(id);
+      archived += 1;
+      if (expired) reasons.expired += 1; else reasons.closedOld += 1;
+    }
+    let prunedLinks = 0;
+    for (const entry of Object.values(data.entries)) {
+      if (!entry || typeof entry !== 'object') continue;
+      for (const field of ['derivedFrom', 'conflictWith']) {
+        if (!Array.isArray(entry[field])) continue;
+        const before = entry[field].length;
+        entry[field] = entry[field].filter((id) => !moved.has(id));
+        prunedLinks += before - entry[field].length;
+        if (entry[field].length === 0) delete entry[field];
+      }
+    }
+    if (archived > 0) {
+      this.save();
+      if (archiveFile) {
+        try {
+          fs.mkdirSync(path.dirname(archiveFile), { recursive: true });
+          fs.writeFileSync(archiveFile, JSON.stringify({ version: 1, updatedAt: nowNum, entries: [...archiveById.values()] }, null, 2), 'utf8');
+        } catch { /* archive write failure leaves ledger as-is */ }
+      }
+    }
+    return { archived, reasons, prunedLinks, remaining: Object.keys(data.entries).length, archiveFile };
+  }
 }

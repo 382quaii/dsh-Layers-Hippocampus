@@ -113,7 +113,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.10',
+  version: '1.18.11',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4972,11 +4972,12 @@ export async function apply(ctx, rawConfig = {}) {
           'health = index staleness/spec/truncation report; export_7z = manual cold-tier backup (needs target); ' +
           'quarantine = flag an episode as not-a-fact in the trust ledger (event_id, reason); restore = turn it back to active; ' +
           'conflicts = scan the whole library for likely contradictory episodes (cheap lexical similarity + negation/number/antonym signals; candidates only, never auto-flags); ' +
-          'topics = cheap rule-based 段记索引卡 (time-gap bursts grouped into one-line cards with top tags + eventIds; no model call).',
+          'topics = cheap rule-based 段记索引卡 (time-gap bursts grouped into one-line cards with top tags + eventIds; no model call); ' +
+          'trust_gc = archive expired / long-closed trust records to trust.archive.json and prune dangling derivedFrom/conflictWith links.',
         parameters: {
           action: {
             type: 'string',
-            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics'],
+            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc'],
             description: 'What to do',
             required: true,
           },
@@ -5002,12 +5003,19 @@ export async function apply(ctx, rawConfig = {}) {
         execute: async (args = {}) => {
           try {
             const action = args.action;
-            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics'].includes(action)) {
+            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc'].includes(action)) {
               return errorJson(
                 new MemoryError(ErrorCodes.INVALID_INPUT, `unknown admin action: ${JSON.stringify(action)}`, {
-                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics'],
+                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc'],
                 }),
               );
+            }
+            if (action === 'trust_gc') {
+              if (runtime.phase !== 'ready') return errorJson(runtime.notReady('trust_gc'));
+              const gcLedger = trustLedgerFor(runtime);
+              if (!gcLedger) return errorJson(new MemoryError(ErrorCodes.INVALID_INPUT, 'trust ledger unavailable'));
+              const report = gcLedger.archiveStale({ now: runtime.memory.clock?.now?.() ?? Date.now() });
+              return JSON.stringify({ ok: true, ...report });
             }
             if (action === 'topics') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('topics'));

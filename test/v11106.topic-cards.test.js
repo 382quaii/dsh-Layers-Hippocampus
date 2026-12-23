@@ -51,5 +51,5 @@ test('v11106 plugin exposes memory_admin action=topics wired to buildTopicCards'
   assert.match(plugin, /import \{ buildTopicCards \} from '\.\/src\/topicCards\.js';/);
   assert.match(plugin, /action === 'topics'/);
   assert.match(plugin, /buildTopicCards\(allEpisodes, \{ maxCards: 30 \}\)/);
-  assert.match(plugin, /'conflicts', 'topics'\]/);
+  assert.match(plugin, /'conflicts', 'topics'[^\]]*\]/);
 });
