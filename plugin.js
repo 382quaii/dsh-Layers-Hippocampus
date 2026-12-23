@@ -65,6 +65,7 @@ import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
 import { expandWithAliasDictionary } from './src/queryAlias.js';
 import { scanGlobalConflicts, readEpisodesFromLog } from './src/conflictScan.js';
+import { buildTopicCards } from './src/topicCards.js';
 import { TrustLedger, TRUST_PROVENANCE, contentFingerprint } from './src/trust.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { isCodeEditTool, recordCodeActivity } from './src/workAuto.js';
@@ -112,7 +113,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.9',
+  version: '1.18.10',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4970,11 +4971,12 @@ export async function apply(ctx, rawConfig = {}) {
           'clears the rollover token baseline and consumes the handoff marker when a session is wedged; ' +
           'health = index staleness/spec/truncation report; export_7z = manual cold-tier backup (needs target); ' +
           'quarantine = flag an episode as not-a-fact in the trust ledger (event_id, reason); restore = turn it back to active; ' +
-          'conflicts = scan the whole library for likely contradictory episodes (cheap lexical similarity + negation/number/antonym signals; candidates only, never auto-flags).',
+          'conflicts = scan the whole library for likely contradictory episodes (cheap lexical similarity + negation/number/antonym signals; candidates only, never auto-flags); ' +
+          'topics = cheap rule-based 段记索引卡 (time-gap bursts grouped into one-line cards with top tags + eventIds; no model call).',
         parameters: {
           action: {
             type: 'string',
-            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts'],
+            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics'],
             description: 'What to do',
             required: true,
           },
@@ -5000,12 +5002,22 @@ export async function apply(ctx, rawConfig = {}) {
         execute: async (args = {}) => {
           try {
             const action = args.action;
-            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts'].includes(action)) {
+            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics'].includes(action)) {
               return errorJson(
                 new MemoryError(ErrorCodes.INVALID_INPUT, `unknown admin action: ${JSON.stringify(action)}`, {
-                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts'],
+                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics'],
                 }),
               );
+            }
+            if (action === 'topics') {
+              if (runtime.phase !== 'ready') return errorJson(runtime.notReady('topics'));
+              const topicLedger = trustLedgerFor(runtime);
+              const allEpisodes = readEpisodesFromLog(runtime.memory.paths.log).filter((ep) => {
+                const t = topicLedger?.get(ep.event_id);
+                return !t || (t.status !== 'superseded' && t.status !== 'quarantined');
+              });
+              const report = buildTopicCards(allEpisodes, { maxCards: 30 });
+              return JSON.stringify({ ok: true, ...report });
             }
             if (action === 'conflicts') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('conflicts'));

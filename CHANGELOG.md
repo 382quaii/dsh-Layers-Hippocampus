@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.10] — 2026-12-23
+
+**段记索引卡（topic cards）：零模型、按时间间隔把 episode 聚成一行卡，`memory_admin action="topics"`。**
+
+- 新 `src/topicCards.js#buildTopicCards`：episode 按 event_time 排序，相邻间隔 ≤45 分钟的聚成一组（≥2 条才出卡）；
+  字段 `{startAt, endAt, count, topTags[{tag,count}], title, clue, eventIds}`；
+- top 标签忽略系统/记账/教训/状态标签（`status:` `session:` `ingest:` `check:` `l2-merged` `dream` `lesson:`）；
+  标题 = top 标签串；`clue` = 首条正文 64 字；`eventIds` 最多 12 个可直接 deep_raw / memory_expand；
+- 不调模型、不做摘要；卡片可随时重算（派生索引，不写 raw/log）。每次最多返回最近 30 张；
+- `memory_admin` 新 action `topics`：读全库活跃 episode（trust 过滤）→ 返回 `{builtAt,gapMinutes,totalCards,cards}`；
+- 实测当前库：2307 episodes → **49 张卡**（最近 12-22 11:44~14:30 x56；12-23 13:00~14:11 x35 等）；
+- 测试：新增 `v11106` 三条；全套 **1121/1121**。
+
 ## [1.18.9] — 2026-12-23
 
 **冲突扫描实跑修正：日志要进 gen 子目录；过滤折叠占位符与交接摘要。**

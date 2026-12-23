@@ -87,5 +87,5 @@ test('v11105 readEpisodesFromLog reads only episode records; plugin exposes memo
   assert.match(plugin, /import \{ scanGlobalConflicts, readEpisodesFromLog \} from '\.\/src\/conflictScan\.js';/);
   assert.match(plugin, /action === 'conflicts'/);
   assert.match(plugin, /scanGlobalConflicts\(episodes, \{ limit: 20 \}\)/);
-  assert.match(plugin, /'restore', 'conflicts'\]/);
+  assert.match(plugin, /'restore', 'conflicts'[^\]]*\]/);
 });
