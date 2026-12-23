@@ -4,7 +4,7 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [1.19.0] — 2026-12-23
+## [1.18.1] — 2026-12-23
 
 **信任边车续：同主题冲突并存（P0-4）+ dead-end memory（P1-6）。**
 
