@@ -597,6 +597,7 @@ export class Memory {
       clock: this.clock,
       getPolicy: () => this.policy,
       stateFile: path.join(this.paths.state, 'maintenance.json'),
+      trustLedger: this.trustLedger,
     });
 
     this._semanticCache = null;

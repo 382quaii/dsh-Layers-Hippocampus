@@ -32,7 +32,9 @@ export class Maintenance {
     clock,
     getPolicy,
     stateFile,
+    trustLedger = null,
   }) {
+    this.trustLedger = trustLedger;
     this.logStore = logStore;
     this.indexStore = indexStore;
     this.indexManager = indexManager;
@@ -143,6 +145,17 @@ export class Maintenance {
     if (temp.expired.length > 0) notes.push(`temp-expired:${temp.expired.length}`);
     await lag.yieldIfLagging();
 
+    // 4b. trust gc (v1.18.12): archive expired / long-closed trust records on every maintain
+    // (manual, cron schedule, boot, forget/restore paths all go through this run).
+    let trustGc = null;
+    if (this.trustLedger && typeof this.trustLedger.archiveStale === 'function') {
+      try {
+        trustGc = this.trustLedger.archiveStale({ now: startedAt });
+        if (trustGc.archived > 0) notes.push(`trust-archived:${trustGc.archived}`);
+      } catch { trustGc = null; }
+    }
+    await lag.yieldIfLagging();
+
     // 5. prune + persist ---------------------------------------------------
     const pruned = this.indexStore.prune({ keep: policy.maintenance.keepGenerations });
     const report = {
@@ -165,6 +178,7 @@ export class Maintenance {
         budgetUsed: built?.activeSet?.budgetUsed ?? 0,
       },
       temp,
+      trustGc,
       deletes: deletes.map((job) => ({ id: job.id, status: job.status, phase: job.phase })),
       compaction,
       pruned: pruned.removed,

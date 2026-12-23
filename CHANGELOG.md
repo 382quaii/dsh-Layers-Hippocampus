@@ -4,6 +4,17 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.12] — 2026-12-23
+
+**trust_gc 挂进 Maintenance.run：手动 maintain / cron 定时 / 启动维护 / forget 路径都自动跑。**
+
+- `Maintenance` 新增 `trustLedger` 依赖；`Memory` 构造时把 `this.trustLedger` 传进去；
+- `_runLocked` 第 4b 步（temp sweep 后、prune 前）调用 `trustLedger.archiveStale({now: startedAt})`；
+  report 新增 `trustGc` 字段；有归档时 notes 加 `trust-archived:N`；异常吞掉不影响维护主流程；
+- 因为只有一个维护入口 `runtime.runMaintenance(source)`，手动 / cron / boot / forget-restore 都顺带清理；
+- `memory_admin trust_gc` 手动 action 仍保留（立即触发）；
+- 测试：新增 `v11108` 一条；全套 **1125/1125**。
+
 ## [1.18.11] — 2026-12-23
 
 **trust_gc：过期 / 长期关闭的 trust 记录归档到 `state/trust.archive.json`，并清掉悬空派生/冲突链接。**
