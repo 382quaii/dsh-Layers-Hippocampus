@@ -64,6 +64,7 @@ import { parseRecallQuery } from './src/querySyntax.js';
 import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
 import { expandWithAliasDictionary } from './src/queryAlias.js';
+import { TrustLedger, TRUST_PROVENANCE } from './src/trust.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
 import { isCodeEditTool, recordCodeActivity } from './src/workAuto.js';
 import { readDiary } from './src/diaryRead.js';
@@ -110,7 +111,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.17.16',
+  version: '1.18.0',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4243,6 +4244,15 @@ export async function apply(ctx, rawConfig = {}) {
             type: 'string',
             description: 'Deprecated alias of target_store_id (v1.9.3); prefer target_store_id',
           },
+          provenance: {
+            type: 'string',
+            enum: Array.from(TRUST_PROVENANCE),
+            description: 'Where this claim came from (declared by the writer; default unverified). ASR/OCR/summary/guess are lower-trust than user_explicit.',
+          },
+          source: { type: 'string', description: 'Source locator (URL / sessionId / file path). Used to cascade recheck when that source is corrected.' },
+          anchors: { type: 'array', items: { type: 'string' }, description: 'Small content anchors (title / topic keywords) for cheap consistency signals.' },
+          verified: { type: 'boolean', description: 'Explicit confirmation from the source (default false).' },
+          supersedes: { type: 'string', description: 'eventId this new memory corrects: the old episode becomes superseded (not injected as fact) and same-source derived entries are marked needs_recheck.' },
           media_url: {
             type: 'string',
             description:
@@ -4513,6 +4523,12 @@ export async function apply(ctx, rawConfig = {}) {
                 '提示：可换更短的关键词，或用 Memory Index 里的标签作 tags 参数再试',
               ];
             }
+            // v1.18.0 trust sidecar: superseded/quarantined episodes are not injected as facts;
+            // remaining hits carry a small trust {provenance, verified, status, needsRecheck}.
+            try {
+              const trustLedger = trustLedgerFor(runtime);
+              if (trustLedger) trustLedger.applyToRecall(result);
+            } catch { /* trust sidecar is advisory */ }
             runtime.recordToolCall({
               landed: (result.hits ?? []).length > 0 || (result.ghostHints ?? []).length > 0,
             });
@@ -5816,12 +5832,24 @@ function injectRecall(runtime, result) {
   return config;
 }
 
+const trustLedgers = new WeakMap();
+function trustLedgerFor(runtime) {
+  const mem = runtime?.memory;
+  if (!mem || !mem.paths || !mem.paths.state) return null;
+  let ledger = trustLedgers.get(mem);
+  if (!ledger) {
+    ledger = new TrustLedger({ file: path.join(mem.paths.state, 'trust.json'), clock: () => mem.clock?.now?.() ?? Date.now() });
+    trustLedgers.set(mem, ledger);
+  }
+  return ledger;
+}
+
 async function memory_remember(runtime, args, media = {}) {
   // v1.14.2: attach the calling session as evidence provenance (never overwrite caller meta).
   const sourceSession = typeof args.__sourceSession === 'string' && args.__sourceSession ? args.__sourceSession : null;
   const baseMeta = args.meta && typeof args.meta === 'object' && !Array.isArray(args.meta) ? args.meta : null;
   const meta = sourceSession ? { ...(baseMeta ?? {}), sourceSession } : args.meta;
-  return runtime.memory.remember({
+  const result = await runtime.memory.remember({
     content: args.content,
     happenedAt: args.happened_at,
     tags: args.tags,
@@ -5836,4 +5864,22 @@ async function memory_remember(runtime, args, media = {}) {
     mediaUrl: media.mediaUrl ?? null,
     mediaType: media.mediaType ?? null,
   });
+  // v1.18.0 trust sidecar: provenance lives OUTSIDE raw/log — raw is never rewritten.
+  try {
+    const ledger = trustLedgerFor(runtime);
+    if (ledger && result && result.status === 'appended' && result.eventId) {
+      if (args.provenance || args.source || Array.isArray(args.anchors) || args.verified === true) {
+        ledger.record(result.eventId, {
+          provenance: args.provenance,
+          source: args.source,
+          anchors: args.anchors,
+          verified: args.verified === true,
+        });
+      }
+      if (typeof args.supersedes === 'string' && args.supersedes) {
+        ledger.supersede(args.supersedes, result.eventId, { reason: 'superseded by ' + result.eventId });
+      }
+    }
+  } catch { /* the sidecar is advisory; remember must still succeed */ }
+  return result;
 }

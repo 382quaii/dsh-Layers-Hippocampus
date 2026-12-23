@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.0] — 2026-12-23
+
+**信任边车（sidecar）：provenance / quarantine / supersede 级联，raw 保持原样不改。**
+
+- 新 `src/trust.js#TrustLedger`：`state/trust.json` 按 eventId 记录
+  `{provenance, source, anchors, verified, status: active|needs_recheck|superseded|quarantined, supersededBy, note}`；
+  provenance 枚举 `user_explicit / user_confirmed / tool_observation / tool_result / model_summary / inference / asr / ocr / assistant_guess / unverified`（缺省 unverified）；
+- `memory_remember` 新参数：`provenance`、`source`（source_locator）、`anchors`、`verified`、`supersedes`；
+  仅对新 appended 的 event 写 sidecar，**不写 raw、不改 log**；
+- `supersedes`：旧条 → `superseded`，同一 `source` 的派生条 → `needs_recheck`（并返回级联计数）；
+- `recall`：`superseded` / `quarantined` 命中从结果过滤（notes `trust-filtered:N`；全被过滤则 `noMatch:true`）；
+  其余命中带 `trust: {provenance, verified, status, needsRecheck, source?}`；
+- 测试：新增 `v11097` 三条；全套 **1094/1094**。
+- 未做：冲突并存 P0-4、dead-end memory P1-6（下一版）。
+
 ## [1.17.16] — 2026-12-22
 
 **上下文联想只走字典：复用现有 entity alias（`state/entity_alias.json` `{别名: 规范词}`）做查询扩展。**
