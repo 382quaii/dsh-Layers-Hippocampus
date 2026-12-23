@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.4] — 2026-12-23
+
+**P0-2 证据等级真正生效：provenance 权重影响召回排序，所有命中统一带 trust，加 lastConfirmedAt。**
+
+- `EVIDENCE_WEIGHT`：user_explicit/user_confirmed 1.0；tool_observation/tool_result 0.95；
+  unverified（缺省）0.75；model_summary 0.7；inference 0.65；asr/ocr 0.55；assistant_guess 0.4；
+  `tier`: high ≥0.9 / medium ≥0.65 / low；
+- 每次召回 **每条命中** 都带 `trust`（无 sidecar 记录 → `provenance:'unverified', verified:false, weight:0.75`），
+  带 `weight`、`tier`、`effectiveScore = score × weight`；
+- 命中都有数值 score 时按 `effectiveScore` 重排：同分时摘要/ASR 等派生证据被排到用户原话/工具证据之后；
+  无分数时保持原顺序（只在插件内联结果层，不改索引得分）；
+- `verified:true` 的写入记录 `lastConfirmedAt`；召回 trust 回显。
+- 测试：新增 `v11101` 三条；全套 **1107/1107**。
+
 ## [1.18.3] — 2026-12-23
 
 **P0-1 内容 ↔ 锚点一致性校验 + `memory_admin` 的 quarantine / restore。**

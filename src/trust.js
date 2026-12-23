@@ -38,6 +38,35 @@ export function normaliseProvenance(value) {
 }
 
 /**
+ * v1.18.4 (P0-2) — evidence tiers are no longer just labels.
+ * user words / user-confirmed and tool observations outrank derived summaries;
+ * ASR/OCR/guesses are draft-level and unverified defaults sit in between.
+ */
+export const EVIDENCE_WEIGHT = Object.freeze({
+  user_explicit: 1,
+  user_confirmed: 1,
+  tool_observation: 0.95,
+  tool_result: 0.95,
+  model_summary: 0.7,
+  inference: 0.65,
+  asr: 0.55,
+  ocr: 0.55,
+  assistant_guess: 0.4,
+  unverified: 0.75,
+});
+
+export function evidenceWeight(provenance) {
+  const p = normaliseProvenance(provenance) ?? 'unverified';
+  return EVIDENCE_WEIGHT[p] ?? 0.75;
+}
+
+export function evidenceTier(weight) {
+  if (weight >= 0.9) return 'high';
+  if (weight >= 0.65) return 'medium';
+  return 'low';
+}
+
+/**
  * P0-1 cheap content ↔ anchor consistency signal (no model call).
  * Caller supplies anchors from metadata/title/source. A normalised anchor is a hit
  * if the content contains it, or (for longer anchors) at least 40% of its
@@ -143,6 +172,9 @@ export class TrustLedger {
       recordedAt: had?.recordedAt ?? now,
       updatedAt: now,
     };
+    // v1.18.4: last time someone actually verified it (verified=true declaration).
+    if (verified === true) entry.lastConfirmedAt = now;
+    else if (had?.lastConfirmedAt) entry.lastConfirmedAt = had.lastConfirmedAt;
     if (had?.supersededBy) entry.supersededBy = had.supersededBy;
     if (had?.note) entry.note = had.note;
     if (had?.conflict) entry.conflict = had.conflict;
@@ -290,24 +322,33 @@ export class TrustLedger {
       for (const hit of result.hits) {
         const entry = this.get(hit?.eventId);
         if (entry && (entry.status === 'superseded' || entry.status === 'quarantined')) continue;
-        if (entry) {
-          hit.trust = {
-            provenance: entry.provenance ?? 'unverified',
-            verified: entry.verified === true,
-            status: entry.status ?? 'active',
-            needsRecheck: entry.status === 'needs_recheck',
-            ...(entry.status === 'needs_recheck' && entry.conflict ? { conflict: true, conflictWith: entry.conflictWith ?? [] } : {}),
-            ...(entry.deadEnd ? { deadEnd: true } : {}),
-            ...(Array.isArray(entry.attempts) ? { attempts: entry.attempts } : {}),
-            ...(Array.isArray(entry.derivedFrom) ? { derivedFrom: entry.derivedFrom } : {}),
-            ...(entry.anchorCheck ? { anchorCheck: entry.anchorCheck } : {}),
-            ...(entry.source ? { source: entry.source } : {}),
-            ...(entry.supersededBy ? { supersededBy: entry.supersededBy } : {}),
-          };
-          if (hit.trust.conflict === true) conflicts += 1;
-          if (hit.trust.deadEnd === true) deadEnds += 1;
-        }
+        // v1.18.4 (P0-2): EVERY hit carries trust; no sidecar record means unverified default.
+        const prov = entry?.provenance ?? 'unverified';
+        const weight = evidenceWeight(prov);
+        hit.trust = {
+          provenance: prov,
+          verified: entry?.verified === true,
+          status: entry?.status ?? 'active',
+          needsRecheck: entry?.status === 'needs_recheck',
+          weight,
+          tier: evidenceTier(weight),
+          ...(typeof hit.score === 'number' ? { effectiveScore: Math.round(hit.score * weight * 1000) / 1000 } : {}),
+          ...(entry?.lastConfirmedAt ? { lastConfirmedAt: entry.lastConfirmedAt } : {}),
+          ...(entry?.status === 'needs_recheck' && entry?.conflict ? { conflict: true, conflictWith: entry.conflictWith ?? [] } : {}),
+          ...(entry?.deadEnd ? { deadEnd: true } : {}),
+          ...(Array.isArray(entry?.attempts) ? { attempts: entry.attempts } : {}),
+          ...(Array.isArray(entry?.derivedFrom) ? { derivedFrom: entry.derivedFrom } : {}),
+          ...(entry?.anchorCheck ? { anchorCheck: entry.anchorCheck } : {}),
+          ...(entry?.source ? { source: entry.source } : {}),
+          ...(entry?.supersededBy ? { supersededBy: entry.supersededBy } : {}),
+        };
+        if (hit.trust.conflict === true) conflicts += 1;
+        if (hit.trust.deadEnd === true) deadEnds += 1;
         kept.push(hit);
+      }
+      // Demote derived/draft evidence below primary evidence when scores tie or nearly do.
+      if (kept.length > 1 && kept.every((h) => typeof h.score === 'number')) {
+        kept.sort((a, b) => (b.trust.effectiveScore ?? 0) - (a.trust.effectiveScore ?? 0));
       }
       result.hits = kept;
     }
