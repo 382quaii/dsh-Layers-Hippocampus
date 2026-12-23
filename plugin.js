@@ -111,7 +111,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.6',
+  version: '1.18.7',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4257,6 +4257,8 @@ export async function apply(ctx, rawConfig = {}) {
           dead_end: { type: 'boolean', description: 'Mark a failed path (what was tried, why it failed) so the same route is not retried blindly later.' },
           attempts: { type: 'array', items: { type: 'object' }, description: 'For dead-end memories: [{what, result, error, at, evidence}] structured attempts.' },
           derived_from: { type: 'array', items: { type: 'string' }, description: 'eventIds this memory was derived from. When a parent is superseded, all descendants become needs_recheck.' },
+          scope: { type: 'string', enum: ['global', 'session'], description: 'Visibility: global (default) or session (only the calling session). Draft provenance asr/ocr/assistant_guess/inference defaults to session when scope is omitted.' },
+          ttl_days: { type: 'number', description: 'Optional TTL in days; expired memories are no longer injected (the record stays for audit).' },
           media_url: {
             type: 'string',
             description:
@@ -4531,7 +4533,7 @@ export async function apply(ctx, rawConfig = {}) {
             // remaining hits carry a small trust {provenance, verified, status, needsRecheck}.
             try {
               const trustLedger = trustLedgerFor(runtime);
-              if (trustLedger) trustLedger.applyToRecall(result);
+              if (trustLedger) trustLedger.applyToRecall(result, { sessionId: args.__sourceSession ?? null });
             } catch { /* trust sidecar is advisory */ }
             runtime.recordToolCall({
               landed: (result.hits ?? []).length > 0 || (result.ghostHints ?? []).length > 0,
@@ -5889,7 +5891,8 @@ async function memory_remember(runtime, args, media = {}) {
     if (ledger && result && result.status === 'appended' && result.eventId) {
       if (args.provenance || args.source || Array.isArray(args.anchors) || args.verified === true
           || args.subject || args.dead_end === true || Array.isArray(args.attempts)
-          || (Array.isArray(args.derived_from) && args.derived_from.length > 0)) {
+          || (Array.isArray(args.derived_from) && args.derived_from.length > 0)
+          || args.scope || Number.isFinite(Number(args.ttl_days))) {
         ledger.record(result.eventId, {
           provenance: args.provenance,
           source: args.source,
@@ -5901,6 +5904,9 @@ async function memory_remember(runtime, args, media = {}) {
           attempts: args.attempts,
           derivedFrom: args.derived_from,
           content: typeof args.content === 'string' ? args.content : null,
+          scope: args.scope,
+          scopeRef: sourceSession,
+          ttlDays: args.ttl_days,
         });
       }
       if (typeof args.supersedes === 'string' && args.supersedes) {

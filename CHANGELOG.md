@@ -4,6 +4,21 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.7] — 2026-12-23
+
+**P1-7 作用域 / 记忆卫生：session scope + TTL，草稿级来源默认不提升全局。**
+
+- `memory_remember` 新参数 `scope: 'session'|'global'` 与 `ttl_days`：
+  - `scope='session'` → sidecar 记 `scopeRef = 调用 sessionId`；召回时只有同一会话可见，
+    其他会话/无会话时被过滤（notes `scope-filtered:N`，全过滤则 `noMatch:true`），仍可审计；
+  - **自动降级**：provenance 为 `asr` / `ocr` / `assistant_guess` / `inference` 且未显式指定
+    scope 时，默认 `session`（只属于做这条记录的那次会话）；显式 `scope:'global'` 可覆盖；
+    其他 provenance（含 unverified）默认 `global`；
+  - `ttl_days` → `expiresAt = now + 天`; 过期后不再注入（notes `expired:N`），记录保留。
+- `Memory` 现有 sourceSession 通过 `scopeRef` 传入；`applyToRecall(result, { sessionId })`。
+- 既有去重（content hash）仍负责重复写入；信任边的 supersede 仍负责错误来源撤销。
+- 测试：新增 `v11104` 四条；全套 **1114/1114**。
+
 ## [1.18.6] — 2026-12-23
 
 **P0-3 补全：L2 合并摘要 / Dream 摘要自动挂 `derived_from` 父指针。**

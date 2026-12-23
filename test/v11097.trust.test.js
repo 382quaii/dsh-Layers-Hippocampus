@@ -63,5 +63,5 @@ test('v11097 plugin wires trust args into remember and applies the sidecar at re
   assert.match(plugin, /provenance: \{[\s\S]{0,200}enum: Array\.from\(TRUST_PROVENANCE\)/);
   assert.match(plugin, /supersedes: \{ type: 'string'/);
   assert.match(plugin, /ledger\.supersede\(args\.supersedes, result\.eventId/);
-  assert.match(plugin, /if \(trustLedger\) trustLedger\.applyToRecall\(result\);/);
+  assert.match(plugin, /if \(trustLedger\) trustLedger\.applyToRecall\(result(?:, \{ sessionId: args\.__sourceSession \?\? null \})?\);/);
 });

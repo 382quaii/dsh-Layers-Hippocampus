@@ -67,6 +67,8 @@ export function evidenceTier(weight) {
 }
 
 /** v1.18.5 (P0-5) — how long a declared verification is trusted before it reads as stale. */
+/** Draft-level provenance defaults to session scope (P1-7): a session discovery is not a global fact. */
+export const SESSION_DEFAULT_PROVENANCE = Object.freeze(['asr', 'ocr', 'assistant_guess', 'inference']);
 export const VERIFIED_FRESH_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -166,7 +168,7 @@ export class TrustLedger {
   }
 
   /** Record (or update) provenance for a freshly appended episode. Returns the entry or null. */
-  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts, derivedFrom, content } = {}) {
+  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts, derivedFrom, content, scope, scopeRef, ttlDays } = {}) {
     const id = String(eventId ?? '');
     if (!id) return null;
     const prov = normaliseProvenance(provenance) ?? 'unverified';
@@ -188,6 +190,21 @@ export class TrustLedger {
     if (had?.note) entry.note = had.note;
     if (had?.conflict) entry.conflict = had.conflict;
     if (had?.conflictWith) entry.conflictWith = had.conflictWith;
+
+    // v1.18.7 (P1-7): scope. Explicit global wins; session/task → session; draft provenance
+    // (ASR/OCR/guess/inference) defaults to the calling session — never silently global.
+    let scopeVal = had?.scope ?? 'global';
+    if (scope === 'session' || scope === 'task') scopeVal = 'session';
+    else if (scope === 'global') scopeVal = 'global';
+    else if (!had && !scope && SESSION_DEFAULT_PROVENANCE.includes(prov) && scopeRef) scopeVal = 'session';
+    entry.scope = scopeVal;
+    const ref = typeof scopeRef === 'string' && scopeRef.trim() ? scopeRef.trim().slice(0, 200) : (had?.scopeRef ?? null);
+    if (ref) entry.scopeRef = ref;
+    if (entry.scope === 'session' && !entry.scopeRef) entry.scope = 'global'; // no session known → cannot fence
+    // optional TTL in days (expired entries are not injected as facts anymore)
+    const ttl = Number(ttlDays);
+    if (Number.isFinite(ttl) && ttl > 0) entry.expiresAt = now + ttl * DAY_MS;
+    else if (had?.expiresAt) entry.expiresAt = had.expiresAt;
 
     if (typeof subject === 'string' && subject.trim()) entry.subject = subject.trim().slice(0, 160);
     else if (had?.subject) entry.subject = had.subject;
@@ -322,19 +339,26 @@ export class TrustLedger {
    * Mutates a recall result: filters superseded/quarantined hits and annotates
    * the rest with a compact trust summary. Returns counts.
    */
-  applyToRecall(result) {
+  applyToRecall(result, { sessionId = null } = {}) {
     const initial = Array.isArray(result?.hits) ? result.hits.length : 0;
     let conflicts = 0;
     let deadEnds = 0;
+    let scopeFiltered = 0;
+    let expired = 0;
     if (Array.isArray(result?.hits)) {
       const kept = [];
+      const nowClock = this.clock();
       for (const hit of result.hits) {
         const entry = this.get(hit?.eventId);
         if (entry && (entry.status === 'superseded' || entry.status === 'quarantined')) continue;
+        // v1.18.7 (P1-7): a session-scoped discovery is only visible in the session that made it.
+        if (entry?.scope === 'session' && entry.scopeRef !== sessionId) { scopeFiltered += 1; continue; }
+        // v1.18.7: TTL expiry — keep the audit record, stop injecting it as fact.
+        if (Number.isFinite(Number(entry?.expiresAt)) && Number(entry.expiresAt) < nowClock) { expired += 1; continue; }
         // v1.18.4 (P0-2): EVERY hit carries trust; no sidecar record means unverified default.
         const prov = entry?.provenance ?? 'unverified';
         const weight = evidenceWeight(prov);
-        const now = this.clock();
+        const now = nowClock;
         const freshness = entry?.verified === true ? freshnessOf(entry.lastConfirmedAt, now) : 'unconfirmed';
         hit.trust = {
           provenance: prov,
@@ -344,6 +368,8 @@ export class TrustLedger {
           weight,
           tier: evidenceTier(weight),
           freshness,
+          scope: entry?.scope ?? 'global',
+          ...(entry?.expiresAt ? { expiresAt: entry.expiresAt } : {}),
           ...(typeof hit.score === 'number' ? { effectiveScore: Math.round(hit.score * weight * 1000) / 1000 } : {}),
           ...(entry?.lastConfirmedAt ? { lastConfirmedAt: entry.lastConfirmedAt } : {}),
           ...(entry?.status === 'needs_recheck' && entry?.conflict ? { conflict: true, conflictWith: entry.conflictWith ?? [] } : {}),
@@ -364,14 +390,22 @@ export class TrustLedger {
       }
       result.hits = kept;
     }
-    const filtered = initial - (result?.hits?.length ?? initial);
+    const filtered = initial - (result?.hits?.length ?? initial) - scopeFiltered - expired;
     if (filtered > 0) {
       result.trustFiltered = filtered;
       result.notes = [...(result.notes ?? []), `trust-filtered:${filtered}`];
-      if ((result.hits ?? []).length === 0 && result.noMatch !== true) {
-        result.noMatch = true;
-        result.notes = [...result.notes, 'no-match-after-trust-filter'];
-      }
+    }
+    if (scopeFiltered > 0) {
+      result.scopeFiltered = scopeFiltered;
+      result.notes = [...(result.notes ?? []), `scope-filtered:${scopeFiltered}`];
+    }
+    if (expired > 0) {
+      result.expired = expired;
+      result.notes = [...(result.notes ?? []), `expired:${expired}`];
+    }
+    if ((initial > 0) && (result?.hits?.length ?? 0) === 0 && result.noMatch !== true) {
+      result.noMatch = true;
+      result.notes = [...(result.notes ?? []), 'no-match-after-trust-filter'];
     }
     if (conflicts > 0) result.notes = [...(result.notes ?? []), `conflict:${conflicts}`];
     if (deadEnds > 0) result.notes = [...(result.notes ?? []), `dead-end:${deadEnds}`];
