@@ -39,6 +39,7 @@ import { DreamEngine } from './dream.js';
 import { L2MergeEngine } from './l2Merge.js';
 import { extractTags } from './tagging.js';
 import { EntityAliasStore, ENTITY_PREFIX, isEntityTag, mergeEntityTags, entityWord } from './entityAlias.js';
+import { TrustLedger } from './trust.js';
 import { assertAssociativeHops, buildAdjacency, adjacencyStatus } from './tagGraph.js';
 import { ReviewSchedule } from './schedule.js';
 import { PendingDeletes } from './pendingDelete.js';
@@ -511,6 +512,8 @@ export class Memory {
     // v1.6.9 (module 1): the entity dictionary. It is a CACHE of merge decisions:
     // deleting state/entity_alias.json re-splits the tags but never loses an event.
     this.entityAliases = new EntityAliasStore({ file: path.join(this.paths.state, 'entity_alias.json'), clock: this.clock });
+    // v1.18.6: shared trust sidecar instance so L2/Dream can auto-link derived_from.
+    this.trustLedger = new TrustLedger({ file: path.join(this.paths.state, 'trust.json'), clock: this.clock });
     this.semanticStore = new SemanticStore({ root: this.paths.semantic });
     // Offline graph projection: rebuilt by maintain(), read as a slice by the API.
     this.graph = new GraphCache({ dataDir: this.dataDir, clock: this.clock });

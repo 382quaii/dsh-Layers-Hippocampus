@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.6] — 2026-12-23
+
+**P0-3 补全：L2 合并摘要 / Dream 摘要自动挂 `derived_from` 父指针。**
+
+- `Memory` 构造函数持有共享的 `this.trustLedger`（`state/trust.json`），`plugin.trustLedgerFor` 直接复用它；
+- `L2MergeEngine._mergeGroup` 成功后自动 `trustLedger.record(合并 eventId, { provenance:'model_summary', derivedFrom: 源 sourceEventIds })`；
+- `Dream` 摘要成功后自动 `record(摘要 eventId, { provenance: distilledBy==='llm' ? 'model_summary' : 'inference', derivedFrom: sourceEventIds })`；
+- 于是 `supersedes` 任一源 episode 时，沿 derived_from BFS 把 L2/Dream 派生摘要也置为 `needs_recheck`（不需要调用方再手填）；
+- 测试：新增 `v11103` 一条；全套 **1110/1110**。
+
 ## [1.18.5] — 2026-12-23
 
 **P0-5 「查到了」≠「查对了」：召回结果带 `verification` 摘要与 freshness。**

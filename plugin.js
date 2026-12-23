@@ -111,7 +111,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.5',
+  version: '1.18.6',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5854,6 +5854,7 @@ const trustLedgers = new WeakMap();
 function trustLedgerFor(runtime) {
   const mem = runtime?.memory;
   if (!mem || !mem.paths || !mem.paths.state) return null;
+  if (mem.trustLedger) return mem.trustLedger;
   let ledger = trustLedgers.get(mem);
   if (!ledger) {
     ledger = new TrustLedger({ file: path.join(mem.paths.state, 'trust.json'), clock: () => mem.clock?.now?.() ?? Date.now() });

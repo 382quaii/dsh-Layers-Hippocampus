@@ -185,6 +185,10 @@ export class L2MergeEngine {
         ...(globalTags.length > 0 ? { global_tags: globalTags } : {}),
       },
     });
+    // v1.18.6 (P0-3): auto derived_from — an L2 merged summary is derived from its source episodes.
+    if (result?.eventId) {
+      try { this.memory.trustLedger?.record(result.eventId, { provenance: 'model_summary', derivedFrom: sourceEventIds }); } catch { /* advisory */ }
+    }
     for (const id of sourceEventIds) state.mergedSourceIds.push(id);
     state.groups[`${bucket.tag}|${bucket.layer}`] = {
       tag: bucket.tag,

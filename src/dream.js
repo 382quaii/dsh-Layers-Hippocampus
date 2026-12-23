@@ -740,6 +740,15 @@ export class DreamEngine {
       },
     });
     const eventId = result?.eventId ?? null;
+    // v1.18.6 (P0-3): auto derived_from — a Dream summary is derived from the episodes it distilled.
+    if (eventId) {
+      try {
+        this.memory.trustLedger?.record(eventId, {
+          provenance: distilledBy === 'llm' ? 'model_summary' : 'inference',
+          derivedFrom: sourceEventIds,
+        });
+      } catch { /* advisory */ }
+    }
     const state = this._load();
     const merged = new Set(state.mergedEventIds);
     for (const id of sourceEventIds) merged.add(id);
