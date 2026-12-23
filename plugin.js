@@ -111,7 +111,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.2',
+  version: '1.18.3',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4250,7 +4250,7 @@ export async function apply(ctx, rawConfig = {}) {
             description: 'Where this claim came from (declared by the writer; default unverified). ASR/OCR/summary/guess are lower-trust than user_explicit.',
           },
           source: { type: 'string', description: 'Source locator (URL / sessionId / file path). Used to cascade recheck when that source is corrected.' },
-          anchors: { type: 'array', items: { type: 'string' }, description: 'Small content anchors (title / topic keywords) for cheap consistency signals.' },
+          anchors: { type: 'array', items: { type: 'string' }, description: 'Small content anchors (title / topic keywords). When anchors are given, remember runs a cheap content↔anchor check: no overlap → quarantined (not injected), partial → needs_recheck, ≥half → consistent.' },
           verified: { type: 'boolean', description: 'Explicit confirmation from the source (default false).' },
           supersedes: { type: 'string', description: 'eventId this new memory corrects: the old episode becomes superseded (not injected as fact) and same-source derived entries are marked needs_recheck.' },
           subject: { type: 'string', description: 'Same-subject conflict key: two active memories with the same subject but different content both become needs_recheck with conflict=true.' },
@@ -4965,11 +4965,12 @@ export async function apply(ctx, rawConfig = {}) {
           'active_tags = resident active set; semantic = L3 summaries; active_task = current checkpoint ' +
           '(read straight from the index, never filtered by the active set); reset_session = escape hatch that ' +
           'clears the rollover token baseline and consumes the handoff marker when a session is wedged; ' +
-          'health = index staleness/spec/truncation report; export_7z = manual cold-tier backup (needs target).',
+          'health = index staleness/spec/truncation report; export_7z = manual cold-tier backup (needs target); ' +
+          'quarantine = flag an episode as not-a-fact in the trust ledger (event_id, reason); restore = turn it back to active.',
         parameters: {
           action: {
             type: 'string',
-            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z'],
+            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore'],
             description: 'What to do',
             required: true,
           },
@@ -4988,17 +4989,30 @@ export async function apply(ctx, rawConfig = {}) {
             description: 'export_7z: run `7z t` before reporting success (default true)',
             required: false,
           },
+          event_id: { type: 'string', description: 'quarantine/restore: the episode eventId to flag or restore', required: false },
+          reason: { type: 'string', description: 'quarantine/restore: short human reason for the audit note', required: false },
         },
         output: { schema: { type: 'string' }, render: (_args, value) => toolResult(value) },
         execute: async (args = {}) => {
           try {
             const action = args.action;
-            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z'].includes(action)) {
+            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore'].includes(action)) {
               return errorJson(
                 new MemoryError(ErrorCodes.INVALID_INPUT, `unknown admin action: ${JSON.stringify(action)}`, {
-                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z'],
+                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore'],
                 }),
               );
+            }
+            if (action === 'quarantine' || action === 'restore') {
+              if (runtime.phase !== 'ready') return errorJson(runtime.notReady(action));
+              const ledger = trustLedgerFor(runtime);
+              const eventId = typeof args.event_id === 'string' ? args.event_id.trim() : '';
+              if (!ledger || !eventId) return errorJson(new MemoryError(ErrorCodes.INVALID_INPUT, action + ' needs event_id', { eventId }));
+              if (!ledger.get(eventId)) return errorJson(new MemoryError(ErrorCodes.INVALID_INPUT, 'unknown event_id in trust ledger', { eventId }));
+              if (action === 'quarantine') ledger.setStatus(eventId, 'quarantined', { note: typeof args.reason === 'string' && args.reason ? args.reason : 'quarantined by memory_admin' });
+              else ledger.setStatus(eventId, 'active', { note: typeof args.reason === 'string' && args.reason ? args.reason : 'restored by memory_admin' });
+              const entry = ledger.get(eventId);
+              return JSON.stringify({ ok: true, eventId, status: entry?.status ?? null, note: entry?.note ?? null });
             }
             if (action === 'reset_session') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('reset_session'));
@@ -5885,6 +5899,7 @@ async function memory_remember(runtime, args, media = {}) {
           deadEnd: args.dead_end === true,
           attempts: args.attempts,
           derivedFrom: args.derived_from,
+          content: typeof args.content === 'string' ? args.content : null,
         });
       }
       if (typeof args.supersedes === 'string' && args.supersedes) {

@@ -4,6 +4,20 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.3] — 2026-12-23
+
+**P0-1 内容 ↔ 锚点一致性校验 + `memory_admin` 的 quarantine / restore。**
+
+- `memory_remember` 给 `anchors`（标题/主题关键词）后自动做便宜的 `checkAnchorConsistency(content, anchors)`：
+  - 一个锚点都不命中 → `quarantined`（`anchor-mismatch`，召回不注入）；
+  - 命中一半以下 → `needs_recheck`（`anchor-weak`，可见但标 weak）；
+  - 命中 ≥ 一半 → `consistent`；没给 anchors → `unchecked`，不改变状态；
+  - 命中规则：整段锚点在正文出现，或锚点（≥4 字）的字符 bigram ≥40% 出现；纯本地零模型调用；
+  - 结果 `anchorCheck {state,score,matched,total}` 存 sidecar，并在召回 `trust.anchorCheck` 里回显。
+- `memory_admin` 新 action：`quarantine` / `restore`（必填 `event_id`，可选 `reason`）——人工把某条 episode
+  标为不作事实 / 恢复为 active；仅改 sidecar 不改 raw。
+- 测试：新增 `v11100` 三条；全套 **1104/1104**。
+
 ## [1.18.2] — 2026-12-23
 
 **信任边车补全：显式 `derived_from` 派生图 + 级联。**

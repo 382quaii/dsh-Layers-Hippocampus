@@ -37,6 +37,37 @@ export function normaliseProvenance(value) {
   return TRUST_PROVENANCE.includes(v) ? v : null;
 }
 
+/**
+ * P0-1 cheap content ↔ anchor consistency signal (no model call).
+ * Caller supplies anchors from metadata/title/source. A normalised anchor is a hit
+ * if the content contains it, or (for longer anchors) at least 40% of its
+ * character bigrams appear in the content. Result:
+ *   mismatch  -> no anchor evidence at all: the content does not look like the entity
+ *   weak      -> some overlap but below half: needs_recheck (not silent quarantine)
+ *   consistent-> at least half the usable anchors hit
+ */
+export function checkAnchorConsistency(content, anchors) {
+  const norm = (s) => String(s ?? '').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+  const body = norm(content);
+  const usable = (Array.isArray(anchors) ? anchors : []).map(norm).filter((a) => a.length >= 2);
+  if (!body || usable.length === 0) return { state: 'unchecked', score: null, matched: 0, total: 0 };
+
+  const hits = (anchor) => {
+    if (body.includes(anchor)) return true;
+    if (anchor.length < 4) return false;
+    const grams = new Set();
+    for (let i = 0; i < anchor.length - 1; i += 1) grams.add(anchor.slice(i, i + 2));
+    if (grams.size === 0) return false;
+    let seen = 0;
+    for (const g of grams) if (body.includes(g)) seen += 1;
+    return seen / grams.size >= 0.4;
+  };
+  const matched = usable.filter(hits).length;
+  const score = Math.round((matched / usable.length) * 100) / 100;
+  const state = score >= 0.5 ? 'consistent' : score > 0 ? 'weak' : 'mismatch';
+  return { state, score, matched, total: usable.length };
+}
+
 /** Short content fingerprint used only for same-subject conflict detection. */
 export function contentFingerprint(content) {
   return createHash('sha256').update(String(content ?? ''), 'utf8').digest('hex').slice(0, 24);
@@ -97,7 +128,7 @@ export class TrustLedger {
   }
 
   /** Record (or update) provenance for a freshly appended episode. Returns the entry or null. */
-  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts, derivedFrom } = {}) {
+  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts, derivedFrom, content } = {}) {
     const id = String(eventId ?? '');
     if (!id) return null;
     const prov = normaliseProvenance(provenance) ?? 'unverified';
@@ -134,6 +165,18 @@ export class TrustLedger {
 
     this.load().entries[id] = entry;
     if (entry.subject && entry.contentHash) this._flagSubjectConflicts(id);
+    // v1.18.3 (P0-1): content ↔ anchors consistency — only when anchors were supplied.
+    if (typeof content === 'string' && entry.anchors.length > 0 && !entry.anchorCheck) {
+      const check = checkAnchorConsistency(content, entry.anchors);
+      entry.anchorCheck = check;
+      if (check.state === 'mismatch') {
+        entry.status = 'quarantined';
+        entry.note = entry.note ?? 'anchor-mismatch';
+      } else if (check.state === 'weak' && entry.status === 'active') {
+        entry.status = 'needs_recheck';
+        entry.note = entry.note ?? 'anchor-weak';
+      }
+    }
     this.save();
     return this.get(id);
   }
@@ -257,6 +300,7 @@ export class TrustLedger {
             ...(entry.deadEnd ? { deadEnd: true } : {}),
             ...(Array.isArray(entry.attempts) ? { attempts: entry.attempts } : {}),
             ...(Array.isArray(entry.derivedFrom) ? { derivedFrom: entry.derivedFrom } : {}),
+            ...(entry.anchorCheck ? { anchorCheck: entry.anchorCheck } : {}),
             ...(entry.source ? { source: entry.source } : {}),
             ...(entry.supersededBy ? { supersededBy: entry.supersededBy } : {}),
           };
