@@ -360,26 +360,24 @@ export class TrustLedger {
         const weight = evidenceWeight(prov);
         const now = nowClock;
         const freshness = entry?.verified === true ? freshnessOf(entry.lastConfirmedAt, now) : 'unconfirmed';
-        hit.trust = {
+        // v1.18.13 (P1-1): slim the per-hit trust payload. The full record stays in the ledger;
+        // hits only carry the fields a reader needs to judge/rank: source provenance, verified,
+        // needsRecheck (replaces status), tier, freshness, effectiveScore + exceptional flags.
+        const slim = {
           provenance: prov,
           verified: entry?.verified === true,
-          status: entry?.status ?? 'active',
           needsRecheck: entry?.status === 'needs_recheck',
-          weight,
           tier: evidenceTier(weight),
           freshness,
-          scope: entry?.scope ?? 'global',
-          ...(entry?.expiresAt ? { expiresAt: entry.expiresAt } : {}),
           ...(typeof hit.score === 'number' ? { effectiveScore: Math.round(hit.score * weight * 1000) / 1000 } : {}),
-          ...(entry?.lastConfirmedAt ? { lastConfirmedAt: entry.lastConfirmedAt } : {}),
+          ...(entry?.scope === 'session' ? { scope: 'session' } : {}),
           ...(entry?.status === 'needs_recheck' && entry?.conflict ? { conflict: true, conflictWith: entry.conflictWith ?? [] } : {}),
           ...(entry?.deadEnd ? { deadEnd: true } : {}),
           ...(Array.isArray(entry?.attempts) ? { attempts: entry.attempts } : {}),
           ...(Array.isArray(entry?.derivedFrom) ? { derivedFrom: entry.derivedFrom } : {}),
           ...(entry?.anchorCheck ? { anchorCheck: entry.anchorCheck } : {}),
-          ...(entry?.source ? { source: entry.source } : {}),
-          ...(entry?.supersededBy ? { supersededBy: entry.supersededBy } : {}),
         };
+        hit.trust = slim;
         if (hit.trust.conflict === true) conflicts += 1;
         if (hit.trust.deadEnd === true) deadEnds += 1;
         kept.push(hit);

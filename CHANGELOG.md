@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.13] — 2026-12-24
+
+**P1-1 recall trust 输出减负（每命中只留核心字段，详情仍留在 ledger）。**
+
+- 普通命中的 `trust` 现在只有 6 个核心字段：`provenance / verified / needsRecheck / tier / freshness / effectiveScore`；
+  例外/按需字段保持：`scope`（仅 session）、`conflict(+conflictWith)`、`deadEnd`、`attempts`、`derivedFrom`、`anchorCheck`；
+- 去掉的：`status`（看 `needsRecheck`）、`weight`（tier/effectiveScore 体现）、全局 `scope`、`lastConfirmedAt`、`expiresAt`、`source`、`supersededBy`
+  （都在 `trust.json` ledger 里，未丢；顶层 `verification` 汇总不变）；
+- 实测（代表 5 条 recall）：JSON 1908 → 1537 字符（**-19.4%**）；每条 trust 平均 208 → 134 字符（**-35.6%**）；
+- `v11101` 适配 slim 契约；新增 `v11109` 两条（普通命中恰好 6 字段、详情仍在 ledger；session 作用域/例外字段仍可用）；
+- 全套 **1127/1127**。
+
 ## [1.18.12] — 2026-12-23
 
 **trust_gc 挂进 Maintenance.run：手动 maintain / cron 定时 / 启动维护 / forget 路径都自动跑。**
