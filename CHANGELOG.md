@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.14] — 2026-12-24
+
+**P1-2：legacy（无 trust 记录）命中改记为 `unrecorded`，不再当成负面的 `unverified`。**
+
+- 无 sidecar 记录的旧记忆：`trust.provenance='unrecorded'`、`verified:false`、tier 仍 medium（权重 0.75 不变，排序不降级）；
+- 顶层 `verification`：新增 `unrecorded` 计数；`unverified` 只统计**有 sidecar 记录且未核实**的命中；
+  `confidence`：全 legacy 且无显式记录 → `unrecorded`（不再叫 unverified）；全 verified → verified；有 verified 混合 → mixed；有显式未核实且无 verified → unverified；
+- `unverified-only` note 只在有显式未核实命中（`declaredUnverified > 0`）且没有 verified 时出现；全 legacy 命中**不再刷**"未核实"提示；
+- 适配 `v11101` 未验证默认断言；新增 `v11110` 两条；全套 **1129/1129**。
+
 ## [1.18.13] — 2026-12-24
 
 **P1-1 recall trust 输出减负（每命中只留核心字段，详情仍留在 ledger）。**

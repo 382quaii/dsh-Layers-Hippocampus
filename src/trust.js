@@ -355,8 +355,9 @@ export class TrustLedger {
         if (entry?.scope === 'session' && entry.scopeRef !== sessionId) { scopeFiltered += 1; continue; }
         // v1.18.7: TTL expiry — keep the audit record, stop injecting it as fact.
         if (Number.isFinite(Number(entry?.expiresAt)) && Number(entry.expiresAt) < nowClock) { expired += 1; continue; }
-        // v1.18.4 (P0-2): EVERY hit carries trust; no sidecar record means unverified default.
-        const prov = entry?.provenance ?? 'unverified';
+        // v1.18.14 (P1-2): a hit with NO ledger record is legacy "unrecorded" (无出处),
+        // NOT a negative "unverified" verdict. Only an explicit sidecar record can say unverified.
+        const prov = entry?.provenance ?? 'unrecorded';
         const weight = evidenceWeight(prov);
         const now = nowClock;
         const freshness = entry?.verified === true ? freshnessOf(entry.lastConfirmedAt, now) : 'unconfirmed';
@@ -413,23 +414,29 @@ export class TrustLedger {
     const hits = Array.isArray(result?.hits) ? result.hits : [];
     const scored = hits.map((h) => h?.score).filter((s) => typeof s === 'number' && Number.isFinite(s));
     const verified = hits.filter((h) => h?.trust?.verified === true);
+    const unrecorded = hits.filter((h) => h?.trust?.provenance === 'unrecorded').length;
+    const declaredUnverified = hits.length - verified.length - unrecorded;
     const stale = hits.filter((h) => h?.trust?.freshness === 'stale');
     const needsRecheck = hits.filter((h) => h?.trust?.needsRecheck === true);
     const conflicted = hits.filter((h) => h?.trust?.conflict === true);
     const confidence = hits.length === 0 ? 'none'
       : verified.length === hits.length ? 'verified'
-      : verified.length > 0 ? 'mixed' : 'unverified';
+      : verified.length > 0 ? 'mixed'
+      : declaredUnverified > 0 ? 'unverified' : 'unrecorded';
     result.verification = {
       hits: hits.length,
       topScore: scored.length ? Math.max(...scored) : null,
       verified: verified.length,
+      unverified: declaredUnverified,
+      unrecorded,
       stale: stale.length,
       needsRecheck: needsRecheck.length,
       conflicted: conflicted.length,
-      unverified: hits.length - verified.length,
       confidence,
     };
-    if (hits.length > 0 && verified.length === 0) {
+    // Only an explicit sidecar "unverified" is worth warning about. Legacy hits with no
+    // ledger record are just 无出处 (unrecorded) — do not nag every old memory as suspicious.
+    if (hits.length > 0 && verified.length === 0 && declaredUnverified > 0) {
       result.notes = [...(result.notes ?? []), 'unverified-only:没有已核实命中——这些只是线索，不要当已证实事实'];
     }
     if (stale.length > 0) result.notes = [...(result.notes ?? []), `stale-confirmed:${stale.length}`];

@@ -45,8 +45,8 @@ test('v11101 derived summary is demoted below primary evidence on equal scores; 
     assert.equal(byId.ev_summary.verified, true);
     // P1-1 slim payload: lastConfirmedAt stays in the ledger, not on the hit (tested at line 29)
     assert.equal('lastConfirmedAt' in byId.ev_summary, false);
-    // old memory without any sidecar record still gets a visible unverified trust default
-    assert.equal(byId.ev_old_no_sidecar.provenance, 'unverified');
+    // old memory without any sidecar record is legacy 'unrecorded' (not a negative verdict)
+    assert.equal(byId.ev_old_no_sidecar.provenance, 'unrecorded');
     assert.equal(byId.ev_old_no_sidecar.verified, false);
     assert.equal(byId.ev_old_no_sidecar.effectiveScore, 0.45);
     assert.equal(byId.ev_old_no_sidecar.tier, 'medium');
@@ -63,6 +63,6 @@ test('v11101 hits without numeric score keep their order and still get trust', (
     assert.deepEqual(result.hits.map((h) => h.eventId), ['ev_b', 'ev_a']);
     assert.equal(result.hits[1].trust.provenance, 'assistant_guess');
     assert.equal(result.hits[1].trust.tier, 'low');
-    assert.equal(result.hits[0].trust.provenance, 'unverified');
+    assert.equal(result.hits[0].trust.provenance, 'unrecorded');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
