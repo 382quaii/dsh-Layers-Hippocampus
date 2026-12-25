@@ -4,6 +4,15 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.15] — 2026-12-25
+
+**P1-3：`memory_admin` 工具 description 瘦身（1009 → 344 字符，-66%）。**
+
+- 新描述只先讲核心 4 个 action（status / health / maintain / active_task）+ 一句 "Advanced (rarely needed)" 列出其余名字；
+- 原来每个 action 的长解释（约 665 字符）不再常驻每次请求的 tool schema；细节看 README / 调用时返回；
+- 15 个 action 的 enum 与执行逻辑不变（`v11111` 断言全部仍在）；
+- 测试：新增 `v11111` 一条；全套 **1130/1130**。
+
 ## [1.18.14] — 2026-12-24
 
 **P1-2：legacy（无 trust 记录）命中改记为 `unrecorded`，不再当成负面的 `unverified`。**

@@ -113,7 +113,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.14',
+  version: '1.18.15',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4965,15 +4965,9 @@ export async function apply(ctx, rawConfig = {}) {
       defineTool({
         name: `${config.toolPrefix}_admin`,
         description:
-          'Maintenance and observability. status = dashboard panel; maintain = run the offline job now; ' +
-          'active_tags = resident active set; semantic = L3 summaries; active_task = current checkpoint ' +
-          '(read straight from the index, never filtered by the active set); reset_session = escape hatch that ' +
-          'clears the rollover token baseline and consumes the handoff marker when a session is wedged; ' +
-          'health = index staleness/spec/truncation report; export_7z = manual cold-tier backup (needs target); ' +
-          'quarantine = flag an episode as not-a-fact in the trust ledger (event_id, reason); restore = turn it back to active; ' +
-          'conflicts = scan the whole library for likely contradictory episodes (cheap lexical similarity + negation/number/antonym signals; candidates only, never auto-flags); ' +
-          'topics = cheap rule-based 段记索引卡 (time-gap bursts grouped into one-line cards with top tags + eventIds; no model call); ' +
-          'trust_gc = archive expired / long-closed trust records to trust.archive.json and prune dangling derivedFrom/conflictWith links.',
+          'Memory maintenance/observability. Core: status = dashboard (optional sections); health = index health; ' +
+          'maintain = run maintenance now; active_task = current checkpoint. Advanced (rarely needed): active_tags, semantic, ' +
+          'reviews, pending_deletes, reset_session, export_7z, quarantine, restore, conflicts, topics, trust_gc — see README for details.',
         parameters: {
           action: {
             type: 'string',
