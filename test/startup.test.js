@@ -179,7 +179,7 @@ test('webServer arriving AFTER apply still registers routes (cold-start ordering
 
     // The web app row activates later: only NOW does the route table exist.
     pending[0](host.ctx);
-    assert.equal(order.length, 17, 'all seventeen routes register as soon as webServer appears');
+    assert.equal(order.length, 18, 'all eighteen routes register as soon as webServer appears');
     assert.ok(order.every((entry) => entry === 'route'));
   } finally {
     host.dispose();

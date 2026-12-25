@@ -154,6 +154,7 @@
         transfer: '/api/hippocampus/transfer',
         // Per-memory projection: the human-initiated 移动到… entry point.
         memories: '/api/hippocampus/memories',
+        trust: '/api/hippocampus/trust',
         // Global store selector: list the physical stores (v1.9.3 name).
         stores: '/api/hippocampus/stores',
         // Deprecated mirror kept so the API-key/route parity check and any older
@@ -640,7 +641,16 @@
        * which talks straight to the transfer route and never asks the model; AI
        * self-initiated calls are blocked by the engine consent gate.
        */
-      function useRecentMemories(available, spaceId = DEFAULT_SPACE_ID, supported = true) {
+      const TRUST_PROVENANCE_LABELS = {
+        user_explicit: '用户原话', user_confirmed: '用户确认', tool_observation: '工具观察',
+        tool_result: '工具结果', model_summary: '模型摘要', inference: '推断', asr: '语音识别',
+        ocr: 'OCR', assistant_guess: '助手猜测', unverified: '未验证', unrecorded: '无出处',
+      };
+      function trustProvenanceLabel(provenance) {
+        return TRUST_PROVENANCE_LABELS[provenance] || provenance || '无出处';
+      }
+
+      function useRecentMemories(available, spaceId = DEFAULT_SPACE_ID, supported = true, reloadKey = 0) {
         const [state, setState] = React.useState({ items: [], error: null, unsupported: false });
 
         React.useEffect(() => {
@@ -675,7 +685,7 @@
             bus.removeEventListener('config-changed', load);
             bus.removeEventListener('space-changed', load);
           };
-        }, [available, spaceId, supported]);
+        }, [available, spaceId, supported, reloadKey]);
 
         return state;
       }
@@ -3141,7 +3151,28 @@
         // the host advertises it; otherwise show a version hint, never a 404.
         const capabilities = (payload && payload.capabilities) || null;
         const memoriesSupported = Boolean(capabilities && capabilities.memories === true);
-        const recent = useRecentMemories(ready, activeSpace, memoriesSupported);
+        const [trustOpen, setTrustOpen] = React.useState(false);
+        const [trustReload, setTrustReload] = React.useState(0);
+        const [trustBusy, setTrustBusy] = React.useState(null);
+        const [trustMsg, setTrustMsg] = React.useState('');
+        const recent = useRecentMemories(ready, activeSpace, memoriesSupported, trustReload);
+        const changeTrust = (eventId, action) => {
+          if (trustBusy) return;
+          setTrustBusy(eventId);
+          setTrustMsg('');
+          fetch(API.trust, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eventId, action }) })
+            .then((r) => r.json().then((body) => body, () => ({ ok: false })))
+            .then((body) => {
+              if (body && body.ok) {
+                setTrustMsg(action === 'quarantine' ? '已标记为记错（不再参与召回），可在高级列表里点「恢复」' : '已恢复为正常记忆');
+                setTrustReload((n) => n + 1);
+              } else {
+                setTrustMsg('操作失败：' + ((body && body.error && (body.error.message || body.error.code)) || '未知错误'));
+              }
+            })
+            .catch((error) => setTrustMsg('网络错误：' + String(error)))
+            .finally(() => setTrustBusy(null));
+        };
         const [selectedIds, setSelectedIds] = React.useState([]);
         const [transferOpen, setTransferOpen] = React.useState(false);
         const [spaceList, setSpaceList] = React.useState(null);
@@ -3506,6 +3537,12 @@
               { style: { ...bodyMutedStyle, marginBottom: 6 } },
               '勾选记忆后点「移动到…」：先确认目标空间，再做二次显式授权（requireExplicitConsentForTransfer）；AI 自行调用会被引擎拦截（MEM_E_REQUIRE_USER_CONSENT）。',
             ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 'var(--mem-5)', marginBottom: 6, flexWrap: 'wrap' } },
+              h('button', { type: 'button', style: smallBtn, onClick: () => { setTrustOpen((v) => !v); setTrustMsg(''); } }, trustOpen ? '收起来源与纠错' : '显示来源与纠错（高级）'),
+              trustMsg ? h('span', { style: bodyMutedStyle }, trustMsg) : null,
+            ),
             recent.items.length === 0
               ? h(
                   'div',
@@ -3537,6 +3574,16 @@
                         { style: { ...labelStyle, marginBottom: 0, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' } },
                         `${String(item.eventId).slice(0, 12)}… · ${item.day || '—'} · ${(item.tags || []).join(', ') || '无标签'}`,
                       ),
+                      trustOpen
+                        ? h(
+                            'div',
+                            { style: { ...labelStyle, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 'var(--mem-3)', flexWrap: 'wrap' } },
+                            h('span', null, `来源：${trustProvenanceLabel(item.trust && item.trust.provenance)}${item.trust && item.trust.verified ? ' · 已验证' : ''}${item.trust && item.trust.status === 'quarantined' ? ' · 已标错（不参与召回）' : item.trust && item.trust.status === 'superseded' ? ' · 已被纠正' : item.trust && item.trust.needsRecheck ? ' · 待复核' : ''}`),
+                            item.trust && item.trust.status === 'quarantined'
+                              ? h('button', { type: 'button', style: smallBtn, disabled: trustBusy === item.eventId, onClick: (event) => { event.preventDefault(); event.stopPropagation(); changeTrust(item.eventId, 'restore'); } }, '恢复')
+                              : h('button', { type: 'button', style: smallBtn, disabled: trustBusy === item.eventId, onClick: (event) => { event.preventDefault(); event.stopPropagation(); changeTrust(item.eventId, 'quarantine'); } }, '记错了'),
+                          )
+                        : null,
                     ),
                   ),
                 ),

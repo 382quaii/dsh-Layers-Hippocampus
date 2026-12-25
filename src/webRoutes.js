@@ -41,6 +41,7 @@ export const MEMORY_API = Object.freeze({
   transfer: '/api/hippocampus/transfer',
   // Per-memory projection for the panel's human-initiated 分享/转移 button.
   memories: '/api/hippocampus/memories',
+  trust: '/api/hippocampus/trust',
   // Global store selector: list the physical STORES the UI may switch to.
   // v1.9.3: `stores` is the canonical name (`space` was the physical-directory word
   // that kept getting confused with the business `layer`); `spaces` stays as a
@@ -600,6 +601,33 @@ const configHandler = async (req, res) => {
     }
   };
 
+  // v1.18.16 (P1-4): human trust action from the advanced panel — 记错了 (quarantine) / 恢复 (restore).
+  const trustHandler = async (req, res) => {
+    if (req.method !== 'POST') {
+      sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'use POST' } });
+      return;
+    }
+    try {
+      if (stateOf(runtime) !== 'ready') {
+        sendState(res, 503, runtime, { ok: false, error: asMemoryError(runtime.notReady('trust')).toJSON() });
+        return;
+      }
+      const body = (await readJsonBody(req)) ?? {};
+      const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
+      const action = body.action === 'restore' ? 'restore' : body.action === 'quarantine' ? 'quarantine' : null;
+      const reason = typeof body.reason === 'string' ? body.reason.slice(0, 200) : '';
+      if (!eventId || !action) {
+        sendState(res, 400, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'trust needs eventId and action quarantine|restore' } });
+        return;
+      }
+      const result = runtime.setTrustStatus({ eventId, action, reason });
+      sendState(res, 200, runtime, { ok: true, ...result });
+    } catch (error) {
+      log(`trust failed: ${error?.message ?? error}`);
+      fail(res, 400, error, runtime);
+    }
+  };
+
   // Global SpaceSelector data source. GET lists every physical space (root router);
   // POST creates a NEW empty space (201). A missing route is exactly what produced
   // `MEM_E_SPACES: HTTP 404` in the field (new client bundle + old host process):
@@ -918,6 +946,7 @@ const configHandler = async (req, res) => {
     { kind: 'exact', path: MEMORY_API.retry, handler: retryHandler },
     { kind: 'exact', path: MEMORY_API.transfer, handler: transferHandler },
     { kind: 'exact', path: MEMORY_API.memories, handler: memoriesHandler },
+    { kind: 'exact', path: MEMORY_API.trust, handler: trustHandler },
     { kind: 'exact', path: MEMORY_API.stores, handler: storesHandler },
     { kind: 'exact', path: MEMORY_API.spaces, handler: storesHandler },
     { kind: 'exact', path: MEMORY_API.layers, handler: layersHandler },

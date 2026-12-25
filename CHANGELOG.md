@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.18.16] — 2026-12-25
+
+**P1-4：面板高级模式显示来源/可信度 + 记错了/恢复（默认隐藏，简单模式不受影响）。**
+
+- `/api/hippocampus/memories` 的事件现在附带紧凑 `trust`（provenance、verified、status、needsRecheck，冲突/deadEnd 有则带）;
+- 面板「记忆」tab 新增开关「显示来源与纠错（高级）」（默认关）：
+  - 每条显示 `来源：用户原话/工具观察/模型摘要/无出处(历史记录)…` + `已验证` / `已标错（不参与召回）` / `已被纠正` / `待复核`；
+  - 提供「记错了」→ 走新 `POST /api/hippocampus/trust` `{eventId, action:'quarantine'}`；已标错的行显示「恢复」→ `action:'restore'`；
+  - 操作成功后自动刷新列表并提示；高级关闭时界面与之前完全一致。
+- 后端 `runtime.setTrustStatus`：与 `memory_admin quarantine/restore` 同一 trust ledger；legacy（无 ledger 记录）标错时保留 provenance `unrecorded`（不误写成 unverified）；校验 eventId 存在。
+- `v11112` 静态接线测试；路由数 17→18，相关计数/数组同步；全套 **1131/1131**。
+
 ## [1.18.15] — 2026-12-25
 
 **P1-3：`memory_admin` 工具 description 瘦身（1009 → 344 字符，-66%）。**

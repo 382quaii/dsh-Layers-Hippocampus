@@ -113,7 +113,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.18.15',
+  version: '1.18.16',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -2382,7 +2382,45 @@ const ANCHOR_TIMEOUT_MS = 120_000;
   /** Recent-memory projection for the panel's per-memory 分享/转移 entry point. */
   runtime.recentMemories = async ({ limit = 20, targetSpaceId } = {}) => {
     if (runtime.phase !== 'ready') throw runtime.notReady('memories');
-    return memory.recentMemories({ limit, targetSpaceId });
+    const result = await memory.recentMemories({ limit, targetSpaceId });
+    // v1.18.16 (P1-4): attach a compact trust summary for the (advanced) panel rows.
+    try {
+      const ledger = trustLedgerFor(runtime);
+      if (ledger && Array.isArray(result?.events)) {
+        for (const ev of result.events) {
+          const t = ledger.get(ev.eventId);
+          ev.trust = t ? {
+            provenance: t.provenance ?? 'unrecorded',
+            verified: t.verified === true,
+            status: t.status ?? 'active',
+            needsRecheck: t.status === 'needs_recheck',
+            ...(t.status === 'needs_recheck' && t.conflict ? { conflict: true } : {}),
+            ...(t.deadEnd ? { deadEnd: true } : {}),
+          } : { provenance: 'unrecorded', verified: false, status: 'active' };
+        }
+      }
+    } catch { /* trust is an enhancement; never break the panel list */ }
+    return result;
+  };
+
+  /** v1.18.16 (P1-4): human panel's 记错了 / 恢复 (same trust ledger as memory_admin quarantine/restore). */
+  runtime.setTrustStatus = ({ eventId, action, reason } = {}) => {
+    if (runtime.phase !== 'ready') throw runtime.notReady('trust');
+    const id = String(eventId ?? '').trim();
+    const act = action === 'restore' ? 'restore' : action === 'quarantine' ? 'quarantine' : null;
+    if (!id || !act) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'trust needs eventId and action quarantine|restore');
+    const ledger = trustLedgerFor(runtime);
+    if (!ledger) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'trust ledger unavailable');
+    const view = runtime.memory.indexManager?.snapshot?.();
+    const known = view?.events?.some((e) => e.eventId === id) === true;
+    if (!known) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'unknown eventId', { eventId: id });
+    const had = ledger.get(id);
+    const note = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 200) : (act === 'quarantine' ? 'marked wrong from panel' : 'restored from panel');
+    // Legacy memories have no ledger entry: keep provenance 'unrecorded' (don't turn them into unverified).
+    const provenance = had ? undefined : 'unrecorded';
+    ledger.setStatus(id, act === 'quarantine' ? 'quarantined' : 'active',
+      { note, ...(provenance ? { provenance } : {}) });
+    return { eventId: id, status: ledger.get(id)?.status ?? null, action: act };
   };
 
   runtime.status = async () => {
