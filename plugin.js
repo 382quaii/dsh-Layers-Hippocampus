@@ -115,7 +115,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.20.1',
+  version: '1.20.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5114,7 +5114,13 @@ export async function apply(ctx, rawConfig = {}) {
               } else {
                 content = rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : '');
               }
-              return JSON.stringify({ ok: true, format, count: rows.length, content });
+              // v1.20.2: write the file instead of echoing megabytes into the tool result.
+              const exportsDir = path.join(config.dataDir, 'exports');
+              fs.mkdirSync(exportsDir, { recursive: true });
+              const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+              const file = path.join(exportsDir, 'hippocampus-export-' + stamp + (format === 'markdown' ? '.md' : '.jsonl'));
+              fs.writeFileSync(file, content, 'utf8');
+              return JSON.stringify({ ok: true, format, count: rows.length, path: file, bytes: Buffer.byteLength(content, 'utf8'), hint: '内容已写入导出文件，不在工具结果里回显。' });
             }
             if (action === 'trust_gc') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('trust_gc'));

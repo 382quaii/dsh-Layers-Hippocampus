@@ -4,6 +4,14 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.20.2] — 2026-12-28
+
+**P7-portable 修正：export_portable 写文件而不是把全量内容回显进工具结果。**
+
+- 3016 条 episode 全量内容回显会直接撑爆上下文；改为写 `dataDir/exports/hippocampus-export-<stamp>.{jsonl,md}`，
+  返回 `{ok, format, count, path, bytes, hint}`（不再返回 content）；
+- 全套 **1153/1153**。
+
 ## [1.20.1] — 2026-12-28
 
 **P5-3 工作模式只读红盾 + P7 四项（claimKind / whyMatched / healthreport / export_portable）。**
