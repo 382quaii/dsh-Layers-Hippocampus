@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.20.0] — 2026-12-28
+
+**P6 召回质量三项：exact anchor 命中置顶 + RRF 硬命中锁 + 查询约束严格短路。**
+
+- **P6-anchor**：`extractHardAnchors()` 只认「硬标识符」（含 `._-/` 或数字、全大写、camelCase 的 token）
+  ——版本号 `v2.6.1`、错误码 `ECHO_VECTOR_STALE`、路径/flag `--remap-path-prefix`、camelCase `budgetRatio`；
+  **不把 rust/sqlite/CLI/引号里的中文别名当锚点**（试过，会把两跳桥接文档顶到答案前面）。
+  比较用分隔符无关（`DEFAULT_BUDGET_RATIO` 命中 `budgetRatio`）。排序在召回尾部做（pinned 先、匹配锚点多的先、
+  其余保持原顺序），并让 `trust.applyToRecall` 的 effectiveScore 排序保留该顺序；命中带 `exactAnchors`。
+  T4 Golden 80：**MRR 0.796→0.861，top1 40/64→48/64，R@5 64/64 不变**；P13 真实集 Recall@5 仍 **60%**。
+- **P6-rrf**：`reciprocalRankFusion` 改为「有词面命中时只有 lexical>0 的候选参与融合」，纯 tag/salience 命中降为尾部
+  （pinned 保持在前）；不再能被标签/显著度通道抬到精确文本命中之上。
+- **P6-query**：`detectQueryConstraints()` 识别硬锚点/否定（`不是/不要/禁止/…/not/never`）。有硬锚点时
+  **严格只留实际包含锚点的候选**（没有则退回原结果）；否定词仅标注（`query-constraint:negation`）并只保留词面命中，
+  不猜极性。
+- 测试：`v11119` 2 条、`v11120` 3 条；全套 **1149/1149**。
+
 ## [1.19.4] — 2026-12-29
 
 **p2-4 可选 LLM 预审（默认关）：复用宿主模型通道，只给建议、不改 trust。**

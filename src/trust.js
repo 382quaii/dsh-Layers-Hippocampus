@@ -384,8 +384,11 @@ export class TrustLedger {
         kept.push(hit);
       }
       // Demote derived/draft evidence below primary evidence when scores tie or nearly do.
+      // v1.20.0 (P6-anchor): trust weighting must not undo the exact-anchor ordering
+      // from retrieval.js. Matched hard anchors win first; then effective score.
       if (kept.length > 1 && kept.every((h) => typeof h.score === 'number')) {
-        kept.sort((a, b) => (b.trust.effectiveScore ?? 0) - (a.trust.effectiveScore ?? 0));
+        kept.sort((a, b) => ((b.exactAnchors?.length ?? 0) - (a.exactAnchors?.length ?? 0))
+          || ((b.trust.effectiveScore ?? 0) - (a.trust.effectiveScore ?? 0)));
       }
       result.hits = kept;
     }

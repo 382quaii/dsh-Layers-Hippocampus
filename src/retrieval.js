@@ -35,27 +35,39 @@ export const RRF_ROUTE_WEIGHTS = Object.freeze({ text: 1, tags: 0.7, recency: 0.
  */
 export function reciprocalRankFusion(hits = [], { k = 60, weights = RRF_ROUTE_WEIGHTS } = {}) {
   if (!Array.isArray(hits) || hits.length === 0) return [];
+  // v1.20.1 (P6-rrf hard-hit lock): RRF was ranking tag-only / salience-only hits
+  // against hits that actually matched the text — a noise hit ranked #1 on the tags
+  // route had equal voting power to an exact textual hit. When any lexical hit
+  // exists, only lexical hits are fused; non-lexical hits are appended after them.
+  // Pinned hits keep their leading position (same guarantee as weighted mode).
+  const lexicalHits = hits.filter((hit) => (hit.lexical ?? 0) > 0);
+  const pool = lexicalHits.length > 0 ? lexicalHits : hits;
   const routes = {
     text: (hit) => (hit.lexical ?? 0),
     tags: (hit) => ((hit.tagAffinity ?? 1) > 1 ? hit.tagAffinity : 0),
     recency: (hit) => Number(hit.anchorTime ?? hit.eventTime ?? 0),
     salience: (hit) => Number(hit.salience ?? 0),
   };
-  const fused = new Map(hits.map((hit) => [hit.eventId, 0]));
+  const fused = new Map(pool.map((hit) => [hit.eventId, 0]));
   for (const [route, key] of Object.entries(routes)) {
-    const ranked = hits
+    const ranked = pool
       .filter((hit) => key(hit) > 0)
       .sort((a, b) => key(b) - key(a) || String(a.eventId).localeCompare(String(b.eventId)));
     ranked.forEach((hit, index) => {
       fused.set(hit.eventId, fused.get(hit.eventId) + (weights[route] ?? 0) / (k + index + 1));
     });
   }
-  for (const hit of hits) {
+  for (const hit of pool) {
     if (hit.pinned === true) fused.set(hit.eventId, fused.get(hit.eventId) + 2 / (k + 1));
   }
-  return hits
+  const fusedSorted = pool
     .slice()
     .sort((a, b) => (fused.get(b.eventId) ?? 0) - (fused.get(a.eventId) ?? 0) || b.score - a.score);
+  if (lexicalHits.length === 0 || lexicalHits.length === hits.length) return fusedSorted;
+  const rest = hits.filter((hit) => (hit.lexical ?? 0) <= 0);
+  const pinnedRest = rest.filter((hit) => hit.pinned === true).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const plainRest = rest.filter((hit) => hit.pinned !== true).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  return [...pinnedRest, ...fusedSorted, ...plainRest];
 }
 import { PRIVACY_SECRET_TAG } from './privacy.js';
 import { clamp, round, snippet } from './util.js';
@@ -149,6 +161,45 @@ export function assessEvidenceSupport(queryText, hitContents = []) {
     missing,
     lowSupport: missing.length > 0,
   };
+}
+
+/**
+ * v1.20.0 (P6 exact-anchor): hard identifiers in a query — versions, error codes,
+ * paths, flags, numbers. Only "hard" tokens (containing . _ - / digit, or ALLCAPS,
+ * or camelCase) qualify: generic words like `rust` / `sqlite` / quoted Chinese
+ * aliases are NOT anchors (boosting on them promoted bridge docs over answers).
+ */
+export function extractHardAnchors(queryText) {
+  const out = new Set();
+  const text = String(queryText ?? '');
+  for (const match of text.matchAll(/[A-Za-z0-9][A-Za-z0-9_.\-\/]{1,}/g)) {
+    const raw = match[0].replace(/[._\-\/]+$/, '');
+    const hard = /[0-9_.\-\/]/.test(raw) || (/^[A-Z0-9]{4,}$/.test(raw) && /[A-Z]/.test(raw)) || /[a-z][A-Z]/.test(raw);
+    if (raw.length >= 3 && hard) out.add(raw.toLowerCase());
+  }
+  return [...out];
+}
+
+/** Separator-insensitive anchor match: `DEFAULT_BUDGET_RATIO` matches `budgetRatio`. */
+export function anchorMatches(anchors, content) {
+  if (!Array.isArray(anchors) || anchors.length === 0) return [];
+  const squeeze = (value) => String(value || '').toLowerCase().replace(/[_\-/:.\s]+/g, '');
+  const haystack = squeeze(content);
+  return anchors.filter((anchor) => haystack.includes(squeeze(anchor)));
+}
+
+const NEGATION_CONSTRAINT_RE = /(?:不是|不要|不能|禁止|无需|没有|并非|≠|!=|\bnot\b|\bnever\b|\bwithout\b|\bavoid\b|\bexcept\b)/i;
+
+/**
+ * v1.20.2 (P6-query): detect hard query constraints. Versions/codes/paths/flags
+ * (hard anchors) mean the answer is an exact-lookup — a tag-only or fuzzy hit must
+ * not displace the anchored answer. Negation is noted (never rewritten): the reader
+ * should check polarity, we do not guess with a model.
+ */
+export function detectQueryConstraints(text) {
+  const anchors = extractHardAnchors(text);
+  const negation = NEGATION_CONSTRAINT_RE.test(String(text || ''));
+  return { strict: anchors.length > 0 || negation, anchors, negation };
 }
 
 /** v1.11.27: query-side matching spec version (bigram + adjacency + honest empty). */
@@ -958,7 +1009,36 @@ export function recall({
   // v1.12.1 (P13.2): optional multi-route fusion for text queries. The min-score filter
   // already ran on the weighted score; RRF only re-orders the survivors (pinned wins).
   const fusionMode = policy.retrieval?.fusion === 'rrf' && text.length > 0;
-  const ordered = fusionMode ? reciprocalRankFusion(filtered, { k: policy.retrieval.rrfK ?? 60 }) : filtered;
+  let ordered = fusionMode ? reciprocalRankFusion(filtered, { k: policy.retrieval.rrfK ?? 60 }) : filtered;
+  // v1.20.0 (P6-anchor): query's hard identifiers (versions/error codes/paths/flags)
+  // are a stronger intent than generic bigram overlap. Stable: pinned first, then by
+  // number of matched hard anchors, then the previous order (weighted score or RRF).
+  const hardAnchors = text.length > 0 ? extractHardAnchors(text) : [];
+  const queryConstraints = text.length > 0 ? detectQueryConstraints(text) : null;
+  if (queryConstraints?.strict) {
+    base.notes.push(`query-constraint:${hardAnchors.length > 0 ? 'anchors' : 'negation'}`);
+  }
+  if (hardAnchors.length > 0) {
+    ordered = ordered
+      .map((hit, index) => {
+        const matched = anchorMatches(hardAnchors, eventById.get(hit.eventId)?.content ?? '');
+        return { hit, index, matched };
+      })
+      .sort((a, b) => Number(b.hit.pinned === true) - Number(a.hit.pinned === true)
+        || b.matched.length - a.matched.length
+        || a.index - b.index)
+      .map(({ hit, matched }) => (matched.length > 0 ? { ...hit, exactAnchors: matched } : hit));
+    // v1.20.2 (P6-query): strict short-circuit — when a hard identifier is present,
+    // hits that actually contain it are the whole candidate set (if there are any).
+    if (queryConstraints?.strict) {
+      const anchoredOnly = ordered.filter((hit) => (hit.exactAnchors?.length ?? 0) > 0);
+      if (anchoredOnly.length > 0) ordered = anchoredOnly;
+    }
+  } else if (queryConstraints?.strict) {
+    // Negation-only strict query: tag-only/no-lexical noise must not displace text hits.
+    const lexicalOnly = ordered.filter((hit) => (hit.lexical ?? 0) > 0 || hit.pinned === true);
+    if (lexicalOnly.length > 0) ordered = lexicalOnly;
+  }
   const hits = ordered.slice(0, topK).map((hit) => ({
     ...hit,
     score: round(hit.score, 6),
