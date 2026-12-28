@@ -65,6 +65,7 @@ import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
 import { expandWithAliasDictionary } from './src/queryAlias.js';
 import { scanGlobalConflicts, readEpisodesFromLog } from './src/conflictScan.js';
+import { ConflictReviewLedger } from './src/conflictReview.js';
 import { buildTopicCards } from './src/topicCards.js';
 import { TrustLedger, TRUST_PROVENANCE, contentFingerprint } from './src/trust.js';
 import { getWorkDoc, updateWorkDoc, removeWorkDoc, renderWorkOutline, expandWorkDoc } from './src/workMode.js';
@@ -113,7 +114,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.19.0',
+  version: '1.19.1',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -2402,6 +2403,8 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     } catch { /* trust is an enhancement; never break the panel list */ }
     return result;
   };
+
+  attachConflictReview(runtime);
 
   /** v1.18.16 (P1-4): human panel's 记错了 / 恢复 (same trust ledger as memory_admin quarantine/restore). */
   runtime.setTrustStatus = ({ eventId, action, reason } = {}) => {
@@ -5067,6 +5070,13 @@ export async function apply(ctx, rawConfig = {}) {
                 return !t || (t.status !== 'superseded' && t.status !== 'quarantined');
               });
               const report = scanGlobalConflicts(episodes, { limit: 20 });
+              try {
+                const reviewLedger = conflictReviewFor(runtime);
+                if (reviewLedger) {
+                  const byId = new Map(episodes.map((ep) => [ep.event_id, ep]));
+                  reviewLedger.syncFromScan(report, byId);
+                }
+              } catch { /* review ledger is an enhancement; the scan result must survive */ }
               return JSON.stringify({ ok: true, ...report });
             }
             if (action === 'quarantine' || action === 'restore') {
@@ -5927,6 +5937,115 @@ function trustLedgerFor(runtime) {
     trustLedgers.set(mem, ledger);
   }
   return ledger;
+}
+
+const conflictReviewLedgers = new WeakMap();
+function conflictReviewFor(runtime) {
+  const mem = runtime?.memory;
+  if (!mem || !mem.paths || !mem.paths.state) return null;
+  let ledger = conflictReviewLedgers.get(mem);
+  if (!ledger) {
+    ledger = new ConflictReviewLedger({ file: path.join(mem.paths.state, 'conflict_review.json'), clock: () => mem.clock?.now?.() ?? Date.now() });
+    conflictReviewLedgers.set(mem, ledger);
+  }
+  return ledger;
+}
+
+/** v1.19.1 (P2 M1): human conflict-review view over the ledger + current episode contents. */
+function conflictReviewView(runtime, { state = 'pending' } = {}) {
+  const ledger = conflictReviewFor(runtime);
+  if (!ledger) return { counts: { pending: 0, confirmed: 0, rejected: 0, resolved: 0, total: 0 }, pairs: [] };
+  let episodes = [];
+  try { episodes = readEpisodesFromLog(runtime.memory.paths.log); } catch { /* empty view */ }
+  const byId = new Map(episodes.map((ep) => [ep.event_id, ep]));
+  const brief = (id) => {
+    const ep = byId.get(id);
+    if (!ep) return { eventId: id, snippet: '(当前日志中找不到这条记忆)', eventTime: null, tags: [] };
+    return {
+      eventId: id,
+      snippet: String(ep.content ?? '').replace(/\s+/g, ' ').slice(0, 180),
+      eventTime: ep.event_time ?? null,
+      tags: Array.isArray(ep.tags) ? ep.tags.slice(0, 6) : [],
+    };
+  };
+  const all = ledger.list().sort((x, y) => (y.lastSeenAt ?? 0) - (x.lastSeenAt ?? 0));
+  const pairs = all
+    .filter((p) => state === 'all' || p.state === state)
+    .map((p) => ({
+      key: p.key,
+      a: brief(p.a), b: brief(p.b),
+      similarity: p.similarity ?? null,
+      reasons: p.reasons ?? [],
+      state: p.state,
+      humanVerdict: p.humanVerdict ?? null,
+      resolvedWrong: p.resolvedWrong ?? null,
+      lastSeenAt: p.lastSeenAt ?? null,
+    }));
+  return { counts: ledger.counts(), pairs };
+}
+
+function scanConflictReview(runtime, { limit = 40 } = {}) {
+  const ledger = conflictReviewFor(runtime);
+  if (!ledger) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'conflict review ledger unavailable');
+  const trustLedger = trustLedgerFor(runtime);
+  const episodes = readEpisodesFromLog(runtime.memory.paths.log).filter((ep) => {
+    const t = trustLedger?.get(ep.event_id);
+    return !t || (t.status !== 'superseded' && t.status !== 'quarantined');
+  });
+  const byId = new Map(episodes.map((ep) => [ep.event_id, ep]));
+  const report = scanGlobalConflicts(episodes, { limit });
+  const sync = ledger.syncFromScan(report, byId);
+  return {
+    ok: true,
+    scanned: report.scanned,
+    candidates: report.candidates.length,
+    truncated: report.truncated,
+    elapsedMs: report.elapsedMs,
+    sync,
+    ...conflictReviewView(runtime, { state: 'pending' }),
+  };
+}
+
+function attachConflictReview(runtime) {
+  runtime.conflictReview = {
+  list({ state = 'pending' } = {}) { return conflictReviewView(runtime, { state }); },
+  scan({ limit = 40 } = {}) { return scanConflictReview(runtime, { limit: Number(limit) || 40 }); },
+  reject(key, note = '') {
+    const ledger = conflictReviewFor(runtime);
+    if (!ledger?.get(String(key))) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'unknown conflict pair', { key });
+    ledger.setVerdict(String(key), 'rejected', { note });
+    return { ...conflictReviewView(runtime, { state: 'all' }) };
+  },
+  reopen(key) {
+    const ledger = conflictReviewFor(runtime);
+    if (!ledger?.get(String(key))) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'unknown conflict pair', { key });
+    ledger.setVerdict(String(key), 'pending');
+    return { ...conflictReviewView(runtime, { state: 'all' }) };
+  },
+  apply(key, wrongEventId) {
+    const ledger = conflictReviewFor(runtime);
+    const entry = ledger?.get(String(key));
+    if (!entry) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'unknown conflict pair', { key });
+    const wrong = String(wrongEventId ?? '');
+    if (wrong !== entry.a && wrong !== entry.b) {
+      throw new MemoryError(ErrorCodes.INVALID_INPUT, 'wrongEventId must be one side of the pair', { key, wrongEventId: wrong });
+    }
+    // Same trust ledger the panel's 记错了 / memory_admin quarantine use. A conflict pair may
+    // contain an older event that is not in the current index snapshot, so record a legacy
+    // entry first when needed (provenance stays 'unrecorded').
+    const trustLedger = trustLedgerFor(runtime);
+    if (!trustLedger) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'trust ledger unavailable');
+    if (!trustLedger.get(wrong)) trustLedger.record(wrong, { provenance: 'unrecorded' });
+    try {
+      trustLedger.setStatus(wrong, 'quarantined', { note: 'conflict review: ' + String(key).slice(0, 120) });
+    } catch (error) {
+      throw new MemoryError(ErrorCodes.INVALID_INPUT, 'cannot quarantine the selected memory: ' + (error?.message ?? error));
+    }
+    const result = { eventId: wrong, status: trustLedger.get(wrong)?.status ?? null, action: 'quarantine' };
+    ledger.markResolved(String(key), wrong);
+    return { ok: true, ...result, ...conflictReviewView(runtime, { state: 'all' }) };
+  },
+  };
 }
 
 async function memory_remember(runtime, args, media = {}) {

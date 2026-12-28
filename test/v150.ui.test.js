@@ -485,10 +485,10 @@ test('webRoutes: the v1.5.0 config keys are whitelisted and nest under their gro
   assert.throws(() => validatePatch({ 'index.unknown': 1 }), /not editable/);
 });
 
-test('webRoutes: exactly eighteen exact routes, transfer/memories/spaces/layers/session-reset/handoff/install/activity/config-schema included', () => {
+test('webRoutes: exactly nineteen exact routes, transfer/memories/spaces/layers/session-reset/handoff/install/activity/config-schema included', () => {
   const { runtime } = fakeRuntime();
   const routes = createMemoryRoutes({ runtime });
-  assert.equal(routes.length, 18);
+  assert.equal(routes.length, 19);
   assert.deepEqual(routes.map((route) => route.path), [
     MEMORY_API.stats,
     MEMORY_API.config,
@@ -508,6 +508,7 @@ test('webRoutes: exactly eighteen exact routes, transfer/memories/spaces/layers/
     MEMORY_API.ingestSession,
     MEMORY_API.ingestSessions,
     MEMORY_API.work,
+    MEMORY_API.conflictReview,
   ]);
   assert.ok(routes.every((route) => route.kind === 'exact'));
   assert.equal(MEMORY_API.transfer, '/api/hippocampus/transfer');

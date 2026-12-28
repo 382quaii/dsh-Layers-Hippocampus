@@ -63,6 +63,8 @@ export const MEMORY_API = Object.freeze({
   ingestSessions: '/api/hippocampus/ingest-sessions',
   // v1.17.1: work mode dossier (UI switch + display).
   work: '/api/hippocampus/work',
+  // v1.19.1 (P2 M1): human conflict-review list / scan / reject / apply.
+  conflictReview: '/api/hippocampus/conflict-review',
 });
 
 /** Only these keys may change over HTTP; anything else is rejected, not dropped. */
@@ -925,6 +927,56 @@ const configHandler = async (req, res) => {
     }
   };
 
+  // v1.19.1 (P2 M1): human conflict-review list.
+  // GET  ?state=pending|rejected|resolved|all → { ok, counts, pairs }
+  // POST { action:'scan'|'reject'|'reopen'|'apply', key?, wrongEventId?, note? }
+  const conflictReviewHandler = async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      sendState(res, 405, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'use GET or POST' } });
+      return;
+    }
+    try {
+      if (stateOf(runtime) !== 'ready') {
+        sendState(res, 503, runtime, { ok: false, error: asMemoryError(runtime.notReady('conflictReview')).toJSON() });
+        return;
+      }
+      if (req.method === 'GET') {
+        let url = null;
+        try { url = new URL(req.url ?? '/', 'http://localhost'); } catch { url = null; }
+        const state = String(url?.searchParams?.get('state') || 'pending');
+        sendState(res, 200, runtime, { ok: true, ...runtime.conflictReview.list({ state }) });
+        return;
+      }
+      const body = (await readJsonBody(req)) ?? {};
+      const action = typeof body.action === 'string' ? body.action : '';
+      if (action === 'scan') {
+        const limit = Math.min(80, Math.max(1, Number(body.limit) || 40));
+        sendState(res, 200, runtime, runtime.conflictReview.scan({ limit }));
+        return;
+      }
+      const key = typeof body.key === 'string' ? body.key.trim() : '';
+      if (!key) {
+        sendState(res, 400, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'conflict review action needs key' } });
+        return;
+      }
+      if (action === 'reject') { sendState(res, 200, runtime, { ok: true, ...runtime.conflictReview.reject(key, typeof body.note === 'string' ? body.note : '') }); return; }
+      if (action === 'reopen') { sendState(res, 200, runtime, { ok: true, ...runtime.conflictReview.reopen(key) }); return; }
+      if (action === 'apply') {
+        const wrongEventId = typeof body.wrongEventId === 'string' ? body.wrongEventId.trim() : '';
+        if (!wrongEventId) {
+          sendState(res, 400, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'apply needs wrongEventId (one side of the pair)' } });
+          return;
+        }
+        sendState(res, 200, runtime, runtime.conflictReview.apply(key, wrongEventId));
+        return;
+      }
+      sendState(res, 400, runtime, { ok: false, error: { code: 'MEM_E_INVALID_INPUT', message: 'action must be scan | reject | reopen | apply' } });
+    } catch (error) {
+      log(`conflict-review failed: ${error?.message ?? error}`);
+      fail(res, 400, error, runtime);
+    }
+  };
+
   const configSchemaHandler = async (req, res) => {
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -956,6 +1008,7 @@ const configHandler = async (req, res) => {
     { kind: 'exact', path: MEMORY_API.ingestSession, handler: ingestSessionHandler },
     { kind: 'exact', path: MEMORY_API.ingestSessions, handler: ingestSessionsHandler },
     { kind: 'exact', path: MEMORY_API.work, handler: workHandler },
+    { kind: 'exact', path: MEMORY_API.conflictReview, handler: conflictReviewHandler },
   ];
 }
 

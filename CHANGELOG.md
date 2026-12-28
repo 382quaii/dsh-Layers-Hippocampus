@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.19.1] — 2026-12-29
+
+**P2 M1 人工冲突复核：账本 + 面板「复核」tab + 确认后复用 quarantine。**
+
+- 新 `src/conflictReview.js`：`ConflictReviewLedger`（`state/conflict_review.json`）记录候选对
+  `{key,a,b,aHash,bHash,similarity,reasons,state:pending|rejected|resolved,humanVerdict,resolvedWrong,firstSeenAt,lastSeenAt}`；
+  - 同一内容 hash 的已驳回对重扫后保持 rejected；**内容 hash 变化自动重置 pending** 并清掉旧裁决；
+  - `scanConflictReview` ≤40 对，同 `memory_admin conflicts` 的扫描过滤（排除 quarantined/superseded）；
+- 面板新增 **「复核」tab**（`ConflictReviewPanel`）：五个筛选（待复核/已驳回/已解决/全部）+「扫描全库」；
+  每对并排显示 A/B 片段、时间、标签、相似度/信号；按钮：
+  - `A 说错了（标错）` / `B 说错了（标错）` → 复用 trust ledger quarantine（旧事件无 ledger 记录时先记 provenance=unrecorded），pair 标 resolved + resolvedWrong；
+  - `不是矛盾` → rejected（以后不再出现在待复核）；`恢复待复核` → pending；
+  - 不自动改 trust；LLM 预审（p2-4）仍未做。
+- 新路由 `GET/POST /api/hippocampus/conflict-review`：GET list（?state=）；POST `scan|reject|reopen|apply|`；
+  路由数 18→19，相关断言/数组同步；
+- 测试：新增 `v11115` 三条（账本/哈希重置/接线）；全套 **1138/1138**。
+
 ## [1.19.0] — 2026-12-28
 
 **p5-abstain 保守版：evidence-support hint（有命中≠有答案，先标注不删）。**

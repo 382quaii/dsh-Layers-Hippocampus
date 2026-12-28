@@ -172,6 +172,7 @@
         ingestSession: '/api/hippocampus/ingest-session',
         ingestSessions: '/api/hippocampus/ingest-sessions',
         work: '/api/hippocampus/work',
+        conflictReview: '/api/hippocampus/conflict-review',
         // v1.7.4: recent recall/capture events, used only to light up the graph.
         activity: '/api/hippocampus/activity',
       };
@@ -2958,7 +2959,122 @@
       }
 
       // v1.17.1 — work mode switch + task dossier display/edit (L0 outline).
-      function WorkModeCard({ sessionId }) {
+      // v1.19.1 (P2 M1) — human conflict-review list: heuristic candidates only; human decides.
+function ConflictReviewPanel() {
+  const [view, setView] = React.useState({ counts: null, pairs: [] });
+  const [filter, setFilter] = React.useState('pending');
+  const [busy, setBusy] = React.useState(false);
+  const [msg, setMsg] = React.useState('');
+
+  const refresh = React.useCallback((nextFilter) => {
+    fetch(API.conflictReview + '?state=' + encodeURIComponent(nextFilter || filter))
+      .then((r) => r.json())
+      .then((b) => {
+        if (b && b.ok) { setView(b); setMsg(''); }
+        else setMsg('读取失败：' + ((b && b.error && b.error.code) || '?'));
+      })
+      .catch(() => setMsg('读取失败'));
+  }, [filter]);
+
+  React.useEffect(() => { refresh(filter); }, [filter]);
+
+  const act = (body, okText) => {
+    if (busy) return;
+    setBusy(true);
+    setMsg('');
+    fetch(API.conflictReview, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then((r) => r.json())
+      .then((b) => {
+        if (!b || !b.ok) {
+          setMsg('操作失败：' + ((b && b.error && (b.error.code || b.error.message)) || '?'));
+          return;
+        }
+        if (okText) setMsg(okText);
+        refresh(filter);
+      })
+      .catch(() => setMsg('操作失败'))
+      .finally(() => setBusy(false));
+  };
+
+  const counts = view.counts || { pending: 0, rejected: 0, resolved: 0, total: 0 };
+  const labels = { pending: '待复核', rejected: '已驳回', resolved: '已解决', all: '全部' };
+  return h(
+    'div',
+    { style: { ...cardStyle, marginBottom: 'var(--mem-3)' } },
+    h('div', { style: { fontSize: 'var(--mem-fs-body)', fontWeight: 600 } }, '冲突复核'),
+    h(
+      'div',
+      { style: { ...bodyMutedStyle, marginBottom: 'var(--mem-3)' } },
+      '本地词面启发式只列候选，不会自动标错。确认哪条说错了 → 把它标错（quarantine，不删原文）；「不是矛盾」→ 以后不再问这条。',
+    ),
+    h(
+      'div',
+      { style: { display: 'flex', gap: 'var(--mem-3)', flexWrap: 'wrap', alignItems: 'center', marginBottom: 'var(--mem-3)' } },
+      h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'scan' }, '扫描完成') }, '扫描全库'),
+      ...['pending', 'rejected', 'resolved', 'all'].map((f) =>
+        h(
+          'button',
+          {
+            key: f,
+            type: 'button',
+            style: { ...smallButtonStyle, ...(filter === f ? { borderColor: palette.accent, color: palette.accent } : {}) },
+            onClick: () => setFilter(f),
+          },
+          labels[f] + ' ' + (f === 'all' ? (counts.total || 0) : (counts[f] || 0)),
+        ),
+      ),
+      msg ? h('span', { style: bodyMutedStyle }, msg) : null,
+    ),
+    (view.pairs || []).length === 0
+      ? h('div', { style: bodyMutedStyle }, filter === 'pending' ? '没有待复核的候选（点「扫描全库」生成）' : '无记录')
+      : view.pairs.map((pair) =>
+          h(
+            'div',
+            { key: pair.key, style: { borderTop: `1px solid ${palette.border}`, paddingTop: 'var(--mem-3)', marginTop: 'var(--mem-3)' } },
+            h(
+              'div',
+              { style: { fontSize: 'var(--mem-fs-sm)', color: palette.muted } },
+              `相似度 ${Number(pair.similarity || 0).toFixed(2)} · 信号 ${(pair.reasons || []).join(', ') || '数字不同'} · ${pair.state}${pair.resolvedWrong ? ' · 已标错 ' + String(pair.resolvedWrong).slice(0, 12) : ''}`,
+            ),
+            ...['a', 'b'].map((side) =>
+              h(
+                'div',
+                { key: side, style: { marginTop: 'var(--mem-2)' } },
+                h(
+                  'div',
+                  { style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted } },
+                  `${side.toUpperCase()} · ${String(pair[side].eventId).slice(0, 12)} · ${pair[side].eventTime ? new Date(pair[side].eventTime).toLocaleString() : '—'}`,
+                ),
+                h('div', { style: { fontSize: 'var(--mem-fs-body)' } }, pair[side].snippet),
+                h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted } }, (pair[side].tags || []).join(' ') || '无标签'),
+              ),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 'var(--mem-3)', flexWrap: 'wrap', marginTop: 'var(--mem-3)' } },
+              pair.state === 'pending'
+                ? h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'apply', key: pair.key, wrongEventId: pair.a.eventId }, '已把 A 标错') }, 'A 说错了（标错）')
+                : null,
+              pair.state === 'pending'
+                ? h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'apply', key: pair.key, wrongEventId: pair.b.eventId }, '已把 B 标错') }, 'B 说错了（标错）')
+                : null,
+              pair.state === 'pending'
+                ? h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'reject', key: pair.key }, '已驳回（以后不再出现）') }, '不是矛盾')
+                : null,
+              pair.state === 'rejected'
+                ? h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'reopen', key: pair.key }, '已恢复待复核') }, '恢复待复核')
+                : null,
+            ),
+          ),
+        ),
+  );
+}
+
+function WorkModeCard({ sessionId }) {
         const [state, setState] = React.useState(null);
         const [draft, setDraft] = React.useState({});
         const [editing, setEditing] = React.useState(false);
@@ -3341,6 +3457,7 @@
               { id: 'overview', label: '总览' },
               { id: 'graph', label: '图谱' },
               { id: 'memories', label: '记忆' },
+              { id: 'conflicts', label: '复核' },
             ].map((tab) =>
               h(
                 'button',
@@ -3631,6 +3748,11 @@
                 })
               : null,
           ),
+          ),
+          h(
+            'div',
+            { 'data-panel-tab': 'conflicts', style: { display: panelTab === 'conflicts' ? 'block' : 'none' } },
+            h(ConflictReviewPanel),
           ),
           h(
             'div',
