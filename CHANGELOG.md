@@ -4,6 +4,18 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.19.2] — 2026-12-29
+
+**冲突复核降噪：L2「经验·tag」摘要不再进候选；只有数字差异的候选降为「弱候选」不占默认清单。**
+
+- `scanGlobalConflicts`：
+  - 跳过 `经验·` / `经验:` / `L2经验合并` 开头的 L2 合并摘要（同一正文换了 tag 标题，相似度 0.85 但同源非矛盾）；
+  - 候选新增 `strength: 'strong'|'weak'`：仅 `number-mismatch` → weak；含 negation / antonym → strong；
+- 账本同步存 `strength`；view `state=pending` 只返回 strong（默认「待复核」），weak 归到新「弱候选」筛选（`?state=weak`），已驳回/已解决/all 不变；
+- 数据：清理 12 条 L2 摘要 pending 噪声；剩余 24 条弱候选（周报模板、crash log 路径等数字差异）留在「弱候选」；
+- UI：「复核」新增 `弱候选 N` 按钮；默认待复核只显示强信号；
+- 测试：新增 `v11116` 两条；全套 **1140/1140**。
+
 ## [1.19.1] — 2026-12-29
 
 **P2 M1 人工冲突复核：账本 + 面板「复核」tab + 确认后复用 quarantine。**

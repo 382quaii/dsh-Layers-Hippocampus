@@ -57,6 +57,10 @@ export function scanGlobalConflicts(episodes, { minSimilarity = 0.35, minShared 
     const c0 = ep.content.trim();
     if (/^\[System[:：]/i.test(c0) || /^<system-reminder>/i.test(c0) || /^\[Slimmed\]/i.test(c0) || /^\[Memory Index\]/i.test(c0)) continue;
     if (/^交接摘要\s*\(/.test(c0)) continue; // handoff headers differ only by token counters — not conflicts
+    // v1.19.2: L2 "经验·<tag>" merged summaries repeat the same body under different tag
+    // headings. They look 0.85 similar to each other but are the same source restated, not
+    // a contradiction — and comparing them only produces number-mismatch noise.
+    if (/^(经验·|经验:|L2经验合并)/.test(c0)) continue;
     const terms = conflictTerms(ep.content);
     if (terms.size < 4) continue;
     docs.push({ ep, terms });
@@ -99,12 +103,16 @@ export function scanGlobalConflicts(episodes, { minSimilarity = 0.35, minShared 
     if (na.size > 0 && nb.size > 0 && [...na].sort().join(',') !== [...nb].sort().join(',')) reasons.push('number-mismatch');
     if (antonymSignal(a.ep.content, b.ep.content)) reasons.push('antonym');
     if (reasons.length === 0) continue;
+    // v1.19.2: number-mismatch-only candidates are mostly dates/paths/template copies
+    // (weekly reports, crash-log pointers). Keep them out of the default review queue.
+    const strong = reasons.some((r) => r === 'negation' || r === 'antonym');
     candidates.push({
       a: { eventId: a.ep.event_id, snippet: a.ep.content.replace(/\s+/g, ' ').slice(0, 120), eventTime: a.ep.event_time ?? null },
       b: { eventId: b.ep.event_id, snippet: b.ep.content.replace(/\s+/g, ' ').slice(0, 120), eventTime: b.ep.event_time ?? null },
       similarity,
       sharedTerms: common,
       reasons,
+      strength: strong ? 'strong' : 'weak',
     });
   }
   candidates.sort((x, y) => y.similarity - x.similarity || y.sharedTerms - x.sharedTerms);

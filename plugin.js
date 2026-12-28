@@ -114,7 +114,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.19.1',
+  version: '1.19.2',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -5969,19 +5969,30 @@ function conflictReviewView(runtime, { state = 'pending' } = {}) {
     };
   };
   const all = ledger.list().sort((x, y) => (y.lastSeenAt ?? 0) - (x.lastSeenAt ?? 0));
+  // v1.19.2: number-mismatch-only ("weak") candidates stay recorded but do not crowd the
+  // default review queue; the panel has a separate 「弱候选」 filter for them.
+  const strengthOf = (p) => p.strength ?? ((p.reasons ?? []).some((r) => r === 'negation' || r === 'antonym') ? 'strong' : 'weak');
+  const counts = ledger.counts();
+  counts.strong = all.filter((p) => p.state === 'pending' && strengthOf(p) === 'strong').length;
+  counts.weak = all.filter((p) => p.state === 'pending' && strengthOf(p) === 'weak').length;
   const pairs = all
-    .filter((p) => state === 'all' || p.state === state)
+    .filter((p) => state === 'all'
+      ? true
+      : state === 'pending' ? p.state === 'pending' && strengthOf(p) === 'strong'
+        : state === 'weak' ? p.state === 'pending' && strengthOf(p) === 'weak'
+          : p.state === state)
     .map((p) => ({
       key: p.key,
       a: brief(p.a), b: brief(p.b),
       similarity: p.similarity ?? null,
       reasons: p.reasons ?? [],
+      strength: strengthOf(p),
       state: p.state,
       humanVerdict: p.humanVerdict ?? null,
       resolvedWrong: p.resolvedWrong ?? null,
       lastSeenAt: p.lastSeenAt ?? null,
     }));
-  return { counts: ledger.counts(), pairs };
+  return { counts, pairs };
 }
 
 function scanConflictReview(runtime, { limit = 40 } = {}) {

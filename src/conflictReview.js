@@ -77,11 +77,12 @@ export class ConflictReviewLedger {
       const aHash = contentFingerprint(aContent);
       const bHash = contentFingerprint(bContent);
       const prev = doc.pairs[key];
+      const strength = c.strength ?? ((c.reasons || []).some((r) => r === 'negation' || r === 'antonym') ? 'strong' : 'weak');
       if (!prev) {
         doc.pairs[key] = {
           key, a: aId, b: bId, aHash, bHash,
           similarity: c.similarity ?? null, reasons: c.reasons ?? [], sharedTerms: c.sharedTerms ?? null,
-          state: 'pending', firstSeenAt: now, lastSeenAt: now,
+          strength, state: 'pending', firstSeenAt: now, lastSeenAt: now,
         };
         added += 1;
         continue;
@@ -97,6 +98,7 @@ export class ConflictReviewLedger {
       prev.similarity = c.similarity ?? prev.similarity;
       prev.reasons = c.reasons ?? prev.reasons;
       prev.sharedTerms = c.sharedTerms ?? prev.sharedTerms;
+      prev.strength = strength;
       prev.lastSeenAt = now;
     }
     this._save();

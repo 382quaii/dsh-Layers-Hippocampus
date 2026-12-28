@@ -3001,7 +3001,7 @@ function ConflictReviewPanel() {
   };
 
   const counts = view.counts || { pending: 0, rejected: 0, resolved: 0, total: 0 };
-  const labels = { pending: '待复核', rejected: '已驳回', resolved: '已解决', all: '全部' };
+  const labels = { pending: '待复核', weak: '弱候选', rejected: '已驳回', resolved: '已解决', all: '全部' };
   return h(
     'div',
     { style: { ...cardStyle, marginBottom: 'var(--mem-3)' } },
@@ -3015,7 +3015,7 @@ function ConflictReviewPanel() {
       'div',
       { style: { display: 'flex', gap: 'var(--mem-3)', flexWrap: 'wrap', alignItems: 'center', marginBottom: 'var(--mem-3)' } },
       h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'scan' }, '扫描完成') }, '扫描全库'),
-      ...['pending', 'rejected', 'resolved', 'all'].map((f) =>
+      ...['pending', 'weak', 'rejected', 'resolved', 'all'].map((f) =>
         h(
           'button',
           {
@@ -3024,13 +3024,13 @@ function ConflictReviewPanel() {
             style: { ...smallButtonStyle, ...(filter === f ? { borderColor: palette.accent, color: palette.accent } : {}) },
             onClick: () => setFilter(f),
           },
-          labels[f] + ' ' + (f === 'all' ? (counts.total || 0) : (counts[f] || 0)),
+          labels[f] + ' ' + (f === 'all' ? (counts.total || 0) : f === 'pending' ? (counts.strong || 0) : f === 'weak' ? (counts.weak || 0) : (counts[f] || 0)),
         ),
       ),
       msg ? h('span', { style: bodyMutedStyle }, msg) : null,
     ),
     (view.pairs || []).length === 0
-      ? h('div', { style: bodyMutedStyle }, filter === 'pending' ? '没有待复核的候选（点「扫描全库」生成）' : '无记录')
+      ? h('div', { style: bodyMutedStyle }, filter === 'pending' ? '没有待复核的强信号候选（点「扫描全库」生成）；只有数字不同的弱候选在「弱候选」里' : '无记录')
       : view.pairs.map((pair) =>
           h(
             'div',
