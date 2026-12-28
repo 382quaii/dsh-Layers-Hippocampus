@@ -129,6 +129,28 @@ const CJK_RUN = /[\u4e00-\u9fff]{1,}/g;
 /** v1.11.26: below this best lexical match a text query is honestly answered with no hits. */
 export const NO_MATCH_LEXICAL_FLOOR = 0.3;
 
+/**
+ * v1.19.0 (p5-abstain, conservative): evidence-support hint for queries that carry
+ * explicit latin/number anchors (version, path, code, error name). If none of those
+ * anchors is found in the returned hits, the hits are likely only theme-overlap
+ * noise — flag them as low confidence instead of silently pretending they answer.
+ * NEVER drops hits and NEVER sets noMatch; callers may still read the candidates.
+ */
+export function assessEvidenceSupport(queryText, hitContents = []) {
+  const anchors = [...new Set((String(queryText || '').match(/[A-Za-z0-9]{2,}/g) || []).map((a) => a.toLowerCase()))];
+  if (anchors.length === 0) return null;
+  const squeeze = (s) => String(s || '').toLowerCase().replace(/[_\-\/.:\s]+/g, '');
+  const haystack = hitContents.map(squeeze).join(' ');
+  const matched = anchors.filter((anchor) => haystack.includes(squeeze(anchor)));
+  const missing = anchors.filter((anchor) => !matched.includes(anchor));
+  return {
+    anchors,
+    matched,
+    missing,
+    lowSupport: missing.length > 0,
+  };
+}
+
 /** v1.11.27: query-side matching spec version (bigram + adjacency + honest empty). */
 export const RETRIEVAL_SPEC = 2;
 
@@ -944,12 +966,25 @@ export function recall({
 
   if (hits.length === 0) base.notes.push('no-candidates');
 
+  // v1.19.0 (p5-abstain): conservative evidence-support hint. Hits stay intact;
+  // only flag + annotate so the model can treat them as weak leads.
+  let evidenceSupport = null;
+  if (text.length > 0 && hits.length > 0) {
+    const hitContents = hits.map((hit) => eventById.get(hit.eventId)?.content ?? '');
+    evidenceSupport = assessEvidenceSupport(text, hitContents);
+    if (evidenceSupport?.lowSupport) {
+      base.notes.push(`low-support:missing-anchor:${evidenceSupport.missing.join(',')}`);
+    }
+  }
+
   return {
     ...base,
     mode,
     degradedReason,
     hits,
     ...(text.length > 0 ? { noMatch } : {}),
+    ...(evidenceSupport ? { evidenceSupport } : {}),
+    ...(evidenceSupport?.lowSupport ? { needsMoreEvidence: true } : {}),
     semantic: semanticHits,
     tempSemantic: tempHits,
     oversizedTagHints,

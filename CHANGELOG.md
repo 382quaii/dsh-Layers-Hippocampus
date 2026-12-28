@@ -4,6 +4,22 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.19.0] — 2026-12-28
+
+**p5-abstain 保守版：evidence-support hint（有命中≠有答案，先标注不删）。**
+
+- `assessEvidenceSupport(queryText, hitContents)`：提取查询里的拉丁/数字锚点（版本号、路径、报错名、参数名）
+  并在命中内容中做归一化子串匹配（小写、去 `_ - / . :` 空白，`budgetRatio` 可匹配 `DEFAULT_BUDGET_RATIO`）；
+- 有锚点但**并非全部被 top-k 命中覆盖** → 设 `needsMoreEvidence: true` + `evidenceSupport:{anchors,matched,missing,lowSupport}`
+  + notes `low-support:missing-anchor:...`；**不删 hits、不改 noMatch、不降分数**；
+- 纯中文查询（无锚点）返回 null，不受影响；只在 text 查询且 hits>0 时计算；
+- 三组沙盒回归（临时 dataDir）：
+  - AgentSoul T4 Golden 80：**负例 flags 13/16，正例 0/64 误报**（三句纯中文负例 Q-AB-01/02/16 尚未覆盖）；
+    Recall@5 仍 64/64，MRR 不变，hits 全保留；
+  - P13 自己的 30 条真实口语查询：recall@5 仍 **60%（18/30）**，flags **0/30**（无误报）；
+  - 全量测试 **1135/1135**（新增 `v11114` 四条）。
+- 已知局限：这是「有英文/数字锚点却没命中」的窄守卫，不是通用语义拒答；下一步看是否用真实回放集补阈值。
+
 ## [1.18.16] — 2026-12-25
 
 **P1-4：面板高级模式显示来源/可信度 + 记错了/恢复（默认隐藏，简单模式不受影响）。**
