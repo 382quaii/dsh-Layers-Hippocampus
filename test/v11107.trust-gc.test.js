@@ -74,5 +74,5 @@ test('v11107 plugin exposes memory_admin action=trust_gc calling archiveStale', 
   const plugin = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
   assert.match(plugin, /action === 'trust_gc'/);
   assert.match(plugin, /gcLedger\.archiveStale\(\{ now: runtime\.memory\.clock\?\.now\?\.\(\) \?\? Date\.now\(\) \}\)/);
-  assert.match(plugin, /'topics', 'trust_gc'\]/);
+  assert.match(plugin, /'topics', 'trust_gc'(?:, 'healthreport', 'export_portable')?\]/);
 });

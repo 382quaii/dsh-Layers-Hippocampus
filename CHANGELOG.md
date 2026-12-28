@@ -4,6 +4,23 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.20.1] — 2026-12-28
+
+**P5-3 工作模式只读红盾 + P7 四项（claimKind / whyMatched / healthreport / export_portable）。**
+
+- **p5-guard**：`src/workGuard.js` — 会话存在工作模式档案时，`write/edit/apply_patch/...` 等写文件工具被单调
+  guard 拒绝（「工作模式只读」）；`read`、`memory_*` 和别的会话不受影响；查不到 session 或任何异常一律放行。
+  与 hard lesson 红盾同一回调，hard lesson 先判。
+- **p7-claimkind**：`memory_remember` 新增 `claim_kind: fact|statement|hypothesis|fiction|unclassified`（存 trust sidecar）；
+  `hypothesis/fiction` 默认不注入（notes `non-fact-filtered:N`），`memory_recall({include_non_fact:true})` 可查；trust.claimKind 暴露。谓词不改 provenance，两个维度独立。
+- **p7-evidence**：每条命中加 `whyMatched`（anchor:… / text:N% / tag:… / pinned / monthly / association / reinforced）；
+  原句证据已有 `windowText/charStart/charEnd`（P13.3），不重复存一份正文。
+- **p7-healthreport**：`memory_admin action="healthreport"` → 一页只读清单：索引体检 issues、冲突复核待处理、
+  已标错、待复核、孤立 trust 条目、假设/虚构计数等。
+- **p7-portable**：`memory_admin action="export_portable"`（`format:"jsonl"|"markdown"`）→ 可带走的纯文本导出，
+  含 content/tags/provenance/status/claimKind；不引入向量库。
+- 测试：`v11121` 四条；全套 **1153/1153**。
+
 ## [1.20.0] — 2026-12-28
 
 **P6 召回质量三项：exact anchor 命中置顶 + RRF 硬命中锁 + 查询约束严格短路。**

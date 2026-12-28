@@ -80,7 +80,7 @@ test('v11104 TTL: expired memories are no longer injected (record kept for audit
 
 test('v11104 plugin passes sessionId into applyToRecall and exposes scope/ttl_days args', () => {
   const plugin = fs.readFileSync(new URL('../plugin.js', import.meta.url), 'utf8');
-  assert.match(plugin, /trustLedger\.applyToRecall\(result, \{ sessionId: args\.__sourceSession \?\? null \}\)/);
+  assert.match(plugin, /trustLedger\.applyToRecall\(result, \{ sessionId: args\.__sourceSession \?\? null(?:, includeNonFact: args\.include_non_fact === true)? \}\)/);
   assert.match(plugin, /scope: \{ type: 'string', enum: \['global', 'session'\]/);
   assert.match(plugin, /ttl_days: \{ type: 'number'/);
   assert.match(plugin, /scopeRef: sourceSession/);

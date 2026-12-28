@@ -168,7 +168,7 @@ export class TrustLedger {
   }
 
   /** Record (or update) provenance for a freshly appended episode. Returns the entry or null. */
-  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts, derivedFrom, content, scope, scopeRef, ttlDays } = {}) {
+  record(eventId, { provenance, source, anchors, verified, subject, contentHash, deadEnd, attempts, derivedFrom, content, scope, scopeRef, ttlDays, claimKind } = {}) {
     const id = String(eventId ?? '');
     if (!id) return null;
     const prov = normaliseProvenance(provenance) ?? 'unverified';
@@ -184,6 +184,10 @@ export class TrustLedger {
       updatedAt: now,
     };
     // v1.18.4: last time someone actually verified it (verified=true declaration).
+    const claim = ['fact', 'statement', 'hypothesis', 'fiction'].includes(String(claimKind || '').toLowerCase())
+      ? String(claimKind).toLowerCase()
+      : (had?.claimKind ?? null);
+    if (claim) entry.claimKind = claim;
     if (verified === true) entry.lastConfirmedAt = now;
     else if (had?.lastConfirmedAt) entry.lastConfirmedAt = had.lastConfirmedAt;
     if (had?.supersededBy) entry.supersededBy = had.supersededBy;
@@ -339,18 +343,25 @@ export class TrustLedger {
    * Mutates a recall result: filters superseded/quarantined hits and annotates
    * the rest with a compact trust summary. Returns counts.
    */
-  applyToRecall(result, { sessionId = null } = {}) {
+  applyToRecall(result, { sessionId = null, includeNonFact = false } = {}) {
     const initial = Array.isArray(result?.hits) ? result.hits.length : 0;
     let conflicts = 0;
     let deadEnds = 0;
     let scopeFiltered = 0;
     let expired = 0;
+    let nonFactFiltered = 0;
     if (Array.isArray(result?.hits)) {
       const kept = [];
       const nowClock = this.clock();
       for (const hit of result.hits) {
         const entry = this.get(hit?.eventId);
         if (entry && (entry.status === 'superseded' || entry.status === 'quarantined')) continue;
+        // v1.20.1 (P7-claimkind): hypotheses and fiction are not facts; default recall
+        // skips them (audit remains). include_non_fact=true returns them for inspection.
+        if (!includeNonFact && (entry?.claimKind === 'hypothesis' || entry?.claimKind === 'fiction')) {
+          nonFactFiltered += 1;
+          continue;
+        }
         // v1.18.7 (P1-7): a session-scoped discovery is only visible in the session that made it.
         if (entry?.scope === 'session' && entry.scopeRef !== sessionId) { scopeFiltered += 1; continue; }
         // v1.18.7: TTL expiry — keep the audit record, stop injecting it as fact.
@@ -377,6 +388,7 @@ export class TrustLedger {
           ...(Array.isArray(entry?.attempts) ? { attempts: entry.attempts } : {}),
           ...(Array.isArray(entry?.derivedFrom) ? { derivedFrom: entry.derivedFrom } : {}),
           ...(entry?.anchorCheck ? { anchorCheck: entry.anchorCheck } : {}),
+          ...(entry?.claimKind && entry.claimKind !== 'unclassified' ? { claimKind: entry.claimKind } : {}),
         };
         hit.trust = slim;
         if (hit.trust.conflict === true) conflicts += 1;
@@ -404,6 +416,10 @@ export class TrustLedger {
     if (expired > 0) {
       result.expired = expired;
       result.notes = [...(result.notes ?? []), `expired:${expired}`];
+    }
+    if (nonFactFiltered > 0) {
+      result.nonFactFiltered = nonFactFiltered;
+      result.notes = [...(result.notes ?? []), `non-fact-filtered:${nonFactFiltered}`];
     }
     if ((initial > 0) && (result?.hits?.length ?? 0) === 0 && result.noMatch !== true) {
       result.noMatch = true;

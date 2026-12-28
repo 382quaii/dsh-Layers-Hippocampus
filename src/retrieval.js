@@ -188,6 +188,22 @@ export function anchorMatches(anchors, content) {
   return anchors.filter((anchor) => haystack.includes(squeeze(anchor)));
 }
 
+/**
+ * v1.20.1 (P7-evidence): why did this hit match? Compact reasons derived from the
+ * signals actually used for ranking (not a new scorer, no model).
+ */
+export function explainHit(hit) {
+  const reasons = [];
+  if (Array.isArray(hit?.exactAnchors) && hit.exactAnchors.length > 0) reasons.push(`anchor:${hit.exactAnchors.join(',')}`);
+  if (typeof hit?.lexical === 'number' && hit.lexical > 0) reasons.push(`text:${Math.round(hit.lexical * 100)}%`);
+  if ((hit?.tagAffinity ?? 0) > 1.001) reasons.push(`tag:${Number(hit.tagAffinity).toFixed(2)}`);
+  if (hit?.pinned === true) reasons.push('pinned');
+  if (hit?.monthly === true) reasons.push('monthly');
+  if (hit?.association) reasons.push('association');
+  if (hit?.reinforcementCount > 0) reasons.push(`reinforced:${hit.reinforcementCount}`);
+  return reasons.length > 0 ? reasons : ['salience'];
+}
+
 const NEGATION_CONSTRAINT_RE = /(?:不是|不要|不能|禁止|无需|没有|并非|≠|!=|\bnot\b|\bnever\b|\bwithout\b|\bavoid\b|\bexcept\b)/i;
 
 /**
@@ -1039,6 +1055,7 @@ export function recall({
     const lexicalOnly = ordered.filter((hit) => (hit.lexical ?? 0) > 0 || hit.pinned === true);
     if (lexicalOnly.length > 0) ordered = lexicalOnly;
   }
+  ordered = ordered.map((hit) => ({ ...hit, whyMatched: explainHit(hit) }));
   const hits = ordered.slice(0, topK).map((hit) => ({
     ...hit,
     score: round(hit.score, 6),

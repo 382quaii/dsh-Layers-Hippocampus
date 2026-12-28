@@ -60,6 +60,7 @@ import { decideOwnership, OWNERSHIP_MODE } from './src/context/ownership.js';
 import { probeContextPeers } from './src/context/peerProbe.js';
 import { attachmentEpisodesFrom } from './src/attachments.js';
 import { evaluateHardLessonGate } from './src/lessonGate.js';
+import { evaluateWorkModeReadOnly } from './src/workGuard.js';
 import { parseRecallQuery } from './src/querySyntax.js';
 import { relaxationPlan } from './src/queryRelax.js';
 import { contextualQuery } from './src/contextualQuery.js';
@@ -114,7 +115,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.20.0',
+  version: '1.20.1',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -4302,6 +4303,7 @@ export async function apply(ctx, rawConfig = {}) {
           derived_from: { type: 'array', items: { type: 'string' }, description: 'eventIds this memory was derived from. When a parent is superseded, all descendants become needs_recheck.' },
           scope: { type: 'string', enum: ['global', 'session'], description: 'Visibility: global (default) or session (only the calling session). Draft provenance asr/ocr/assistant_guess/inference defaults to session when scope is omitted.' },
           ttl_days: { type: 'number', description: 'Optional TTL in days; expired memories are no longer injected (the record stays for audit).' },
+          claim_kind: { type: 'string', enum: ["fact", "statement", "hypothesis", "fiction", "unclassified"], description: "What kind of claim this is: fact (verified reality), statement (someone said it), hypothesis (speculation), fiction (roleplay/story). Hypotheses and fiction are NOT injected as facts by default (inspect with include_non_fact). Default unclassified." },
           media_url: {
             type: 'string',
             description:
@@ -4417,6 +4419,7 @@ export async function apply(ctx, rawConfig = {}) {
               'PHYSICALLY excluded and only a count appears in notes (sensitive-withheld:N). ' +
               'Only pass this when the user has explicitly asked you to handle the secret.',
           },
+          include_non_fact: { type: 'boolean', description: 'Return hypothesis/fiction claim hits too (default false: they are filtered as non-fact; notes say non-fact-filtered:N).' },
           include_secret: {
             type: 'boolean',
             description:
@@ -4576,7 +4579,7 @@ export async function apply(ctx, rawConfig = {}) {
             // remaining hits carry a small trust {provenance, verified, status, needsRecheck}.
             try {
               const trustLedger = trustLedgerFor(runtime);
-              if (trustLedger) trustLedger.applyToRecall(result, { sessionId: args.__sourceSession ?? null });
+              if (trustLedger) trustLedger.applyToRecall(result, { sessionId: args.__sourceSession ?? null, includeNonFact: args.include_non_fact === true });
             } catch { /* trust sidecar is advisory */ }
             runtime.recordToolCall({
               landed: (result.hits ?? []).length > 0 || (result.ghostHints ?? []).length > 0,
@@ -5012,7 +5015,7 @@ export async function apply(ctx, rawConfig = {}) {
         parameters: {
           action: {
             type: 'string',
-            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc'],
+            enum: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc', 'healthreport', 'export_portable'],
             description: 'What to do',
             required: true,
           },
@@ -5038,12 +5041,80 @@ export async function apply(ctx, rawConfig = {}) {
         execute: async (args = {}) => {
           try {
             const action = args.action;
-            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc'].includes(action)) {
+            if (!['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc', 'healthreport', 'export_portable'].includes(action)) {
               return errorJson(
                 new MemoryError(ErrorCodes.INVALID_INPUT, `unknown admin action: ${JSON.stringify(action)}`, {
-                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc'],
+                  allowed: ['status', 'maintain', 'active_tags', 'semantic', 'active_task', 'reviews', 'pending_deletes', 'reset_session', 'health', 'export_7z', 'quarantine', 'restore', 'conflicts', 'topics', 'trust_gc', 'healthreport', 'export_portable'],
                 }),
               );
+            }
+            // v1.20.1 (P7-healthreport): one-page read-only health summary.
+            if (action === 'healthreport') {
+              if (runtime.phase !== 'ready') return errorJson(runtime.notReady('healthreport'));
+              let indexHealth = null;
+              try { indexHealth = runtime.memory.checkIndexHealth(); } catch { /* optional */ }
+              let episodes = [];
+              try { episodes = readEpisodesFromLog(runtime.memory.paths.log); } catch { /* optional */ }
+              const episodeIds = new Set(episodes.map((ep) => ep.event_id));
+              const ledger = trustLedgerFor(runtime);
+              const entries = ledger ? Object.entries(ledger.entries()) : [];
+              const trust = { total: entries.length, active: 0, quarantined: 0, superseded: 0, needsRecheck: 0, conflict: 0, deadEnd: 0, orphan: 0 };
+              const claims = { fact: 0, statement: 0, hypothesis: 0, fiction: 0 };
+              for (const [id, e] of entries) {
+                if (e?.status === 'quarantined') trust.quarantined += 1;
+                else if (e?.status === 'superseded') trust.superseded += 1;
+                else if (e?.status === 'needs_recheck') trust.needsRecheck += 1;
+                else trust.active += 1;
+                if (e?.conflict === true) trust.conflict += 1;
+                if (e?.deadEnd === true) trust.deadEnd += 1;
+                if (e && e.status !== 'superseded' && !episodeIds.has(id)) trust.orphan += 1;
+                if (e?.claimKind && claims[e.claimKind] !== undefined) claims[e.claimKind] += 1;
+              }
+              const review = conflictReviewView(runtime, { state: 'all' }).counts;
+              let pendingDeletes = null;
+              try {
+                const st = runtime.memory.pendingDeletes?.status?.(runtime.memory.clock?.now?.() ?? Date.now());
+                if (Array.isArray(st?.pending)) pendingDeletes = st.pending.length;
+                else if (Array.isArray(st)) pendingDeletes = st.length;
+              } catch { /* optional */ }
+              const issues = Array.isArray(indexHealth?.issues) ? indexHealth.issues.length : 0;
+              const checklist = [
+                { id: 'index', label: '索引体检', count: issues, level: issues > 0 ? 'warn' : 'ok', hint: '需要看 issues 详情：memory_admin health' },
+                { id: 'conflict-review', label: '冲突复核待处理', count: review.pending ?? 0, level: (review.pending ?? 0) > 0 ? 'info' : 'ok', hint: '面板 → 复核' },
+                { id: 'quarantined', label: '已标错（不注入）', count: trust.quarantined, level: 'info', hint: '可在高级面板恢复' },
+                { id: 'needs-recheck', label: '待复核', count: trust.needsRecheck, level: trust.needsRecheck > 0 ? 'warn' : 'ok' },
+                { id: 'orphan', label: '孤立 trust 条目（原文不在当前日志）', count: trust.orphan, level: trust.orphan > 0 ? 'warn' : 'ok' },
+                { id: 'non-fact', label: '假设/虚构声明', count: (claims.hypothesis ?? 0) + (claims.fiction ?? 0), level: 'info', hint: '默认不注入；include_non_fact 可查' },
+              ];
+              return JSON.stringify({ ok: true, generatedAt: Date.now(), episodes: episodes.length, index: indexHealth ? { ok: indexHealth.ok, issues } : null, trust, claims, conflictReview: review, pendingDeletes, checklist });
+            }
+            // v1.20.1 (P7-portable): human-readable take-away export (JSONL or Markdown).
+            if (action === 'export_portable') {
+              if (runtime.phase !== 'ready') return errorJson(runtime.notReady('export_portable'));
+              const format = args.format === 'markdown' ? 'markdown' : 'jsonl';
+              const episodes = readEpisodesFromLog(runtime.memory.paths.log);
+              const ledger = trustLedgerFor(runtime);
+              const rows = episodes.map((ep) => {
+                const tr = ledger?.get(ep.event_id) ?? null;
+                return {
+                  eventId: ep.event_id, eventTime: ep.event_time ?? null, content: ep.content,
+                  tags: Array.isArray(ep.tags) ? ep.tags : [],
+                  provenance: tr?.provenance ?? 'unrecorded', status: tr?.status ?? 'active',
+                  ...(tr?.claimKind ? { claimKind: tr.claimKind } : {}),
+                  ...(tr?.source ? { source: tr.source } : {}),
+                };
+              });
+              let content;
+              if (format === 'markdown') {
+                const parts = ['# 海马体记忆导出', '', '- 导出时间: ' + new Date().toISOString(), '- 共 ' + rows.length + ' 条', ''];
+                for (const r of rows) {
+                  parts.push('## ' + (r.eventTime || '未知时间') + ' · ' + r.eventId, '', r.content, '', '标签: ' + (r.tags.join(', ') || '—') + ' · 来源: ' + r.provenance + ' · 状态: ' + r.status, '');
+                }
+                content = parts.join('\n');
+              } else {
+                content = rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : '');
+              }
+              return JSON.stringify({ ok: true, format, count: rows.length, content });
             }
             if (action === 'trust_gc') {
               if (runtime.phase !== 'ready') return errorJson(runtime.notReady('trust_gc'));
@@ -5820,7 +5891,10 @@ export async function apply(ctx, rawConfig = {}) {
         ctx.tools.guard((execution) => {
           try {
             // `memory` is not in this closure — runtime.memory is.
-            return evaluateHardLessonGate(execution, runtime.memory.hardLessonTags());
+            const lessonReason = evaluateHardLessonGate(execution, runtime.memory.hardLessonTags());
+            if (lessonReason) return lessonReason;
+            // v1.20.1 (p5-guard): work mode is read-only for file-writing tools.
+            return evaluateWorkModeReadOnly(execution, config.dataDir);
           } catch {
             return undefined; // a broken guard must never block unrelated tools
           }
@@ -6165,7 +6239,7 @@ async function memory_remember(runtime, args, media = {}) {
     if (ledger && result && result.status === 'appended' && result.eventId) {
       if (args.provenance || args.source || Array.isArray(args.anchors) || args.verified === true
           || args.subject || args.dead_end === true || Array.isArray(args.attempts)
-          || (Array.isArray(args.derived_from) && args.derived_from.length > 0)
+          || (Array.isArray(args.derived_from) && args.derived_from.length > 0) || args.claim_kind
           || args.scope || Number.isFinite(Number(args.ttl_days))) {
         ledger.record(result.eventId, {
           provenance: args.provenance,
@@ -6181,6 +6255,7 @@ async function memory_remember(runtime, args, media = {}) {
           scope: args.scope,
           scopeRef: sourceSession,
           ttlDays: args.ttl_days,
+          claimKind: args.claim_kind,
         });
       }
       if (typeof args.supersedes === 'string' && args.supersedes) {
