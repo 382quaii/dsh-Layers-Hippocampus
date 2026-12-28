@@ -53,6 +53,34 @@ export class ConflictReviewLedger {
   get(key) { return this._load().pairs[key] ?? null; }
   list() { return Object.values(this._load().pairs); }
 
+  // v1.19.4 (p2-4): optional LLM pre-review is OFF by default; the setting persists in the ledger.
+  getSettings() {
+    const s = this._load().settings ?? {};
+    return { llmEnabled: s.llmEnabled === true };
+  }
+  setSettings(patch = {}) {
+    const doc = this._load();
+    doc.settings = { ...(doc.settings ?? {}), ...(patch && typeof patch === 'object' ? patch : {}) };
+    if (typeof doc.settings.llmEnabled !== 'boolean') doc.settings.llmEnabled = false;
+    this._save();
+    return this.getSettings();
+  }
+
+  /** Cache one LLM pre-review verdict on the pair (never changes state/trust by itself). */
+  setLlmVerdict(key, result) {
+    const doc = this._load();
+    const entry = doc.pairs[key];
+    if (!entry) return null;
+    entry.llmVerdict = {
+      verdict: ['contradiction', 'duplicate', 'unrelated', 'uncertain'].includes(result?.verdict) ? result.verdict : 'uncertain',
+      confidence: Number.isFinite(Number(result?.confidence)) ? Math.max(0, Math.min(1, Number(result.confidence))) : 0,
+      why: String(result?.why ?? '').slice(0, 400),
+      at: this.clock(),
+    };
+    this._save();
+    return entry.llmVerdict;
+  }
+
   counts() {
     const c = { pending: 0, confirmed: 0, rejected: 0, resolved: 0, total: 0 };
     for (const pair of this.list()) { c.total += 1; if (c[pair.state] !== undefined) c[pair.state] += 1; }
@@ -91,7 +119,7 @@ export class ConflictReviewLedger {
       if (prev.aHash !== aHash || prev.bHash !== bHash) {
         // Content changed: an old verdict no longer applies to this pair.
         prev.state = 'pending';
-        delete prev.humanVerdict; delete prev.resolvedAt; delete prev.resolvedWrong;
+        delete prev.humanVerdict; delete prev.resolvedAt; delete prev.resolvedWrong; delete prev.llmVerdict;
         prev.aHash = aHash; prev.bHash = bHash;
         reset += 1;
       }

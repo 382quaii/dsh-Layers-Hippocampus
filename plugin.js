@@ -114,7 +114,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.19.3',
+  version: '1.19.4',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -2404,7 +2404,7 @@ const ANCHOR_TIMEOUT_MS = 120_000;
     return result;
   };
 
-  attachConflictReview(runtime);
+  attachConflictReview(runtime, hostLlmSeam());
 
   /** v1.18.16 (P1-4): human panel's 记错了 / 恢复 (same trust ledger as memory_admin quarantine/restore). */
   runtime.setTrustStatus = ({ eventId, action, reason } = {}) => {
@@ -5989,10 +5989,11 @@ function conflictReviewView(runtime, { state = 'pending' } = {}) {
       strength: strengthOf(p),
       state: p.state,
       humanVerdict: p.humanVerdict ?? null,
+      llmVerdict: p.llmVerdict ?? null,
       resolvedWrong: p.resolvedWrong ?? null,
       lastSeenAt: p.lastSeenAt ?? null,
     }));
-  return { counts, pairs };
+  return { counts, settings: ledger.getSettings(), pairs };
 }
 
 function scanConflictReview(runtime, { limit = 40 } = {}) {
@@ -6017,7 +6018,7 @@ function scanConflictReview(runtime, { limit = 40 } = {}) {
   };
 }
 
-function attachConflictReview(runtime) {
+function attachConflictReview(runtime, llmSeam = null) {
   runtime.conflictReview = {
   list({ state = 'pending' } = {}) { return conflictReviewView(runtime, { state }); },
   scan({ limit = 40 } = {}) { return scanConflictReview(runtime, { limit: Number(limit) || 40 }); },
@@ -6026,6 +6027,79 @@ function attachConflictReview(runtime) {
     if (!ledger?.get(String(key))) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'unknown conflict pair', { key });
     ledger.setVerdict(String(key), 'rejected', { note });
     return { ...conflictReviewView(runtime, { state: 'all' }) };
+  },
+  setLlmSetting(enabled) {
+    const ledger = conflictReviewFor(runtime);
+    if (!ledger) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'conflict review ledger unavailable');
+    ledger.setSettings({ llmEnabled: enabled === true });
+    return { ...conflictReviewView(runtime, { state: 'all' }) };
+  },
+  /**
+   * v1.19.4 (p2-4): optional LLM pre-review — ONLY runs when the user enabled it in the
+   * review panel AND clicks the button; never auto-applied to trust, capped at 8 pairs
+   * per call, cached per pair/hash in the ledger. Returns verdicts as advice only.
+   */
+  async llmReview({ limit = 8 } = {}) {
+    const ledger = conflictReviewFor(runtime);
+    if (!ledger) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'conflict review ledger unavailable');
+    if (!ledger.getSettings().llmEnabled) {
+      throw new MemoryError(ErrorCodes.INVALID_INPUT, 'LLM pre-review is off — enable it in the 复核 panel first');
+    }
+    if (!llmSeam || typeof llmSeam.available !== 'function' || !llmSeam.available()) {
+      throw new MemoryError(ErrorCodes.INVALID_INPUT, 'no Host model is selected (宿主要先选好默认模型)');
+    }
+    const want = Math.max(1, Math.min(8, Number(limit) || 8));
+    const episodes = readEpisodesFromLog(runtime.memory.paths.log);
+    const byId = new Map(episodes.map((ep) => [ep.event_id, ep]));
+    const rank = (p) => (p.strength === 'strong' || (p.strength === undefined && (p.reasons || []).some((r) => r === 'negation' || r === 'antonym')) ? 1 : 0);
+    const candidates = ledger.list()
+      .filter((p) => p.state === 'pending' && !p.llmVerdict && rank(p) === 1)
+      .sort((a, b) => (b.similarity ?? 0) - (a.similarity ?? 0))
+      .slice(0, want)
+      .filter((p) => byId.has(p.a) && byId.has(p.b));
+    if (candidates.length === 0) {
+      return { ok: true, reviewed: 0, note: '没有需要预审的待复核候选（已预审过的会缓存）', ...conflictReviewView(runtime, { state: 'all' }) };
+    }
+    const blocks = candidates.map((p, i) => {
+      const a = String(byId.get(p.a).content ?? '').replace(/\s+/g, ' ').slice(0, 500);
+      const b = String(byId.get(p.b).content ?? '').replace(/\s+/g, ' ').slice(0, 500);
+      return `[${i + 1}] A: ${a}\n    B: ${b}`;
+    }).join('\n\n');
+    const system = [
+      '你是记忆冲突预审助手。下面每一对是从长期记忆里按高相似度找出的候选。',
+      '判断每对是否真的互相矛盾（不能同时为真）。',
+      'verdict 只能取：contradiction（矛盾）/ duplicate（其实是同一事实/同义重复）/ unrelated（无关只是模板相似）/ uncertain（说不清）。',
+      '不要因为日期、路径、数字不同就直接判矛盾；先看它们说的是不是同一件事。',
+      '只输出严格 JSON，不要解释、不要 markdown：',
+      '{"results":[{"i":1,"verdict":"contradiction|duplicate|unrelated|uncertain","confidence":0.0,"why":"不超过40字"}]}',
+    ].join('\n');
+    const user = `请预审以下 ${candidates.length} 对记忆：\n\n${blocks}`;
+    let reply;
+    try {
+      reply = await llmSeam.chat({ system, user, maxTokens: 1600 });
+    } catch (error) {
+      throw new MemoryError(ErrorCodes.INVALID_INPUT, 'LLM pre-review failed: ' + (error?.message ?? error));
+    }
+    let text = String(reply?.text ?? '').trim();
+    const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fence) text = fence[1].trim();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch {
+      const first = text.indexOf('{'); const last = text.lastIndexOf('}');
+      if (first >= 0 && last > first) { try { parsed = JSON.parse(text.slice(first, last + 1)); } catch { /* below */ } }
+    }
+    const rows = Array.isArray(parsed?.results) ? parsed.results : null;
+    if (!rows) {
+      throw new MemoryError(ErrorCodes.INVALID_INPUT, 'LLM pre-review returned malformed JSON (未修改任何候选)');
+    }
+    let reviewed = 0;
+    for (const row of rows) {
+      const i = Number(row?.i) - 1;
+      if (!Number.isInteger(i) || i < 0 || i >= candidates.length) continue;
+      ledger.setLlmVerdict(candidates[i].key, row);
+      reviewed += 1;
+    }
+    return { ok: true, reviewed, ...conflictReviewView(runtime, { state: 'all' }) };
   },
   rejectWeak() {
     const ledger = conflictReviewFor(runtime);

@@ -65,7 +65,7 @@ test('v11115 plugin wires conflictReview runtime + route + UI tab; review never 
   const routes = fs.readFileSync(path.join(root, 'src', 'webRoutes.js'), 'utf8');
   const client = fs.readFileSync(path.join(root, 'ui', 'client.js'), 'utf8');
   assert.match(plugin, /runtime\.conflictReview = \{/);
-  assert.match(plugin, /attachConflictReview\(runtime\);/);
+  assert.match(plugin, /attachConflictReview\(runtime, hostLlmSeam\(\)\);/);
   assert.match(plugin, /ledger\.setVerdict\(String\(key\), 'rejected'/);
   assert.match(plugin, /ledger\.markResolved\(String\(key\), wrong\)/);
   assert.match(routes, /conflictReview: '\/api\/hippocampus\/conflict-review'/);

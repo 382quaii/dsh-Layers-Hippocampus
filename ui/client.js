@@ -2993,7 +2993,7 @@ function ConflictReviewPanel() {
           setMsg('操作失败：' + ((b && b.error && (b.error.code || b.error.message)) || '?'));
           return;
         }
-        if (okText) setMsg(okText);
+        if (okText) setMsg(typeof okText === 'function' ? okText(b) : okText);
         refresh(filter);
       })
       .catch(() => setMsg('操作失败'))
@@ -3001,6 +3001,7 @@ function ConflictReviewPanel() {
   };
 
   const counts = view.counts || { pending: 0, rejected: 0, resolved: 0, total: 0 };
+  const llmOn = !!(view.settings && view.settings.llmEnabled);
   const labels = { pending: '待复核', weak: '弱候选', rejected: '已驳回', resolved: '已解决', all: '全部' };
   return h(
     'div',
@@ -3030,6 +3031,15 @@ function ConflictReviewPanel() {
       (counts.weak > 0 && filter === 'weak')
         ? h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'reject-weak' }, '已批量驳回全部弱候选（可在「已驳回」恢复）') }, '批量驳回弱候选')
         : null,
+      h(
+        'label',
+        { style: { ...bodyMutedStyle, display: 'flex', alignItems: 'center', gap: 'var(--mem-2)' } },
+        h('input', { type: 'checkbox', checked: llmOn, disabled: busy, onChange: (e) => act({ action: 'llm-setting', enabled: e.target.checked }, e.target.checked ? '已开启 LLM 预审（只有点「LLM 预审待复核」才消耗 token）' : '已关闭 LLM 预审') }),
+        'LLM 预审（可选，消耗 token）',
+      ),
+      (llmOn && counts.strong > 0 && filter === 'pending')
+        ? h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'llm-review', limit: 8 }, (b) => 'LLM 预审完成：' + b.reviewed + ' 对（仅供参考，不自动改 trust）') }, 'LLM 预审待复核')
+        : null,
       msg ? h('span', { style: bodyMutedStyle }, msg) : null,
     ),
     (view.pairs || []).length === 0
@@ -3043,6 +3053,10 @@ function ConflictReviewPanel() {
               { style: { fontSize: 'var(--mem-fs-sm)', color: palette.muted } },
               `相似度 ${Number(pair.similarity || 0).toFixed(2)} · 信号 ${(pair.reasons || []).join(', ') || '数字不同'} · ${pair.state}${pair.resolvedWrong ? ' · 已标错 ' + String(pair.resolvedWrong).slice(0, 12) : ''}`,
             ),
+            pair.llmVerdict
+              ? h('div', { style: { fontSize: 'var(--mem-fs-caption)', color: palette.muted } },
+                  `LLM 预审：${pair.llmVerdict.verdict}（置信 ${Number(pair.llmVerdict.confidence || 0).toFixed(2)}）${pair.llmVerdict.why ? ' · ' + pair.llmVerdict.why : ''} · 仅供参考，不自动采纳`)
+              : null,
             ...['a', 'b'].map((side) =>
               h(
                 'div',

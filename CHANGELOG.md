@@ -4,6 +4,19 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.19.4] — 2026-12-29
+
+**p2-4 可选 LLM 预审（默认关）：复用宿主模型通道，只给建议、不改 trust。**
+
+- 账本新增 `settings.llmEnabled`（默认 false；持久化在 `conflict_review.json`）；
+- 面板「复核」新增 checkbox「LLM 预审（可选，消耗 token）」→ POST `{action:'llm-setting', enabled}`；
+  只有开启后且 `待复核` 筛选下出现「LLM 预审待复核」按钮 → POST `{action:'llm-review', limit:8}`；
+- 预审走 Dream 的同一 `hostLlmSeam().chat`（宿主默认模型，不新增凭据）；只审 **pending strong**、每次 ≤8 对、
+  每对正文截 500 字、maxTokens 1600、严格 JSON（contradiction/duplicate/unrelated/uncertain + confidence + why）；
+- 结果缓存在 entry.llmVerdict（修改内容 hash 会清掉）；**仅展示为建议，不自动 changed state/trust**（autoAdopt:false）；
+- 失败/未配置模型：抛 INVALID_INPUT 并回显，不修改任何候选；
+- 测试：新增 `v11118` 两条；全套 **1144/1144**。
+
 ## [1.19.3] — 2026-12-29
 
 **复核：加「批量驳回弱候选」按钮（仅弱候选筛选下出现）。**

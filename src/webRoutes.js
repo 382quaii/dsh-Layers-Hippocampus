@@ -950,6 +950,8 @@ const configHandler = async (req, res) => {
       const body = (await readJsonBody(req)) ?? {};
       const action = typeof body.action === 'string' ? body.action : '';
       if (action === 'reject-weak') { sendState(res, 200, runtime, runtime.conflictReview.rejectWeak()); return; }
+      if (action === 'llm-setting') { sendState(res, 200, runtime, { ok: true, ...runtime.conflictReview.setLlmSetting(body.enabled === true) }); return; }
+      if (action === 'llm-review') { sendState(res, 200, runtime, await runtime.conflictReview.llmReview({ limit: body.limit })); return; }
       if (action === 'scan') {
         const limit = Math.min(80, Math.max(1, Number(body.limit) || 40));
         sendState(res, 200, runtime, runtime.conflictReview.scan({ limit }));
