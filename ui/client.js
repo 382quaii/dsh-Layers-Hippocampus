@@ -3027,6 +3027,9 @@ function ConflictReviewPanel() {
           labels[f] + ' ' + (f === 'all' ? (counts.total || 0) : f === 'pending' ? (counts.strong || 0) : f === 'weak' ? (counts.weak || 0) : (counts[f] || 0)),
         ),
       ),
+      (counts.weak > 0 && filter === 'weak')
+        ? h('button', { type: 'button', style: smallButtonStyle, disabled: busy, onClick: () => act({ action: 'reject-weak' }, '已批量驳回全部弱候选（可在「已驳回」恢复）') }, '批量驳回弱候选')
+        : null,
       msg ? h('span', { style: bodyMutedStyle }, msg) : null,
     ),
     (view.pairs || []).length === 0

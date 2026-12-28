@@ -123,6 +123,27 @@ export class ConflictReviewLedger {
     return entry;
   }
 
+  /**
+   * v1.19.3: one-click "not a conflict" for every pending weak candidate (number-mismatch
+   * only). Reversible: rejected pairs can be reopened individually.
+   */
+  rejectWeak({ note = 'bulk reject weak (number-mismatch only)' } = {}) {
+    const doc = this._load();
+    const now = this.clock();
+    let rejected = 0;
+    for (const entry of Object.values(doc.pairs)) {
+      if (entry.state !== 'pending') continue;
+      const strength = entry.strength
+        ?? ((entry.reasons || []).some((r) => r === 'negation' || r === 'antonym') ? 'strong' : 'weak');
+      if (strength !== 'weak') continue;
+      entry.state = 'rejected';
+      entry.humanVerdict = { verdict: 'rejected', at: now, note: String(note ?? '').slice(0, 200) };
+      rejected += 1;
+    }
+    if (rejected > 0) this._save();
+    return rejected;
+  }
+
   /** After the wrong side was quarantined in trust.json, remember the resolution. */
   markResolved(key, wrongEventId, { note = '' } = {}) {
     const entry = this._load().pairs[key];

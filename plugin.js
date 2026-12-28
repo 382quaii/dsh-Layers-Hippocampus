@@ -114,7 +114,7 @@ export { resolveConfig, DEFAULT_CONFIG };
  * of letting a raw 404 reach the user.
  */
 export const CAPABILITIES = Object.freeze({
-  version: '1.19.2',
+  version: '1.19.3',
   spaces: true,
   memories: true,
   transferConsent: true,
@@ -6026,6 +6026,12 @@ function attachConflictReview(runtime) {
     if (!ledger?.get(String(key))) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'unknown conflict pair', { key });
     ledger.setVerdict(String(key), 'rejected', { note });
     return { ...conflictReviewView(runtime, { state: 'all' }) };
+  },
+  rejectWeak() {
+    const ledger = conflictReviewFor(runtime);
+    if (!ledger) throw new MemoryError(ErrorCodes.INVALID_INPUT, 'conflict review ledger unavailable');
+    const rejected = ledger.rejectWeak();
+    return { ok: true, rejected, ...conflictReviewView(runtime, { state: 'all' }) };
   },
   reopen(key) {
     const ledger = conflictReviewFor(runtime);

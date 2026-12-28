@@ -949,6 +949,7 @@ const configHandler = async (req, res) => {
       }
       const body = (await readJsonBody(req)) ?? {};
       const action = typeof body.action === 'string' ? body.action : '';
+      if (action === 'reject-weak') { sendState(res, 200, runtime, runtime.conflictReview.rejectWeak()); return; }
       if (action === 'scan') {
         const limit = Math.min(80, Math.max(1, Number(body.limit) || 40));
         sendState(res, 200, runtime, runtime.conflictReview.scan({ limit }));

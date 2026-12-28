@@ -4,6 +4,16 @@ All notable changes to `dsh-layers-hippocampus` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.19.3] — 2026-12-29
+
+**复核：加「批量驳回弱候选」按钮（仅弱候选筛选下出现）。**
+
+- ledger `rejectWeak()`：只把 **pending 且 weak**（仅 number-mismatch）的对写为 rejected（humanVerdict 注明 bulk），
+  strong/pending 与已驳回/已解决的对不动；可逐一「恢复待复核」；
+- runtime `conflictReview.rejectWeak()` + POST `/api/hippocampus/conflict-review` `{action:'reject-weak'}`；
+- 面板「复核」→「弱候选」筛选下显示该按钮；成功回显「已批量驳回全部弱候选（可在「已驳回」恢复）」；
+- 测试：新增 `v11117` 两条；全套 **1142/1142**。
+
 ## [1.19.2] — 2026-12-29
 
 **冲突复核降噪：L2「经验·tag」摘要不再进候选；只有数字差异的候选降为「弱候选」不占默认清单。**
